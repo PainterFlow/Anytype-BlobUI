@@ -164,12 +164,20 @@ pub fn ensure(root: &Path, legacy_blob: &Path) -> Result<bool, String> {
     reject_directory_link(root)?;
     let directory = root.join(SETTINGS_DIR);
     reject_directory_link(&directory)?;
-    if directory.is_dir() {
-        migrate_existing_store_unlocked(root)?;
-        return Ok(false);
-    }
     reject_directory_link(legacy_blob)?;
-    if read_optional_json(&legacy_blob.join(DATA_FILE), "legacy BlobUI settings")?.is_none() {
+    let legacy_data = read_optional_json(&legacy_blob.join(DATA_FILE), "legacy BlobUI settings")?;
+    if directory.is_dir() {
+        if read_optional_json(&directory.join(META_FILE), "settings metadata")?.is_some() {
+            migrate_existing_store_unlocked(root)?;
+            return Ok(false);
+        }
+        if legacy_data.is_none() {
+            return Ok(false);
+        }
+        migrate_legacy_blob_unlocked(legacy_blob, root)?;
+        return Ok(true);
+    }
+    if legacy_data.is_none() {
         return Ok(false);
     }
     migrate_legacy_blob_unlocked(legacy_blob, root)?;
@@ -1781,6 +1789,48 @@ mod tests {
                 "spaces": {"space-1": {"access": "read"}}
             })
         );
+    }
+
+    #[test]
+    fn legacy_migration_accepts_installer_generated_data_and_metadata() {
+        let temp = TempDir::new();
+        let source = temp.0.join("legacy-blob");
+        let root = temp.0.join("install");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join(DATA_FILE), br##"{
+            "apiVersion":"v2",
+            "calendarObjectColors":{},
+            "installDirectory":"/tmp/Anytype",
+            "schemaVersion":1,
+            "selectedSpace":{"id":"","name":""},
+            "settings":{"accentColor":"#DE50DE","codeFontFamily":"Consolas","fontFamily":"Inter"},
+            "settingsObjectIds":[],
+            "setupMode":"defaults"
+        }"##).unwrap();
+        fs::write(source.join(META_FILE), br#"{"anyblobVersion":"1.3.3","blobuiVersion":"Dev+test","formatVersion":1,"settingsFormatVersion":2,"settingsMigrationVersion":1}"#).unwrap();
+        fs::create_dir_all(root.join(SETTINGS_DIR).join("themes/built-in-themes")).unwrap();
+        assert_eq!(ensure(&root, &source).unwrap(), true);
+        assert!(root.join(SETTINGS_DIR).join(META_FILE).is_file());
+    }
+
+    #[test]
+    fn legacy_migration_runs_when_builtin_themes_created_the_settings_directory() {
+        let temp = TempDir::new();
+        let source = temp.0.join("legacy-blob");
+        let root = temp.0.join("install");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join(DATA_FILE), br#"{"settings":{"fontFamily":"Inter"}}"#).unwrap();
+        let theme_dir = root.join(SETTINGS_DIR).join("themes/built-in-themes");
+        fs::create_dir_all(&theme_dir).unwrap();
+        fs::write(theme_dir.join("dark-mode-plus.css"), b"theme").unwrap();
+
+        assert_eq!(ensure(&root, &source).unwrap(), true);
+
+        let directory = root.join(SETTINGS_DIR);
+        assert!(directory.join(META_FILE).is_file());
+        assert!(directory.join(DATA_FILE).is_file());
+        assert_eq!(load(&root).unwrap()["settings"]["fontFamily"], "Inter");
+        assert!(directory.join("themes/built-in-themes/dark-mode-plus.css").is_file());
     }
 
     #[test]

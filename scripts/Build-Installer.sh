@@ -169,7 +169,14 @@ if ((package_release)); then
     cp -f -- "$changelogSource" "$packageRoot/Changelogs.md"
     cp -f -- "$imageManifest" "$packageRoot/md-images.yaml"
     cp -f -- "$workspaceRoot/settings-app/dist/$settings_exe" "$packageRoot/$settings_package_path"
-    cp -f -- "$workspaceRoot/settings-app/dist/$settings_exe" "$packageRoot/$mcp_package_path"
+    if [[ $platform == macos ]]; then
+        sidecar="$workspaceRoot/settings-app/bin/blob-ui-$target"
+        [[ -f $sidecar ]] || { printf 'Build the macOS MCP sidecar before packaging: %s
+' "$sidecar" >&2; exit 1; }
+        cp -f -- "$sidecar" "$packageRoot/$mcp_package_path"
+    else
+        cp -f -- "$workspaceRoot/settings-app/dist/$settings_exe" "$packageRoot/$mcp_package_path"
+    fi
     chmod +x "$packageRoot/$settings_package_path" "$packageRoot/$mcp_package_path" 2>/dev/null || true
     python3 - "$releaseVersion" "$packageRoot/blobui-release.json" <<'PY'
 import json

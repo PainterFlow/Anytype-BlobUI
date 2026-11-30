@@ -173,7 +173,11 @@ pub fn preferences_path(app_data_directory: &Path) -> PathBuf {
     {
         return legacy_preferences_path(app_data_directory);
     }
-    #[cfg(not(test))]
+    #[cfg(all(not(test), target_os = "macos"))]
+    {
+        return crate::blobui_support_directory().join("cache/updater.json");
+    }
+    #[cfg(all(not(test), not(target_os = "macos")))]
     {
         if let Some((app, _)) = locate_app_install(
             env::current_exe().ok().as_deref(),
@@ -223,6 +227,10 @@ fn app_root_from_preferences_path(path: &Path) -> Option<PathBuf> {
         return None;
     }
     let root = path.parent()?.parent()?.to_path_buf();
+    #[cfg(target_os = "macos")]
+    if root.file_name()?.eq_ignore_ascii_case("BlobUI") {
+        return Some(root);
+    }
     root.join(".blobui-install.json").is_file().then_some(root)
 }
 
@@ -235,7 +243,10 @@ pub fn load_preferences(path: &Path) -> Result<UpdaterPreferences, String> {
         let settings_directory = root.join("Settings");
         if settings_directory.is_dir() {
             reject_reparse_path(&settings_directory)?;
-            let aggregate = crate::settings_store::load(&root)?;
+            // Settings migration runs after install-directory resolution. An
+            // incomplete or not-yet-migrated store must not make that resolution
+            // fail before migration has a chance to run.
+            let aggregate = crate::settings_store::load(&root).unwrap_or_default();
             if let Some(saved) = aggregate.get("updaterPreferences") {
                 let saved = saved.as_object().ok_or("The saved updater preferences are malformed.")?;
                 preferences.install_directory = saved.get("installDirectory").and_then(Value::as_str).map(str::to_owned);
@@ -1458,9 +1469,10 @@ fn validate_app_pointer(
     if !same_path(&stored, install) {
         return Ok(None);
     }
+    let settings_name = if cfg!(windows) { "blobui-settings.exe" } else { "blobui-settings" };
     for relative in [
-        "blobui-settings.exe",
-        "settings-app/dist/blobui-settings.exe",
+        settings_name.to_string(),
+        format!("settings-app/dist/{settings_name}"),
     ] {
         let executable = app.join(relative);
         reject_reparse_path(&executable)?;
@@ -2153,9 +2165,10 @@ mod tests {
         let local_app_data = root.join("LocalAppData");
         let app = local_app_data.join("Programs/BlobUI");
         fs::create_dir_all(app.join("settings-app/dist")).unwrap();
-        fs::write(app.join("blobui-settings.exe"), b"root exe").unwrap();
+        let settings_name = if cfg!(windows) { "blobui-settings.exe" } else { "blobui-settings" };
+        fs::write(app.join(settings_name), b"root exe").unwrap();
         fs::write(
-            app.join("settings-app/dist/blobui-settings.exe"),
+            app.join("settings-app/dist").join(settings_name),
             b"nested exe",
         )
         .unwrap();
@@ -2164,11 +2177,11 @@ mod tests {
             serde_json::to_vec(&json!({"installDirectory": install})).unwrap(),
         )
         .unwrap();
-        let workspace_exe = Path::new(env!("CARGO_MANIFEST_DIR")).join("dist/blobui-settings.exe");
+        let workspace_exe = Path::new(env!("CARGO_MANIFEST_DIR")).join("dist").join(settings_name);
         let resolved =
             resolve_app_directory(&install, Some(&workspace_exe), Some(&local_app_data)).unwrap();
         assert_eq!(resolved, app.canonicalize().unwrap());
-        let installed_exe = app.join("settings-app/dist/blobui-settings.exe");
+        let installed_exe = app.join("settings-app/dist").join(settings_name);
         let (located_app, located_install) =
             locate_app_install(Some(&installed_exe), Some(&local_app_data)).unwrap();
         assert_eq!(located_app, app.canonicalize().unwrap());
@@ -2546,6 +2559,20 @@ mod tests {
             );
         }
         writer.join().unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn incomplete_settings_store_does_not_block_preference_loading() {
+        let root = fixture_root("incomplete-settings-preferences");
+        fs::write(root.join(".blobui-install.json"), br#"{"installDirectory":"D:\Anytype"}"#).unwrap();
+        fs::create_dir_all(root.join("cache")).unwrap();
+        fs::create_dir_all(root.join("Settings/themes/built-in-themes")).unwrap();
+        let path = root.join("cache/updater.json");
+
+        let preferences = load_preferences(&path).unwrap();
+
+        assert!(preferences.install_directory.is_none());
         fs::remove_dir_all(root).unwrap();
     }
 
