@@ -4,6 +4,7 @@
 //! `root/Settings`, with one copy of each preference.
 
 use serde_json::{json, Map, Value};
+pub(crate) use crate::storage::{bundled_anyblob_version, SETTINGS_MIGRATION_VERSION};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const SETTINGS_DIR: &str = "Settings";
 const FORMAT_VERSION: u64 = 2;
+const SETTINGS_MIGRATION_ID: &str = "2026-11-automatic-settings-cleanup";
 const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
 const DATA_FILE: &str = "data.json";
 const META_FILE: &str = "blob.meta.json";
@@ -156,17 +158,14 @@ fn restore_legacy_locations(
 
 /// Upgrade the split layout or migrate the original Anytype blob on first use.
 pub fn ensure(root: &Path, legacy_blob: &Path) -> Result<bool, String> {
-    let _guard = STORE_LOCK.lock().map_err(|_| "The Settings store lock is unavailable.")?;
+    let _guard = STORE_LOCK
+        .lock()
+        .map_err(|_| "The Settings store lock is unavailable.")?;
     reject_directory_link(root)?;
     let directory = root.join(SETTINGS_DIR);
     reject_directory_link(&directory)?;
     if directory.is_dir() {
-        let metadata = read_json(&directory.join(META_FILE), "settings metadata")?;
-        let version = metadata.get("formatVersion").and_then(Value::as_u64);
-        if version == Some(1) {
-            let data = load_unlocked(root)?;
-            save_unlocked(root, &data, MigrationSeed::default())?;
-        }
+        migrate_existing_store_unlocked(root)?;
         return Ok(false);
     }
     reject_directory_link(legacy_blob)?;
@@ -175,6 +174,48 @@ pub fn ensure(root: &Path, legacy_blob: &Path) -> Result<bool, String> {
     }
     migrate_legacy_blob_unlocked(legacy_blob, root)?;
     Ok(true)
+}
+
+fn migrate_existing_store_unlocked(root: &Path) -> Result<(), String> {
+    let directory = root.join(SETTINGS_DIR);
+    let metadata = read_json(&directory.join(META_FILE), "settings metadata")?;
+    let source_version = metadata.get("formatVersion").and_then(Value::as_u64);
+    let mut data = load_unlocked(root)?;
+    let migration = migrate_aggregate(&mut data);
+    let mut operations = migration.operations.clone();
+    if source_version == Some(1) {
+        push_operation(&mut operations, "upgrade-split-store-v1");
+    }
+    for operation in layout_migration_operations(root)? {
+        push_operation(&mut operations, &operation);
+    }
+    let metadata_is_stale = metadata_needs_refresh(&metadata)?;
+    if metadata_is_stale {
+        push_operation(&mut operations, "refresh-settings-metadata");
+    }
+    let layout_changed = source_version == Some(1)
+        || operations
+            .iter()
+            .any(|operation| operation != "refresh-settings-metadata");
+    if !migration.changed && !layout_changed && !metadata_is_stale {
+        return Ok(());
+    }
+    if operations.is_empty() {
+        operations.push("verify-current-settings".into());
+    }
+    save_unlocked(
+        root,
+        &data,
+        MigrationSeed {
+            low_level_settings: migration.low_level_settings,
+            legacy_settings_metadata: migration.legacy_settings_metadata,
+            migration: Some(MigrationRecord {
+                source_format_version: source_version,
+                operations,
+            }),
+            ..MigrationSeed::default()
+        },
+    )
 }
 
 /// Save a settings aggregate into `root/Settings` with a staged directory swap.
@@ -211,23 +252,42 @@ pub fn save_with_formula(root: &Path, data: &Value, configuration: &Value) -> Re
 }
 
 /// Store updater choices and the latest public version with the current settings.
-pub fn save_updater_preferences(root: &Path, preferences: &Value, latest_version: Option<&str>) -> Result<(), String> {
-    let _guard = STORE_LOCK.lock().map_err(|_| "The Settings store lock is unavailable.")?;
+pub fn save_updater_preferences(
+    root: &Path,
+    preferences: &Value,
+    latest_version: Option<&str>,
+) -> Result<(), String> {
+    let _guard = STORE_LOCK
+        .lock()
+        .map_err(|_| "The Settings store lock is unavailable.")?;
     let mut data = load_unlocked(root)?;
-    let mut saved = data["updaterPreferences"].as_object().cloned().unwrap_or_default();
-    merge_object_fields(&mut saved, preferences.as_object().ok_or("Updater preferences must be a JSON object.")?);
+    let mut saved = data["updaterPreferences"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    merge_object_fields(
+        &mut saved,
+        preferences
+            .as_object()
+            .ok_or("Updater preferences must be a JSON object.")?,
+    );
     let saved = Value::Object(saved);
     if data.get("updaterPreferences") != Some(&saved) {
         data["updaterPreferences"] = saved;
-        save_unlocked(root, &data, MigrationSeed {
-            latest_public_version: latest_version.map(str::to_owned),
-            ..MigrationSeed::default()
-        })?;
-    } else if let Some(version) = latest_version {
+        save_unlocked(
+            root,
+            &data,
+            MigrationSeed {
+                latest_public_version: latest_version.map(str::to_owned),
+                ..MigrationSeed::default()
+            },
+        )?;
+    } else {
         let path = root.join(SETTINGS_DIR).join(META_FILE);
         let mut metadata = read_json(&path, "settings metadata")?;
-        if metadata["latestPublicVersion"].as_str() != Some(version) {
-            metadata["latestPublicVersion"] = json!(version);
+        let before = metadata.clone();
+        refresh_metadata(&mut metadata, latest_version, None)?;
+        if metadata != before {
             crate::storage::write_atomic(&path, &crate::serialize_data(&metadata)?)?;
         }
     }
@@ -274,6 +334,10 @@ fn migrate_legacy_blob_unlocked(source_blob: &Path, root: &Path) -> Result<(), S
         "legacy Kanban configuration",
     )?;
     seed.credential = read_optional_bytes(&source.join("credentials/anytype-api-key.dpapi"))?;
+    seed.migration = Some(MigrationRecord {
+        source_format_version: None,
+        operations: vec!["migrate-legacy-blob".into()],
+    });
     save_unlocked(root, &data, seed)
 }
 
@@ -285,6 +349,22 @@ struct MigrationSeed {
     formula_configuration: Option<Value>,
     latest_public_version: Option<String>,
     credential: Option<Vec<u8>>,
+    low_level_settings: Option<Map<String, Value>>,
+    legacy_settings_metadata: Option<Value>,
+    migration: Option<MigrationRecord>,
+}
+
+struct MigrationRecord {
+    source_format_version: Option<u64>,
+    operations: Vec<String>,
+}
+
+#[derive(Default)]
+struct AggregateMigration {
+    changed: bool,
+    low_level_settings: Option<Map<String, Value>>,
+    legacy_settings_metadata: Option<Value>,
+    operations: Vec<String>,
 }
 
 fn save_internal(root: &Path, data: &Value, seed: MigrationSeed) -> Result<(), String> {
@@ -293,9 +373,27 @@ fn save_internal(root: &Path, data: &Value, seed: MigrationSeed) -> Result<(), S
 }
 
 fn save_unlocked(root: &Path, data: &Value, seed: MigrationSeed) -> Result<(), String> {
+    let mut seed = seed;
     let mut canonical = data.clone();
-    if let Some(fields) = canonical.as_object_mut() {
-        crate::consolidate_legacy_settings(fields);
+    let aggregate_migration = migrate_aggregate(&mut canonical);
+    if let Some(patch) = aggregate_migration.low_level_settings {
+        let target = seed.low_level_settings.get_or_insert_with(Map::new);
+        for (key, value) in patch {
+            target.entry(key).or_insert(value);
+        }
+    }
+    if seed.legacy_settings_metadata.is_none() {
+        seed.legacy_settings_metadata = aggregate_migration.legacy_settings_metadata;
+    }
+    if let Some(record) = seed.migration.as_mut() {
+        for operation in aggregate_migration.operations {
+            push_operation(&mut record.operations, &operation);
+        }
+    } else if aggregate_migration.changed {
+        seed.migration = Some(MigrationRecord {
+            source_format_version: None,
+            operations: aggregate_migration.operations,
+        });
     }
     let original = canonical
         .as_object()
@@ -348,6 +446,254 @@ fn save_unlocked(root: &Path, data: &Value, seed: MigrationSeed) -> Result<(), S
     if had_destination {
         let _ = fs::remove_dir_all(&rollback);
     }
+    Ok(())
+}
+
+fn push_operation(operations: &mut Vec<String>, operation: &str) {
+    if !operations.iter().any(|existing| existing == operation) {
+        operations.push(operation.into());
+    }
+}
+
+fn mark_migration(migration: &mut AggregateMigration, operation: &str) {
+    migration.changed = true;
+    push_operation(&mut migration.operations, operation);
+}
+
+fn migrate_aggregate(data: &mut Value) -> AggregateMigration {
+    let mut migration = AggregateMigration::default();
+    let Some(fields) = data.as_object_mut() else {
+        return migration;
+    };
+    if crate::consolidate_legacy_settings(fields) {
+        mark_migration(&mut migration, "consolidate-settings-v2");
+    }
+    if let Some(value) = fields.remove("legacySettingsMetadata") {
+        if value.as_object().is_some_and(Map::is_empty) {
+            mark_migration(&mut migration, "remove-empty-legacy-settings-metadata");
+        } else {
+            migration.legacy_settings_metadata = Some(value);
+            mark_migration(&mut migration, "archive-legacy-settings-metadata");
+        }
+    }
+
+    let mut automatic_updates = None;
+    let mut release_channel = None;
+    let mut removed_legacy_updater_keys = false;
+    {
+        let Some(settings) = fields.get_mut("settings").and_then(Value::as_object_mut) else {
+            return migration;
+        };
+
+        if let Some(value) = settings.remove("autoUpdate") {
+            removed_legacy_updater_keys = true;
+            automatic_updates = value.as_bool().map(|_| value.clone());
+        }
+        if let Some(value) = settings.remove("updateChannel") {
+            removed_legacy_updater_keys = true;
+            release_channel = value.as_str().and_then(|channel| match channel {
+                "main" | "release" => Some(json!("release")),
+                "dev" => Some(json!("dev")),
+                _ => None,
+            });
+        }
+        if removed_legacy_updater_keys {
+            mark_migration(&mut migration, "migrate-renamed-updater-settings");
+        }
+
+        let mut low_level_patch = Map::new();
+        for key in crate::low_level::MIGRATED_KEYS {
+            if let Some(value) = settings.remove(key) {
+                if crate::low_level::is_valid_field_value(key, &value) {
+                    low_level_patch.insert(key.into(), value);
+                }
+                mark_migration(&mut migration, "migrate-low-level-settings");
+            }
+        }
+        if !low_level_patch.is_empty() {
+            migration.low_level_settings = Some(low_level_patch);
+        }
+
+        for obsolete in ["discussionFade", "startOnLogin", "settingsV21Enabled"] {
+            if settings.remove(obsolete).is_some() {
+                mark_migration(&mut migration, "remove-obsolete-settings");
+            }
+        }
+        if settings
+            .get_mut("codexIntegration")
+            .and_then(Value::as_object_mut)
+            .and_then(|integration| integration.remove("projects"))
+            .is_some()
+        {
+            mark_migration(&mut migration, "remove-anyblob-project-settings");
+        }
+    }
+
+    if removed_legacy_updater_keys {
+        if let Some(existing) = fields.get("updaterPreferences").cloned() {
+            if !existing.is_object() && !existing.is_null() {
+                fields.entry("legacyUpdaterPreferences").or_insert(existing);
+            }
+        }
+        if !fields
+            .get("updaterPreferences")
+            .is_some_and(Value::is_object)
+        {
+            fields.insert("updaterPreferences".into(), json!({}));
+        }
+        if let Some(preferences) = fields
+            .get_mut("updaterPreferences")
+            .and_then(Value::as_object_mut)
+        {
+            if let Some(value) = automatic_updates {
+                if !preferences.contains_key("automaticUpdatesEnabled") {
+                    preferences.insert("automaticUpdatesEnabled".into(), value);
+                }
+            }
+            if let Some(value) = release_channel {
+                if !preferences.contains_key("releaseChannel") {
+                    preferences.insert("releaseChannel".into(), value);
+                }
+            }
+        }
+    }
+    migration
+}
+
+fn layout_migration_operations(root: &Path) -> Result<Vec<String>, String> {
+    let directory = root.join(SETTINGS_DIR);
+    let mut operations = Vec::new();
+    let basic = read_json(&directory.join(BASIC_FILE), "basic settings")?;
+    if basic
+        .get("settings")
+        .and_then(Value::as_object)
+        .is_some_and(|settings| settings.keys().any(|key| is_experiment_setting(key)))
+    {
+        push_operation(&mut operations, "move-experiment-settings-to-advanced");
+    }
+    if directory.join(ANYBLOB_BRIDGE_FILE).is_file() {
+        push_operation(&mut operations, "migrate-anyblob-bridge");
+    }
+    if directory.join("anyblob/projects.json").is_file() {
+        push_operation(&mut operations, "remove-anyblob-project-files");
+    }
+    let anyblob_settings = read_json(&directory.join(ANYBLOB_SETTINGS_FILE), "Anyblob settings")?;
+    if anyblob_settings.as_object().is_some_and(|fields| {
+        fields.contains_key("aggregate") || fields.contains_key("legacyState")
+    }) {
+        push_operation(&mut operations, "migrate-anyblob-state-layout");
+    }
+    let permissions = read_json(
+        &directory.join(ANYBLOB_PERMISSIONS_FILE),
+        "Anyblob permissions",
+    )?;
+    if permissions.as_object().is_some_and(|fields| {
+        fields.contains_key("aggregate")
+            || fields.contains_key("projectless")
+            || fields.contains_key("projects")
+    }) {
+        push_operation(&mut operations, "migrate-anyblob-permissions-layout");
+    }
+    Ok(operations)
+}
+
+fn metadata_needs_refresh(metadata: &Value) -> Result<bool, String> {
+    let migration = metadata.get("settingsMigration");
+    Ok(
+        metadata.get("formatVersion").and_then(Value::as_u64) != Some(FORMAT_VERSION)
+            || metadata.get("blobuiVersion") != Some(&json!(env!("BLOBUI_BUILD_VERSION")))
+            || metadata.get("anyblobVersion") != Some(&bundled_anyblob_version()?)
+            || metadata.get("anyblobRegistryVersion").is_some()
+            || !metadata
+                .as_object()
+                .is_some_and(|fields| fields.contains_key("latestPublicVersion"))
+            || migration
+                .and_then(|value| value.get("version"))
+                .and_then(Value::as_u64)
+                != Some(SETTINGS_MIGRATION_VERSION)
+            || migration
+                .and_then(|value| value.get("targetFormatVersion"))
+                .and_then(Value::as_u64)
+                != Some(FORMAT_VERSION),
+    )
+}
+
+
+fn refresh_metadata(
+    metadata: &mut Value,
+    latest_public_version: Option<&str>,
+    migration_record: Option<&MigrationRecord>,
+) -> Result<(), String> {
+    set_field(metadata, "formatVersion", json!(FORMAT_VERSION));
+    if let Some(fields) = metadata.as_object_mut() {
+        fields.remove("anyblobRegistryVersion");
+    }
+    set_field(
+        metadata,
+        "blobuiVersion",
+        json!(env!("BLOBUI_BUILD_VERSION")),
+    );
+    set_field(metadata, "anyblobVersion", bundled_anyblob_version()?);
+    if let Some(version) = latest_public_version {
+        set_field(metadata, "latestPublicVersion", json!(version));
+    } else if metadata.get("latestPublicVersion").is_none() {
+        set_field(metadata, "latestPublicVersion", Value::Null);
+    }
+
+    let mut migration_metadata = metadata
+        .get("settingsMigration")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    migration_metadata.insert("version".into(), json!(SETTINGS_MIGRATION_VERSION));
+    migration_metadata.insert("targetFormatVersion".into(), json!(FORMAT_VERSION));
+    if let Some(record) = migration_record {
+        let ran_at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        migration_metadata.insert("lastRunAt".into(), json!(ran_at));
+        migration_metadata.insert(
+            "lastRunBlobuiVersion".into(),
+            json!(env!("BLOBUI_BUILD_VERSION")),
+        );
+        let mut entry = Map::new();
+        entry.insert("id".into(), json!(SETTINGS_MIGRATION_ID));
+        entry.insert("ranAt".into(), json!(ran_at));
+        entry.insert("blobuiVersion".into(), json!(env!("BLOBUI_BUILD_VERSION")));
+        if let Some(version) = record.source_format_version {
+            entry.insert("sourceFormatVersion".into(), json!(version));
+        }
+        entry.insert("targetFormatVersion".into(), json!(FORMAT_VERSION));
+        entry.insert(
+            "operations".into(),
+            Value::Array(
+                record
+                    .operations
+                    .iter()
+                    .map(|operation| json!(operation))
+                    .collect(),
+            ),
+        );
+        let mut history = match migration_metadata.remove("history") {
+            Some(Value::Array(history)) => history,
+            Some(value) => {
+                migration_metadata.insert("preservedLegacyHistory".into(), value);
+                Vec::new()
+            }
+            None => Vec::new(),
+        };
+        history.push(Value::Object(entry));
+        if history.len() > 20 {
+            let excess = history.len() - 20;
+            history.drain(0..excess);
+        }
+        migration_metadata.insert("history".into(), Value::Array(history));
+    } else if !migration_metadata.contains_key("history") {
+        migration_metadata.insert("history".into(), json!([]));
+    }
+    set_field(
+        metadata,
+        "settingsMigration",
+        Value::Object(migration_metadata),
+    );
     Ok(())
 }
 
@@ -429,20 +775,33 @@ fn prepare_staged(
     });
 
     let mut meta = existing_metadata(staged, seed.metadata.as_ref())?;
-    set_field(&mut meta, "formatVersion", json!(FORMAT_VERSION));
-    meta.as_object_mut().unwrap().remove("anyblobRegistryVersion");
-    set_field(&mut meta, "blobuiVersion", json!(env!("BLOBUI_BUILD_VERSION")));
-    let plugin: Value = serde_json::from_str(include_str!("../../codex-plugin/src/plugin.json"))
-        .map_err(|_| "The bundled Anyblob version could not be read.")?;
-    set_field(&mut meta, "anyblobVersion", plugin["version"].clone());
-    if let Some(version) = seed.latest_public_version {
-        set_field(&mut meta, "latestPublicVersion", json!(version));
-    } else if meta.get("latestPublicVersion").is_none() {
-        set_field(&mut meta, "latestPublicVersion", Value::Null);
+    refresh_metadata(
+        &mut meta,
+        seed.latest_public_version.as_deref(),
+        seed.migration.as_ref(),
+    )?;
+    if let Some(value) = seed.legacy_settings_metadata {
+        if let Some(fields) = meta.as_object_mut() {
+            match (fields.remove("legacySettingsV2Metadata"), value) {
+                (Some(Value::Object(mut existing)), Value::Object(imported)) => {
+                    for (key, value) in imported {
+                        existing.entry(key).or_insert(value);
+                    }
+                    fields.insert("legacySettingsV2Metadata".into(), Value::Object(existing));
+                }
+                (Some(existing), _) => {
+                    fields.insert("legacySettingsV2Metadata".into(), existing);
+                }
+                (None, value) => {
+                    fields.insert("legacySettingsV2Metadata".into(), value);
+                }
+            }
+        }
     }
 
-    let mut anyblob_settings = read_optional_json(&staged.join(ANYBLOB_SETTINGS_FILE), "Anyblob settings")?
-        .unwrap_or_else(empty_object);
+    let mut anyblob_settings =
+        read_optional_json(&staged.join(ANYBLOB_SETTINGS_FILE), "Anyblob settings")?
+            .unwrap_or_else(empty_object);
     let legacy_state = anyblob_settings.as_object_mut().and_then(|fields| {
         fields.remove("aggregate");
         fields.remove("integration");
@@ -466,14 +825,25 @@ fn prepare_staged(
     }
     set_field(&mut anyblob_settings, "formatVersion", json!(FORMAT_VERSION));
 
-    let mut permissions_file = read_optional_json(&staged.join(ANYBLOB_PERMISSIONS_FILE), "Anyblob permissions")?
-        .unwrap_or_else(empty_object);
-    set_field(&mut permissions_file, "formatVersion", json!(FORMAT_VERSION));
+    let mut permissions_file = read_optional_json(
+        &staged.join(ANYBLOB_PERMISSIONS_FILE),
+        "Anyblob permissions",
+    )?
+    .unwrap_or_else(empty_object);
+    set_field(
+        &mut permissions_file,
+        "formatVersion",
+        json!(FORMAT_VERSION),
+    );
+    let existing_spaces = permissions_file
+        .get("spaces")
+        .or_else(|| permissions_file.get("projectless"))
+        .cloned();
     let permission_fields = permissions_file.as_object_mut().unwrap();
     for key in ["aggregate", "spaces", "projectless", "projects"] {
         permission_fields.remove(key);
     }
-    if let Some(value) = anyblob_permissions {
+    if let Some(value) = anyblob_permissions.or(existing_spaces) {
         permission_fields.insert("spaces".into(), value);
     }
     let mut advanced_file = json!({ "formatVersion": FORMAT_VERSION, "settings": advanced_settings });
@@ -509,6 +879,15 @@ fn prepare_staged(
     if !banner.exists() && legacy_banner.is_file() {
         fs::rename(&legacy_banner, &banner)
             .map_err(|error| format!("Could not migrate the saved space banner: {error}"))?;
+    }
+    if let Some(patch) = seed.low_level_settings {
+        let path = staged.join(crate::low_level::FILE_NAME);
+        let existing = read_optional_json(&path, "low-level settings")?;
+        if let Some(value) =
+            crate::low_level::merge_migration_patch(existing.as_ref(), &Value::Object(patch))
+        {
+            write_json(&path, &value)?;
+        }
     }
     if let Some(credential) = seed.credential {
         write_bytes(&staged.join(PRIVATE_CREDENTIAL_FILE), &credential)?;
@@ -634,9 +1013,15 @@ fn restore_codex_integration(
     }
 }
 
+fn is_experiment_setting(key: &str) -> bool {
+    matches!(
+        key,
+        "backgroundExperiment" | "fullscreenExperiment" | "alwaysStartFullscreen"
+    ) || key.starts_with("experiment")
+}
+
 fn is_advanced_setting(key: &str) -> bool {
-    matches!(key, "backgroundExperiment" | "autoUpdate" | "updateChannel")
-        || key.starts_with("experiment")
+    is_experiment_setting(key) || matches!(key, "autoUpdate" | "updateChannel")
 }
 
 fn shape_missing() -> Value {
@@ -955,9 +1340,14 @@ mod tests {
         let mut expected = original.clone();
         crate::consolidate_legacy_settings(expected.as_object_mut().unwrap());
         expected["settings"]["codexIntegration"].as_object_mut().unwrap().remove("projects");
+        expected.as_object_mut().unwrap().remove("legacySettingsMetadata");
         assert_eq!(load(root).unwrap(), expected);
 
         let directory = root.join(SETTINGS_DIR);
+        assert_eq!(
+            read_json(&directory.join(META_FILE), "metadata").unwrap()["legacySettingsV2Metadata"]["futureEnvelope"]["keep"],
+            "me"
+        );
         let basic = read_json(&directory.join(BASIC_FILE), "basic").unwrap();
         let advanced = read_json(&directory.join(ADVANCED_FILE), "advanced").unwrap();
         let permissions = read_json(&directory.join(ANYBLOB_PERMISSIONS_FILE), "permissions").unwrap();
@@ -1057,6 +1447,340 @@ mod tests {
             "formatVersion": 2,
             "spaces": {"space-1": {"access": "read", "approval": "alwaysAsk"}}
         }));
+    }
+
+    #[test]
+    fn save_migrates_renamed_obsolete_and_low_level_settings() {
+        let temp = TempDir::new();
+        let root = &temp.0;
+        let original = json!({
+            "settings": {
+                "fontFamily": "Inter",
+                "backgroundExperiment": "normal",
+                "fullscreenExperiment": "enable-full-screen",
+                "alwaysStartFullscreen": true,
+                "settingsV21Enabled": true,
+                "discussionFade": true,
+                "startOnLogin": true,
+                "autoUpdate": true,
+                "updateChannel": "dev",
+                "sidebarWidth": 321.0,
+                "sidebarCollapsed": true,
+                "fullscreen": true,
+                "uiScale": 1.25,
+                "windowWidth": 1280.0,
+                "windowHeight": 800.0,
+                "futureSetting": {"keep": true}
+            }
+        });
+
+        save(root, &original).unwrap();
+
+        let loaded = load(root).unwrap();
+        let settings = loaded["settings"].as_object().unwrap();
+        for removed in [
+            "settingsV21Enabled",
+            "discussionFade",
+            "startOnLogin",
+            "autoUpdate",
+            "updateChannel",
+            "sidebarWidth",
+            "sidebarCollapsed",
+            "fullscreen",
+            "uiScale",
+            "windowWidth",
+            "windowHeight",
+        ] {
+            assert!(
+                !settings.contains_key(removed),
+                "{removed} should be migrated out of settings"
+            );
+        }
+        assert_eq!(settings["futureSetting"]["keep"], true);
+        assert_eq!(
+            loaded["updaterPreferences"]["automaticUpdatesEnabled"],
+            true
+        );
+        assert_eq!(loaded["updaterPreferences"]["releaseChannel"], "dev");
+
+        let directory = root.join(SETTINGS_DIR);
+        let basic = read_json(&directory.join(BASIC_FILE), "basic").unwrap();
+        let advanced = read_json(&directory.join(ADVANCED_FILE), "advanced").unwrap();
+        assert_eq!(basic["settings"]["fontFamily"], "Inter");
+        assert_eq!(basic["settings"]["futureSetting"]["keep"], true);
+        assert!(basic["settings"].get("fullscreenExperiment").is_none());
+        assert!(basic["settings"].get("alwaysStartFullscreen").is_none());
+        assert_eq!(advanced["settings"]["backgroundExperiment"], "normal");
+        assert_eq!(
+            advanced["settings"]["fullscreenExperiment"],
+            "enable-full-screen"
+        );
+        assert_eq!(advanced["settings"]["alwaysStartFullscreen"], true);
+
+        let low_level =
+            read_json(&directory.join(crate::low_level::FILE_NAME), "low-level").unwrap();
+        assert_eq!(low_level["sidebarWidth"], 321.0);
+        assert_eq!(low_level["sidebarCollapsed"], true);
+        assert_eq!(low_level["fullscreen"], true);
+        assert_eq!(low_level["uiScale"], 1.25);
+        assert_eq!(low_level["windowWidth"], 1280.0);
+        assert_eq!(low_level["windowHeight"], 800.0);
+
+        let metadata = read_json(&directory.join(META_FILE), "metadata").unwrap();
+        assert_eq!(
+            metadata["settingsMigration"]["version"],
+            SETTINGS_MIGRATION_VERSION
+        );
+        assert_eq!(
+            metadata["settingsMigration"]["targetFormatVersion"],
+            FORMAT_VERSION
+        );
+        let operations = metadata["settingsMigration"]["history"][0]["operations"]
+            .as_array()
+            .unwrap();
+        for operation in [
+            "migrate-renamed-updater-settings",
+            "migrate-low-level-settings",
+            "remove-obsolete-settings",
+        ] {
+            assert!(
+                operations.iter().any(|value| value == operation),
+                "missing migration operation {operation}"
+            );
+        }
+    }
+
+    #[test]
+    fn low_level_migration_preserves_custom_values_but_recovers_defaults() {
+        let existing = json!({
+            "version": 1,
+            "sidebarWidth": 400.0,
+            "sidebarCollapsed": false,
+            "fullscreen": false,
+            "uiScale": 1.2,
+            "windowWidth": 960.0,
+            "windowHeight": 740.0
+        });
+        let patch = json!({
+            "sidebarWidth": 344.0,
+            "sidebarCollapsed": true,
+            "fullscreen": true,
+            "uiScale": 1.1,
+            "windowWidth": 1440.0,
+            "windowHeight": 900.0
+        });
+
+        let merged = crate::low_level::merge_migration_patch(Some(&existing), &patch).unwrap();
+
+        assert_eq!(merged["sidebarWidth"], 400.0);
+        assert_eq!(merged["sidebarCollapsed"], true);
+        assert_eq!(merged["fullscreen"], true);
+        assert_eq!(merged["uiScale"], 1.2);
+        assert_eq!(merged["windowWidth"], 1440.0);
+        assert_eq!(merged["windowHeight"], 900.0);
+    }
+
+    #[test]
+    fn launch_migration_cleans_an_existing_format_v2_store_once() {
+        let temp = TempDir::new();
+        let root = &temp.0;
+        save(
+            root,
+            &json!({
+                "futureTopLevel": {"keep": true},
+                "settings": {
+                    "fontFamily": "Inter",
+                    "futureSetting": {"keep": true},
+                    "codexIntegration": {
+                        "spaces": {"space-1": {"access": "read"}},
+                        "futureAnyblobField": {"keep": true}
+                    }
+                },
+                "updaterPreferences": {"automaticChecksEnabled": true}
+            }),
+        )
+        .unwrap();
+        let directory = root.join(SETTINGS_DIR);
+
+        let basic_path = directory.join(BASIC_FILE);
+        let mut basic = read_json(&basic_path, "basic").unwrap();
+        let basic_settings = basic["settings"].as_object_mut().unwrap();
+        for (key, value) in [
+            ("fullscreenExperiment", json!("enable-full-screen")),
+            ("alwaysStartFullscreen", json!(true)),
+            ("settingsV21Enabled", json!(true)),
+            ("discussionFade", json!(true)),
+            ("startOnLogin", json!(true)),
+            ("autoUpdate", json!(true)),
+            ("updateChannel", json!("main")),
+            ("sidebarWidth", json!(344.0)),
+            ("fullscreen", json!(true)),
+            ("windowWidth", json!(1440.0)),
+        ] {
+            basic_settings.insert(key.into(), value);
+        }
+        write_json(&basic_path, &basic).unwrap();
+
+        write_json(
+            &directory.join(ANYBLOB_BRIDGE_FILE),
+            &json!({
+                "enabled": true,
+                "legacyBridgeField": "kept"
+            }),
+        )
+        .unwrap();
+        write_json(
+            &directory.join("anyblob/projects.json"),
+            &json!({
+                "formatVersion": 2,
+                "projects": [{"id": "removed-project"}]
+            }),
+        )
+        .unwrap();
+        write_json(
+            &directory.join(ANYBLOB_PERMISSIONS_FILE),
+            &json!({
+                "formatVersion": 2,
+                "projectless": {"space-1": {"access": "read"}},
+                "projects": {"removed-project": {"access": "createDelete"}}
+            }),
+        )
+        .unwrap();
+        let metadata_path = directory.join(META_FILE);
+        let mut metadata = read_json(&metadata_path, "metadata").unwrap();
+        metadata["blobuiVersion"] = json!("old-version");
+        metadata["anyblobRegistryVersion"] = json!(4);
+        metadata["futureMeta"] = json!({"keep": true});
+        write_json(&metadata_path, &metadata).unwrap();
+
+        ensure(root, &root.join("legacy")).unwrap();
+
+        let loaded = load(root).unwrap();
+        assert_eq!(loaded["futureTopLevel"]["keep"], true);
+        assert_eq!(loaded["settings"]["futureSetting"]["keep"], true);
+        for removed in [
+            "settingsV21Enabled",
+            "discussionFade",
+            "startOnLogin",
+            "autoUpdate",
+            "updateChannel",
+            "sidebarWidth",
+            "fullscreen",
+            "windowWidth",
+        ] {
+            assert!(
+                loaded["settings"].get(removed).is_none(),
+                "{removed} should be removed"
+            );
+        }
+        assert_eq!(loaded["updaterPreferences"]["automaticChecksEnabled"], true);
+        assert_eq!(
+            loaded["updaterPreferences"]["automaticUpdatesEnabled"],
+            true
+        );
+        assert_eq!(loaded["updaterPreferences"]["releaseChannel"], "release");
+
+        let basic = read_json(&basic_path, "basic").unwrap();
+        let advanced = read_json(&directory.join(ADVANCED_FILE), "advanced").unwrap();
+        assert!(basic["settings"].get("fullscreenExperiment").is_none());
+        assert!(basic["settings"].get("alwaysStartFullscreen").is_none());
+        assert_eq!(
+            advanced["settings"]["fullscreenExperiment"],
+            "enable-full-screen"
+        );
+        assert_eq!(advanced["settings"]["alwaysStartFullscreen"], true);
+        assert!(!directory.join(ANYBLOB_BRIDGE_FILE).exists());
+        assert!(!directory.join("anyblob/projects.json").exists());
+
+        let anyblob =
+            read_json(&directory.join(ANYBLOB_SETTINGS_FILE), "Anyblob settings").unwrap();
+        assert_eq!(anyblob["enabled"], true);
+        assert_eq!(anyblob["legacyBridgeField"], "kept");
+        assert_eq!(
+            anyblob["integration"]["base"]["futureAnyblobField"]["keep"],
+            true
+        );
+        assert_eq!(
+            read_json(&directory.join(ANYBLOB_PERMISSIONS_FILE), "permissions").unwrap(),
+            json!({
+                "formatVersion": 2,
+                "spaces": {"space-1": {"access": "read"}}
+            })
+        );
+
+        let low_level =
+            read_json(&directory.join(crate::low_level::FILE_NAME), "low-level").unwrap();
+        assert_eq!(low_level["sidebarWidth"], 344.0);
+        assert_eq!(low_level["fullscreen"], true);
+        assert_eq!(low_level["windowWidth"], 1440.0);
+
+        let metadata = read_json(&metadata_path, "metadata").unwrap();
+        assert_eq!(metadata["blobuiVersion"], env!("BLOBUI_BUILD_VERSION"));
+        assert_eq!(
+            metadata["anyblobVersion"],
+            bundled_anyblob_version().unwrap()
+        );
+        assert_eq!(metadata["futureMeta"]["keep"], true);
+        assert!(metadata.get("anyblobRegistryVersion").is_none());
+        assert_eq!(
+            metadata["settingsMigration"]["version"],
+            SETTINGS_MIGRATION_VERSION
+        );
+        assert!(metadata["settingsMigration"]["lastRunAt"].is_string());
+        let history = metadata["settingsMigration"]["history"].as_array().unwrap();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0]["sourceFormatVersion"], 2);
+        let operations = history[0]["operations"].as_array().unwrap();
+        for operation in [
+            "move-experiment-settings-to-advanced",
+            "migrate-anyblob-bridge",
+            "remove-anyblob-project-files",
+            "migrate-anyblob-permissions-layout",
+            "refresh-settings-metadata",
+        ] {
+            assert!(
+                operations.iter().any(|value| value == operation),
+                "missing migration operation {operation}"
+            );
+        }
+
+        let before = fs::read(&metadata_path).unwrap();
+        ensure(root, &root.join("legacy")).unwrap();
+        assert_eq!(fs::read(&metadata_path).unwrap(), before);
+        let metadata = read_json(&metadata_path, "metadata").unwrap();
+        assert_eq!(
+            metadata["settingsMigration"]["history"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn launch_migration_preserves_projectless_permissions_without_integration_settings() {
+        let temp = TempDir::new();
+        let root = &temp.0;
+        save(root, &json!({"settings": {"fontFamily": "Inter"}})).unwrap();
+        let permissions_path = root.join(SETTINGS_DIR).join(ANYBLOB_PERMISSIONS_FILE);
+        write_json(
+            &permissions_path,
+            &json!({
+                "formatVersion": 2,
+                "projectless": {"space-1": {"access": "read"}}
+            }),
+        )
+        .unwrap();
+
+        ensure(root, &root.join("legacy")).unwrap();
+
+        assert_eq!(
+            read_json(&permissions_path, "permissions").unwrap(),
+            json!({
+                "formatVersion": 2,
+                "spaces": {"space-1": {"access": "read"}}
+            })
+        );
     }
 
     #[test]

@@ -4,6 +4,14 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::json;
 
+pub(crate) const SETTINGS_MIGRATION_VERSION: u64 = 1;
+
+pub(crate) fn bundled_anyblob_version() -> Result<serde_json::Value, String> {
+    let plugin: serde_json::Value = serde_json::from_str(include_str!("../../codex-plugin/src/plugin.json"))
+        .map_err(|_| "The bundled Anyblob version could not be read.")?;
+    Ok(plugin["version"].clone())
+}
+
 #[cfg(test)]
 thread_local! {
     pub(crate) static FAIL_AFTER_REPLACE: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
@@ -15,21 +23,51 @@ pub enum CredentialChange<'a> {
     Remove,
 }
 
-pub fn blob_metadata_bytes() -> Result<Vec<u8>, String> {
-    let metadata = json!({
-        "formatVersion": 1,
-        "blobuiVersion": env!("BLOBUI_BUILD_VERSION"),
-    });
-    #[cfg(feature = "headless-cli")]
-    let mut metadata = metadata;
+fn blob_metadata(existing: Option<&serde_json::Value>) -> Result<serde_json::Value, String> {
+    let mut metadata = existing
+        .and_then(serde_json::Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    for managed in [
+        "formatVersion",
+        "blobuiVersion",
+        "anyblobVersion",
+        "settingsFormatVersion",
+        "settingsMigrationVersion",
+        "headlessCli",
+    ] {
+        metadata.remove(managed);
+    }
+    metadata.insert("formatVersion".into(), json!(1));
+    metadata.insert("blobuiVersion".into(), json!(env!("BLOBUI_BUILD_VERSION")));
+    metadata.insert(
+        "anyblobVersion".into(),
+        bundled_anyblob_version()?,
+    );
+    metadata.insert("settingsFormatVersion".into(), json!(2));
+    metadata.insert(
+        "settingsMigrationVersion".into(),
+        json!(SETTINGS_MIGRATION_VERSION),
+    );
     #[cfg(feature = "headless-cli")]
     if crate::HEADLESS_MODE.load(std::sync::atomic::Ordering::Acquire) {
-        metadata["headlessCli"] = json!(true);
+        metadata.insert("headlessCli".into(), json!(true));
     }
+    Ok(serde_json::Value::Object(metadata))
+}
+
+pub(crate) fn blob_metadata_bytes_with_existing(
+    existing: Option<&serde_json::Value>,
+) -> Result<Vec<u8>, String> {
+    let metadata = blob_metadata(existing)?;
     let mut bytes = serde_json::to_vec_pretty(&metadata)
-    .map_err(|_| "Could not prepare BlobUI folder metadata.".to_string())?;
+        .map_err(|_| "Could not prepare BlobUI folder metadata.".to_string())?;
     bytes.push(b'\n');
     Ok(bytes)
+}
+
+pub fn blob_metadata_bytes() -> Result<Vec<u8>, String> {
+    blob_metadata_bytes_with_existing(None)
 }
 
 pub(crate) struct Snapshot {
@@ -55,7 +93,11 @@ pub fn commit_settings(
         .parent()
         .ok_or_else(|| "The BlobUI settings file has no parent folder.".to_string())?;
     let metadata_path = blob_directory.join("blob.meta.json");
-    let metadata = blob_metadata_bytes()?;
+    let existing_metadata = fs::symlink_metadata(&metadata_path).ok()
+        .filter(|metadata| metadata.is_file() && metadata.len() <= 64 * 1024)
+        .and_then(|_| fs::read(&metadata_path).ok())
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    let metadata = blob_metadata_bytes_with_existing(existing_metadata.as_ref())?;
     let mut targets = vec![
         (css_path.to_path_buf(), false),
         (data_path.to_path_buf(), false),
@@ -433,6 +475,51 @@ mod tests {
         assert_eq!(fs::read(&data_path).unwrap(), b"old data");
         assert!(!blob.join("blob.meta.json").exists());
         assert_eq!(fs::read(&credential_path).unwrap(), b"old protected key");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn commit_settings_refreshes_blob_metadata_and_preserves_unknown_fields() {
+        let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = workspace
+            .join(".test-run")
+            .join(format!("metadata-refresh-{}-{nonce}", std::process::id()));
+        let blob = root.join("blob");
+        let css_path = root.join("custom.css");
+        let data_path = blob.join("data.json");
+        let credential_path = blob.join("credentials/anytype-api-key.dpapi");
+        fs::create_dir_all(credential_path.parent().unwrap()).unwrap();
+        fs::write(blob.join("blob.meta.json"), br#"{"formatVersion":1,"blobuiVersion":"old","futureMeta":{"keep":true},"headlessCli":true}"#).unwrap();
+
+        commit_settings(
+            &css_path,
+            &data_path,
+            &credential_path,
+            b"css",
+            b"{}",
+            CredentialChange::Keep,
+        )
+        .unwrap();
+
+        let metadata: serde_json::Value =
+            serde_json::from_slice(&fs::read(blob.join("blob.meta.json")).unwrap()).unwrap();
+        assert_eq!(metadata["formatVersion"], 1);
+        assert_eq!(metadata["blobuiVersion"], env!("BLOBUI_BUILD_VERSION"));
+        assert_eq!(
+            metadata["anyblobVersion"],
+            bundled_anyblob_version().unwrap()
+        );
+        assert_eq!(metadata["settingsFormatVersion"], 2);
+        assert_eq!(
+            metadata["settingsMigrationVersion"],
+            SETTINGS_MIGRATION_VERSION
+        );
+        assert_eq!(metadata["futureMeta"]["keep"], true);
+        assert!(metadata.get("headlessCli").is_none());
         fs::remove_dir_all(root).unwrap();
     }
 

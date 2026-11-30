@@ -187,7 +187,9 @@ pub fn preferences_path(app_data_directory: &Path) -> PathBuf {
                         if let Ok(metadata) = fs::symlink_metadata(&legacy) {
                             if metadata.is_file() && !metadata.file_type().is_symlink() && !is_reparse_point(&metadata) {
                                 if let Ok(bytes) = fs::read(&legacy) {
-                                    let _ = storage::write_atomic(&path, &bytes);
+                                    if storage::write_atomic(&path, &bytes).is_ok() {
+                                        remove_migrated_legacy_file(&legacy);
+                                    }
                                 }
                             }
                         }
@@ -206,6 +208,14 @@ fn legacy_preferences_path(app_data_directory: &Path) -> PathBuf {
         .unwrap_or(app_data_directory)
         .join("BlobUI")
         .join("updater.json")
+}
+
+#[cfg(not(test))]
+fn remove_migrated_legacy_file(path: &Path) {
+    let Ok(metadata) = fs::symlink_metadata(path) else { return };
+    if metadata.is_file() && !metadata.file_type().is_symlink() && !is_reparse_point(&metadata) {
+        let _ = fs::remove_file(path);
+    }
 }
 
 fn app_root_from_preferences_path(path: &Path) -> Option<PathBuf> {

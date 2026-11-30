@@ -3,7 +3,15 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const FILE_NAME: &str = "low-lvl-settings.json";
+pub(crate) const FILE_NAME: &str = "low-lvl-settings.json";
+pub(crate) const MIGRATED_KEYS: [&str; 6] = [
+    "sidebarWidth",
+    "sidebarCollapsed",
+    "fullscreen",
+    "uiScale",
+    "windowWidth",
+    "windowHeight",
+];
 static FILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub fn path(install: &Path) -> Result<PathBuf, String> {
@@ -41,6 +49,34 @@ fn sanitize(value: &Value) -> Value {
         if !object.contains_key("version") { object.insert("version".into(), defaults["version"].clone()); }
         Value::Object(object)
     }).unwrap_or_default()
+}
+
+pub(crate) fn is_valid_field_value(key: &str, value: &Value) -> bool {
+    match key {
+        "sidebarCollapsed" | "fullscreen" => value.is_boolean(),
+        "sidebarWidth" | "uiScale" | "windowWidth" | "windowHeight" => value.as_f64().is_some(),
+        _ => false,
+    }
+}
+
+pub(crate) fn merge_migration_patch(existing: Option<&Value>, patch: &Value) -> Option<Value> {
+    let patch = patch.as_object()?;
+    let mut changed = existing.is_some_and(|value| sanitize(value) != *value);
+    let mut current = existing.map(sanitize).unwrap_or_else(defaults);
+    let object = current.as_object_mut()?;
+    for key in MIGRATED_KEYS {
+        let existing_value = existing.and_then(|value| value.get(key));
+        let existing_is_valid = existing_value.is_some_and(|value| is_valid_field_value(key, value));
+        let existing_is_default = existing_value == Some(&defaults()[key]);
+        if existing_is_valid && !existing_is_default {
+            continue;
+        }
+        if let Some(value) = patch.get(key).filter(|value| is_valid_field_value(key, value)) {
+            object.insert(key.into(), value.clone());
+            changed = true;
+        }
+    }
+    changed.then(|| sanitize(&current))
 }
 
 fn write(path: &Path, value: &Value) -> Result<(), String> {

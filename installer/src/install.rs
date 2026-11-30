@@ -6,6 +6,15 @@ use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+fn compatibility_blob_metadata(blob: &Path) -> Result<Vec<u8>, String> {
+    let path = blob.join("blob.meta.json");
+    let existing = fs::symlink_metadata(&path).ok()
+        .filter(|metadata| metadata.is_file() && metadata.len() <= 64 * 1024)
+        .and_then(|_| fs::read(&path).ok())
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    crate::storage::blob_metadata_bytes_with_existing(existing.as_ref())
+}
+
 /// Remove only manifest-owned files. Settings, backups, and unrelated files stay.
 pub fn uninstall(app: &Path, anytype: &Path) -> Result<(), String> {
     let app = normalized(app)?;
@@ -1130,13 +1139,10 @@ fn make_install_changes(
         path: manifest_path,
         contents: Some(serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?),
     });
-    let blob_metadata = json!({
-        "formatVersion": 1,
-        "blobuiVersion": env!("BLOBUI_BUILD_VERSION"),
-    });
+    let blob_metadata = compatibility_blob_metadata(&blob)?;
     changes.push(FileChange {
         path: blob.join("blob.meta.json"),
-        contents: Some(serde_json::to_vec_pretty(&blob_metadata).map_err(|e| e.to_string())?),
+        contents: Some(blob_metadata),
     });
     changes.push(FileChange {
         path: anytype.join("custom.css"),

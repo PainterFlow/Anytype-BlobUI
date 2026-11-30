@@ -46,7 +46,9 @@ fn path() -> PathBuf {
                 if let Ok(metadata) = std::fs::symlink_metadata(&legacy) {
                     if metadata.is_file() && !metadata.file_type().is_symlink() {
                     if let Ok(bytes) = std::fs::read(&legacy) {
-                        let _ = crate::storage::write_atomic(&cache, &bytes);
+                        if crate::storage::write_atomic(&cache, &bytes).is_ok() {
+                            let _ = std::fs::remove_file(&legacy);
+                        }
                     }
                     }
                 }
