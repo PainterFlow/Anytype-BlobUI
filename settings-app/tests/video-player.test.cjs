@@ -22,7 +22,7 @@ test('media manifests preserve images and validate video sections, aliases, and 
 
 let chromium;
 try { chromium = require(process.env.PLAYWRIGHT_MODULE || 'playwright').chromium; } catch {}
-const chrome = path.join(process.env.PROGRAMFILES || 'C:/Program Files', 'Google/Chrome/Application/chrome.exe');
+const chrome = (process.env.CHROME_PATH || path.join(process.env.PROGRAMFILES || 'C:/Program Files', 'Google/Chrome/Application/chrome.exe'));
 
 test('shared videos play, reveal controls, seek, respect autoplay, and clean up', {
   skip: (!chromium || !fs.existsSync(chrome)) && 'Playwright and Chrome required', timeout: 60000,

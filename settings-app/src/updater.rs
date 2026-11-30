@@ -1165,10 +1165,7 @@ fn release_info_from_record(release: &Value) -> Result<ReleaseInfo, String> {
         .get("assets")
         .and_then(Value::as_array)
         .ok_or_else(|| "The BlobUI release has no installer assets.".to_string())?;
-    let installer_asset = match channel {
-        ReleaseChannel::Release => "blobui-installer.exe",
-        ReleaseChannel::Dev => "blobui-installer-dev.exe",
-    };
+    let installer_asset = installer_asset_name(channel);
     let mut candidates = assets
         .iter()
         .filter(|asset| asset.get("name").and_then(Value::as_str) == Some(installer_asset));
@@ -1198,6 +1195,32 @@ fn release_info_from_record(release: &Value) -> Result<ReleaseInfo, String> {
         installer_size,
         installer_digest,
     })
+}
+
+fn installer_asset_name(channel: ReleaseChannel) -> &'static str {
+    #[cfg(windows)]
+    {
+        match channel {
+            ReleaseChannel::Release => "blobui-installer.exe",
+            ReleaseChannel::Dev => "blobui-installer-dev.exe",
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = channel;
+        #[cfg(target_arch = "aarch64")]
+        match channel {
+            ReleaseChannel::Release => "blobui-installer-macos-aarch64",
+            ReleaseChannel::Dev => "blobui-installer-dev-macos-aarch64",
+        }
+        #[cfg(not(target_arch = "aarch64"))]
+        compile_error!("macOS updater assets currently require an aarch64 build")
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        let _ = channel;
+        "blobui-installer"
+    }
 }
 
 fn validate_installer_url(value: &str, tag: &str, installer_asset: &str) -> Result<(), String> {
@@ -1519,7 +1542,7 @@ fn stage_installer(install: &Path, bytes: &[u8]) -> Result<StagedInstaller, Stri
     ));
     fs::create_dir(&directory)
         .map_err(|_| "Could not create a private BlobUI installer staging folder.".to_string())?;
-    let executable = directory.join("blobui-installer.exe");
+    let executable = directory.join(if cfg!(windows) { "blobui-installer.exe" } else { "blobui-installer" });
     let result = (|| {
         reject_reparse_path(&directory)?;
         let mut file = fs::OpenOptions::new()
@@ -1530,6 +1553,12 @@ fn stage_installer(install: &Path, bytes: &[u8]) -> Result<StagedInstaller, Stri
         file.write_all(bytes)
             .and_then(|_| file.sync_all())
             .map_err(|_| "Could not finish staging the downloaded BlobUI installer.".to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&executable, fs::Permissions::from_mode(0o700))
+                .map_err(|_| "Could not make the staged BlobUI installer executable.".to_string())?;
+        }
         reject_reparse_path(&executable)?;
         Ok(())
     })();
@@ -1590,8 +1619,29 @@ fn launch_update_installer(
     }
     #[cfg(not(windows))]
     {
-        let _ = (executable, app, install, tag);
-        Err("The BlobUI installer is supported on Windows.".into())
+        let mut child = Command::new(executable)
+            .arg("--no-pause")
+            .arg("--update-mode")
+            .arg("--release-tag")
+            .arg(tag)
+            .arg("--app-directory")
+            .arg(app)
+            .arg("--anytype-directory")
+            .arg(install)
+            .arg("--wait-pid")
+            .arg(std::process::id().to_string())
+            .spawn()
+            .map_err(|_| "Could not start the verified BlobUI installer.".to_string())?;
+        std::thread::sleep(std::time::Duration::from_millis(750));
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|_| "Could not verify that the BlobUI installer started.".to_string())?
+        {
+            return Err(format!(
+                "The BlobUI installer exited before starting the update ({status})."
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -2007,11 +2057,12 @@ mod tests {
 
     #[test]
     fn release_record_accepts_only_the_pinned_official_installer_asset() {
+        let release_asset = installer_asset_name(ReleaseChannel::Release);
         let record = json!({
             "tag_name": "v1.2.0",
             "assets": [{
-                "name": "blobui-installer.exe",
-                "browser_download_url": "https://github.com/PainterFlow/Anytype-BlobUI/releases/download/v1.2.0/blobui-installer.exe",
+                "name": release_asset,
+                "browser_download_url": format!("https://github.com/PainterFlow/Anytype-BlobUI/releases/download/v1.2.0/{release_asset}"),
                 "size": 125,
                 "digest": null
             }]
@@ -2029,7 +2080,7 @@ mod tests {
             .unwrap_err()
             .contains("unexpected installer location"));
         let mut wrong_tag = record.clone();
-        wrong_tag["assets"][0]["browser_download_url"] = json!("https://github.com/PainterFlow/Anytype-BlobUI/releases/download/v1.2.1/blobui-installer.exe");
+        wrong_tag["assets"][0]["browser_download_url"] = json!(format!("https://github.com/PainterFlow/Anytype-BlobUI/releases/download/v1.2.1/{release_asset}"));
         assert!(release_info_from_record(&wrong_tag)
             .unwrap_err()
             .contains("unexpected installer location"));
@@ -2044,19 +2095,20 @@ mod tests {
             .unwrap_err()
             .contains("digest is invalid"));
 
+        let dev_asset = installer_asset_name(ReleaseChannel::Dev);
         let dev = json!({
             "tag_name": "dev-1.2.1",
             "prerelease": true,
             "assets": [{
-                "name": "blobui-installer-dev.exe",
-                "browser_download_url": "https://github.com/PainterFlow/Anytype-BlobUI/releases/download/dev-1.2.1/blobui-installer-dev.exe",
+                "name": dev_asset,
+                "browser_download_url": format!("https://github.com/PainterFlow/Anytype-BlobUI/releases/download/dev-1.2.1/{dev_asset}"),
                 "size": 125,
                 "digest": null
             }]
         });
         let dev = release_info_from_record(&dev).unwrap();
         assert_eq!(dev.version_label, "dev-1.2.1");
-        assert_eq!(dev.installer_asset, "blobui-installer-dev.exe");
+        assert_eq!(dev.installer_asset, dev_asset);
     }
 
     #[test]

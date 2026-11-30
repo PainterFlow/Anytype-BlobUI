@@ -5,7 +5,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 test('unified object mention type filter preserves drafts, icons, sections, and derived spaces',async()=>{
   const workspace=path.resolve(__dirname,'../..'),fixture=path.join(workspace,'.test-run/object-mentions-ui');
   fs.mkdirSync(fixture,{recursive:true});process.env.TEMP=process.env.TMP=fixture;
-  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,ignoreDefaultArgs:['--hide-scrollbars']});
+  const browser=await chromium.launch({executablePath:(process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe'),headless:true,ignoreDefaultArgs:['--hide-scrollbars']});
   try {
     const page=await browser.newPage({viewport:{width:1100,height:900},colorScheme:'dark'}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));

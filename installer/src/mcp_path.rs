@@ -149,7 +149,7 @@ fn update_launcher_directory(directory: &Path, add: bool) -> Result<bool, String
         .ok_or("The macOS home folder is unavailable.")?;
     let bin = home.join(".local/bin");
     let launcher = bin.join("blob-ui");
-    let target = directory.join("bin/blob-ui");
+    let target = directory.join("blob-ui");
     if add {
         if !target.is_file() {
             return Err("The BlobUI MCP launcher executable is missing.".into());
@@ -196,6 +196,7 @@ fn update_launcher_directory(_: &Path, _: bool) -> Result<bool, String> {
     Ok(false)
 }
 
+#[cfg(any(windows, test))]
 fn path_with_entry(current: &str, candidate: &str, add: bool) -> Option<String> {
     if add {
         let mut entries = if current.is_empty() {
@@ -233,6 +234,7 @@ fn path_with_entry(current: &str, candidate: &str, add: bool) -> Option<String> 
     (remaining.len() != entries.len()).then(|| remaining.join(";"))
 }
 
+#[cfg(any(windows, test))]
 fn same_path_entry(left: &str, right: &str) -> bool {
     fn normalize(entry: &str) -> String {
         entry

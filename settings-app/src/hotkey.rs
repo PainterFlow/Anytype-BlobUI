@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::{atomic::{AtomicBool, Ordering}, OnceLock, RwLock};
 
 #[cfg(target_os = "macos")]
+#[path = "hotkey_macos.rs"]
 mod hotkey_macos;
 #[cfg(target_os = "macos")]
 use hotkey_macos as macos;
