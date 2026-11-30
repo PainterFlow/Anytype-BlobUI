@@ -1804,6 +1804,7 @@ fn save_paths(install: &Path) -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), St
     Ok((blob, data, css, credential))
 }
 
+#[cfg(all(not(test), target_os = "macos"))]
 pub(crate) fn blobui_support_directory() -> PathBuf {
     let app_data = app_data_directory();
     app_data
