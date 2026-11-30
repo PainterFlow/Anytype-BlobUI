@@ -2,5 +2,10 @@
   "build": {
     "beforeBuildCommand": "npm ci && npm run build && sh ../scripts/Prepare-MacOS-Bundle.sh",
     "beforeBundleCommand": "sh ../scripts/Prepare-MacOS-Bundle.sh"
+  },
+  "bundle": {
+    "externalBin": [
+      "bin/blob-ui"
+    ]
   }
 }
