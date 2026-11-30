@@ -154,7 +154,8 @@ export function Advanced({
               }}
               onChange={event => onInstallDirectoryInput?.(event.currentTarget.value)} />
           </SettingsRow>
-          {backgroundExperiment === "autostart-background" ? <SettingsRow className="native-accent-control settings-row accessibility-row" label="Launch at startup">
+          {backgroundExperiment === "autostart-background" ? <SettingsRow className="native-accent-control settings-row accessibility-row">
+            <span className="experiment-label-copy"><span>Launch at startup</span><HelpTooltip variant="warning" label="Launch at startup warning" text={"While autostarting on it's own is completely save to use, the new option \"Autostart in background\" is experimental."} /></span>
             <SelectPicker id="startup-mode" label="Launch at startup" value={startupMode} disabled={startupModeDisabled}
               options={[{ value: "off", label: "Don't autostart" }, { value: "foreground", label: "Autostart" }, { value: "background", label: "Autostart in background" }]}
               onChange={onStartupModeChange} />

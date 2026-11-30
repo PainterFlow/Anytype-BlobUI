@@ -1873,15 +1873,26 @@ pub(crate) fn settings_data_path(install: &Path) -> Result<PathBuf, String> {
                     latest_version.as_deref(),
                 )?;
             }
-            let shortcuts_path = app_data
-                .parent()
-                .unwrap_or(&app_data)
-                .join("BlobUI/shortcuts.json");
+        }
+        let app_data = app_data_directory();
+        let shortcuts_path = app_data
+            .parent()
+            .unwrap_or(&app_data)
+            .join("BlobUI/shortcuts.json");
+        if root.join("Settings").is_dir() {
             if let Ok(bytes) = fs::read(&shortcuts_path) {
-                if let Ok(shortcuts) = parse_settings_json(&bytes) {
-                    let mut data = settings_store::load(&root)?;
-                    data["keybinds"] = shortcuts;
-                    settings_store::save(&root, &data)?;
+                let mut data = settings_store::load(&root)?;
+                let already_migrated = data.get("keybinds").is_some();
+                let mut imported = false;
+                if !already_migrated {
+                    if let Ok(shortcuts) = parse_settings_json(&bytes) {
+                        data["keybinds"] = shortcuts;
+                        settings_store::save(&root, &data)?;
+                        imported = true;
+                    }
+                }
+                if already_migrated || imported {
+                    remove_migrated_legacy_file(&shortcuts_path);
                 }
             }
         }
@@ -1908,6 +1919,14 @@ fn prepare_headless_settings_directory(root: &Path) -> Result<PathBuf, String> {
 
 fn ensure_settings_store_on_launch(root: &Path, legacy_blob: &Path) -> Result<bool, String> {
     settings_store::ensure(root, legacy_blob)
+}
+
+#[cfg(not(test))]
+fn remove_migrated_legacy_file(path: &Path) {
+    let Ok(metadata) = fs::symlink_metadata(path) else { return };
+    if metadata.is_file() && !metadata.file_type().is_symlink() && !is_windows_reparse_point(&metadata) {
+        let _ = fs::remove_file(path);
+    }
 }
 
 pub(crate) fn load_settings_data(install: &Path) -> Result<Value, String> {
@@ -2133,16 +2152,13 @@ fn apply_settings(data: &mut Value, install: &Path, settings: &SettingsDraft) {
         for (name, value) in values {
             target.insert(name.clone(), value.clone());
         }
-        for obsolete in ["discussionFade", "startOnLogin", "fullscreen", "uiScale", "sidebarWidth", "sidebarCollapsed", "windowWidth", "windowHeight"] {
-            target.remove(obsolete);
-        }
     }
 }
 
 /// Preserve the old reader's precedence and keep unknown envelope metadata.
-fn consolidate_legacy_settings(data: &mut serde_json::Map<String, Value>) {
+fn consolidate_legacy_settings(data: &mut serde_json::Map<String, Value>) -> bool {
     let Some(Value::Object(mut envelope)) = data.remove("settingsV2") else {
-        return;
+        return false;
     };
     if let Some(Value::Object(newer)) = envelope.remove("settings") {
         let mut settings = match data.remove("settings") {
@@ -2182,6 +2198,7 @@ fn consolidate_legacy_settings(data: &mut serde_json::Map<String, Value>) {
     if !envelope.is_empty() {
         data.insert("legacySettingsMetadata".into(), Value::Object(envelope));
     }
+    true
 }
 
 fn preserve_unknown_object_fields(original: Option<&Value>, current: &mut Value) {
@@ -3678,10 +3695,19 @@ mod tests {
 
     #[test]
     fn legacy_discussion_fade_setting_is_removed_when_settings_are_saved() {
-        let mut data = json!({"settings": {"discussionFade": false}});
-        let settings = settings_from_data(&data);
-        apply_settings(&mut data, Path::new("fixture"), &settings);
+        let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let root = workspace.join(".test-run").join(format!(
+            "discussion-fade-migration-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        settings_store::save(&root, &json!({"settings": {"discussionFade": false}})).unwrap();
+        let data = settings_store::load(&root).unwrap();
         assert!(data["settings"].get("discussionFade").is_none());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

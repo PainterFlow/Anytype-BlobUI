@@ -87,6 +87,10 @@ test('import and export preserve cancellation, refresh restored settings, and bl
     await page.waitForFunction(() => window.savedExperiment === 'autostart-background' && document.getElementById('save-button').hidden);
     assert.equal(await page.locator('#api-key-removal-backdrop').isHidden(), true, 'An experiment-only save does not ask to remove a missing API key.');
     await page.locator('#advanced-app-tab').click();
+    const startupWarning = page.getByRole('button', { name: 'Launch at startup warning', exact: true });
+    assert.equal(await startupWarning.count(), 1);
+    await startupWarning.hover();
+    assert.equal(await page.locator('[role="tooltip"][data-open="true"]').textContent(), "While autostarting on it's own is completely save to use, the new option \"Autostart in background\" is experimental.");
     await page.locator('#startup-mode').click();
     await page.getByRole('option', { name: 'Autostart in background', exact: true }).click();
     await page.locator('#advanced-experiments-tab').click();

@@ -589,8 +589,10 @@ mod tests {
         assert_eq!(loaded["installDirectory"], current_anytype.canonicalize().unwrap().to_string_lossy().as_ref());
         assert_eq!(loaded["futureTopLevel"]["keep"], json!([1, 2]));
         assert!(loaded.get("settingsV2").is_none());
-        assert_eq!(loaded["legacySettingsMetadata"]["version"], 9);
-        assert_eq!(loaded["legacySettingsMetadata"]["futureEnvelope"]["keep"], true);
+        assert!(loaded.get("legacySettingsMetadata").is_none());
+        let metadata: serde_json::Value = serde_json::from_slice(&fs::read(current_app.join(SETTINGS_DIR).join(META_FILE)).unwrap()).unwrap();
+        assert_eq!(metadata["legacySettingsV2Metadata"]["version"], 9);
+        assert_eq!(metadata["legacySettingsV2Metadata"]["futureEnvelope"]["keep"], true);
         assert_eq!(loaded["settings"]["futureSetting"]["preserve"], "yes");
         assert_eq!(loaded["settings"]["codexIntegration"]["spaces"]["space-id"]["future"], true);
         assert_eq!(loaded["keybinds"].as_array().unwrap().len(), 7);
