@@ -1,6 +1,6 @@
 # BlobUI v1.6.0 - What's new?
 
-BlobUI v1.6.0 is finally introducing the long awaited MacOS support, alongside with some other long awaited features.
+BlobUI v1.6.0 is finally introducing the long awaited MacOS support.
 In addition to that I have remade big parts of the UI with windowed mode being experimental right now.
 
 ## General
@@ -8,7 +8,6 @@ In addition to that I have remade big parts of the UI with windowed mode being e
 ### Features
 
 - BlobUI, Anyblob and BlobUI CLI now all support MacOS.
-- In Advanced Settings -> App Settings you can now toggle whether you want to enable streamer mode, this will hide Anytype from screencapture software
 
 ### UI & Documentation Improvements
 
@@ -43,6 +42,7 @@ In addition to that I have remade big parts of the UI with windowed mode being e
 - Moved more UI to ReactJS.
 - Improved tab navigation in some places.
 - Remade App Settings tab UI and brought it in line with the rest of the UI.
+- Experimental Settings now show warnings and explanations.
 
 ### Experimental: Re-introduce Fullscreen
 
@@ -52,6 +52,7 @@ In addition to that I have remade big parts of the UI with windowed mode being e
 ## Bugfixes
 
 - N/A: `Alt+r` does not recalculate kanban calculation view results.
+- N/A: A variety of issues with settings migration have been fixed.
 - Issue#124: Random warning in v1.5.0 changelogs.
 
 ---
