@@ -10,13 +10,20 @@ start_app=0
 close_app=0
 onboarding=0
 background=0
+requested_target=${BLOBUI_BUILD_TARGET:-}
 while (($#)); do
     case "$1" in
         -s|--start) start_app=1 ;;
         -c|--close) close_app=1 ;;
         -n|--onboarding) onboarding=1 ;;
         -b|--background|--silent) background=1 ;;
-        -h|--help) printf 'Usage: %s [-s] [-c] [-n|--onboarding] [-b|--silent]\n' "$0"; exit 0 ;;
+        --target)
+            shift
+            (($#)) || { printf '%s\n' 'Missing value for --target.' >&2; exit 2; }
+            requested_target=$1
+            ;;
+        --target=*) requested_target=${1#--target=} ;;
+        -h|--help) printf 'Usage: %s [-s] [-c] [-n|--onboarding] [-b|--silent] [--target TRIPLE]\n' "$0"; exit 0 ;;
         *) printf 'Unknown Build-App argument: %s\n' "$1" >&2; exit 2 ;;
     esac
     shift
@@ -28,7 +35,7 @@ manifestPath="$projectDirectory/Cargo.toml"
 command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 || { printf '%s\n' 'Node.js and npm are required to build the Settings frontend.' >&2; exit 1; }
 command -v cargo >/dev/null 2>&1 || { printf '%s\n' 'Cargo is required to build BlobUI Settings.' >&2; exit 1; }
 command -v rustc >/dev/null 2>&1 || { printf '%s\n' 'rustc is required to identify the Settings build target.' >&2; exit 1; }
-target=${BLOBUI_BUILD_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}
+target=${requested_target:-$(rustc -vV | sed -n 's/^host: //p')}
 [[ -n $target ]] || { printf '%s\n' 'Could not identify the Rust build target.' >&2; exit 1; }
 buildCommit=$(git -C "$workspaceRoot" rev-parse --short HEAD)
 printf 'Building blobui-app Dev+%s for %s\n' "$buildCommit" "$target"
@@ -66,6 +73,9 @@ blobui_save_environment BUILD_APP_ENV PATH CARGO_HOME RUSTUP_HOME TMPDIR CARGO_T
 trap 'blobui_restore_environment BUILD_APP_ENV PATH CARGO_HOME RUSTUP_HOME TMPDIR CARGO_TARGET_DIR RUSTFLAGS CARGO_ENCODED_RUSTFLAGS' EXIT
 source "$script_dir/Rust-Toolchain.sh"
 export CARGO_TARGET_DIR="$projectDirectory/target"
+if [[ $target == *apple-darwin ]]; then
+    TAURI_ENV_TARGET_TRIPLE="$target" sh "$script_dir/Prepare-MacOS-Bundle.sh"
+fi
 cargo build --locked --release --quiet --target "$target" --manifest-path "$manifestPath"
 
 case "$target" in

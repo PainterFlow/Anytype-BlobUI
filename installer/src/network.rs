@@ -41,6 +41,15 @@ fn fetch_release(selector: &str) -> Result<Value, String> {
         .map_err(|_| "GitHub returned invalid release information.".to_string())
 }
 
+fn package_asset_name() -> &'static str {
+    #[cfg(windows)]
+    return "blobui-windows.zip";
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    return "blobui-macos-aarch64.zip";
+    #[cfg(all(not(windows), not(all(target_os = "macos", target_arch = "aarch64"))))]
+    return "blobui-macos-aarch64.zip";
+}
+
 fn package_from_release(release: &Value, expected_tag: &str) -> Result<(Vec<u8>, String), String> {
     let tag = release
         .get("tag_name")
@@ -54,12 +63,13 @@ fn package_from_release(release: &Value, expected_tag: &str) -> Result<(Vec<u8>,
         .get("assets")
         .and_then(Value::as_array)
         .ok_or_else(|| "The BlobUI release has no package assets.".to_string())?;
+    let package_asset = package_asset_name();
     let mut matches = assets
         .iter()
-        .filter(|asset| asset.get("name").and_then(Value::as_str) == Some("blobui-windows.zip"));
+        .filter(|asset| asset.get("name").and_then(Value::as_str) == Some(package_asset));
     let asset = matches
         .next()
-        .ok_or_else(|| "The BlobUI release does not include blobui-windows.zip.".to_string())?;
+        .ok_or_else(|| format!("The BlobUI release does not include {package_asset}."))?;
     if matches.next().is_some() {
         return Err("The BlobUI release contains duplicate package assets.".into());
     }
@@ -67,7 +77,7 @@ fn package_from_release(release: &Value, expected_tag: &str) -> Result<(Vec<u8>,
         .get("browser_download_url")
         .and_then(Value::as_str)
         .ok_or_else(|| "The BlobUI release package URL is missing.".to_string())?;
-    validate_asset_url(url, tag, "blobui-windows.zip")?;
+    validate_asset_url(url, tag, package_asset)?;
     let size = asset
         .get("size")
         .and_then(Value::as_u64)

@@ -49,6 +49,7 @@ dependencies = [
  "base64",
  "crc32fast",
  "flate2",
+ "libc",
  "lightningcss",
  "regex",
  "semver",

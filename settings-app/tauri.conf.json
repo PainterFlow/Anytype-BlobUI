@@ -30,12 +30,17 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
     "targets": "all",
     "icon": [
       "icons/icon.ico",
-      "icons/icon.png"
+      "icons/icon.png",
+      "icons/icon.icns"
     ],
+    "externalBin": [
+      "bin/blob-ui"
+    ],
+    "category": "Productivity",
     "macOS": {
       "hardenedRuntime": true,
       "minimumSystemVersion": "12.0",

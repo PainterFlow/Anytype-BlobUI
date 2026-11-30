@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const workspace = path.resolve(__dirname, '../..');
-const chrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const chrome = (process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe');
 const skip = !fs.existsSync(chrome) && 'Chrome required';
 
 test('BlobUI text effects and blob markers work in Anytype chat bubbles', { skip }, async () => {

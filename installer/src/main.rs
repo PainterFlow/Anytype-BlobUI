@@ -16,12 +16,14 @@ mod kanban_snapshot;
 mod kanban_css;
 mod install;
 mod mcp_path;
+mod platform;
 mod transaction;
 mod network;
 #[allow(dead_code)]
 #[path = "../../settings-app/src/storage.rs"]
 mod storage;
 
+use crate::platform::{default_anytype_directory, default_app_directory, updater_preferences_path, INSTALLER_EXECUTABLE, SETTINGS_EXECUTABLE, SETTINGS_PACKAGE_PATH};
 use serde_json::{json, Value};
 use std::env;
 use std::fs;
@@ -149,14 +151,14 @@ fn parse_args() -> Result<Options, String> {
     })
 }
 
-fn usage() -> &'static str {
+fn usage() -> String {
     #[cfg(feature = "development")]
     {
-        "Usage: blobui-installer-dev.exe [--no-pause] [--package ZIP] [--anytype-directory DIR] [--app-directory DIR] | --validate-package DIR | --uninstall --anytype-directory DIR --app-directory DIR"
+        format!("Usage: {INSTALLER_EXECUTABLE} [--no-pause] [--package ZIP] [--anytype-directory DIR] [--app-directory DIR] | --validate-package DIR | --uninstall --anytype-directory DIR --app-directory DIR")
     }
     #[cfg(not(feature = "development"))]
     {
-        "Usage: blobui-installer.exe [--no-pause] [--anytype-directory DIR] [--app-directory DIR] | --validate-package DIR | --update-mode --release-tag TAG --wait-pid PID | --uninstall --anytype-directory DIR --app-directory DIR [--wait-pid PID]"
+        format!("Usage: {INSTALLER_EXECUTABLE} [--no-pause] [--anytype-directory DIR] [--app-directory DIR] | --validate-package DIR | --update-mode --release-tag TAG --wait-pid PID | --uninstall --anytype-directory DIR --app-directory DIR [--wait-pid PID]")
     }
 }
 
@@ -255,14 +257,8 @@ fn run(options: Options) -> Result<(), String> {
             false,
         )
     } else {
-        let anytype_default = env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .map(|p| p.join("anytype"))
-            .unwrap_or_default();
-        let app_default = env::var_os("LOCALAPPDATA")
-            .map(PathBuf::from)
-            .map(|p| p.join("Programs").join("BlobUI"))
-            .unwrap_or_default();
+        let anytype_default = default_anytype_directory();
+        let app_default = default_app_directory();
         (
             resolve_path(
                 options.anytype,
@@ -442,12 +438,13 @@ where
     }
     wait_for_settings()?;
     let installer = env::current_exe().map_err(|e| format!("Could not locate the installer: {e}"))?;
-    let installer_target = app.join("blobui-installer.exe");
+    let installer_target = app.join(INSTALLER_EXECUTABLE);
     let retained_installer = (installer != installer_target).then_some(installer.as_path());
     install::install_update(package, anytype, app, &version, retained_installer)?;
     Ok(version)
 }
 
+#[cfg(any(windows, test))]
 fn startup_entry_targets_app(value: &str, app: &Path) -> bool {
     let Some(quoted) = value.strip_prefix('"') else { return false; };
     let Some(end) = quoted.find('"') else { return false; };
@@ -461,7 +458,7 @@ fn startup_entry_targets_app(value: &str, app: &Path) -> bool {
             path.strip_prefix(r"\\?\").unwrap_or(path).to_owned()
         }
     }
-    [app.join("blobui-settings.exe"), app.join("settings-app/dist/blobui-settings.exe")]
+    [app.join(SETTINGS_EXECUTABLE), app.join(SETTINGS_PACKAGE_PATH)]
         .iter()
         .any(|expected| shell_path(executable).replace('/', r"\").eq_ignore_ascii_case(&shell_path(&expected.to_string_lossy()).replace('/', r"\")))
 }
@@ -577,16 +574,59 @@ fn remove_startup_registration(app: &Path) -> Result<(), String> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn remove_startup_registration(app: &Path) -> Result<(), String> {
+    fn xml_escape(value: &str) -> String {
+        value
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    }
+
+    let Some(home) = env::var_os("HOME").map(PathBuf::from) else {
+        return Ok(());
+    };
+    let path = home.join("Library/LaunchAgents/io.blobui.settings.plist");
+    let contents = match fs::read_to_string(&path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(format!("Could not inspect the macOS login item: {error}")),
+    };
+    if !contents.contains("<string>io.blobui.settings</string>") {
+        return Ok(());
+    }
+    let owned = [app.join(SETTINGS_EXECUTABLE), app.join(SETTINGS_PACKAGE_PATH)]
+        .iter()
+        .any(|executable| contents.contains(&xml_escape(&executable.to_string_lossy())));
+    if !owned {
+        return Ok(());
+    }
+    let domain = format!("gui/{}", unsafe { libc::getuid() });
+    let _ = Command::new("launchctl")
+        .arg("bootout")
+        .arg(format!("{domain}/io.blobui.settings"))
+        .status();
+    let _ = Command::new("launchctl")
+        .arg("bootout")
+        .arg(domain)
+        .arg(&path)
+        .status();
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(format!("Could not remove the macOS login item: {error}")),
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 fn remove_startup_registration(_: &Path) -> Result<(), String> {
     Ok(())
 }
 
 fn write_update_status(version: Option<&str>, status: &str, message: &str) -> Result<(), String> {
-    let app_data = env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .ok_or_else(|| "The current user's roaming app-data folder is unavailable.".to_string())?;
-    let path = app_data.join("BlobUI/updater.json");
+    let path = updater_preferences_path()
+        .ok_or_else(|| "The current user's BlobUI updater settings folder is unavailable.".to_string())?;
     validate_no_links(&path)?;
     let mut preferences = match fs::read(&path) {
         Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
@@ -632,7 +672,7 @@ fn write_update_status(version: Option<&str>, status: &str, message: &str) -> Re
 }
 
 fn launch_settings(app: &Path, anytype: &Path) -> Result<(), String> {
-    let executable = app.join("settings-app/dist/blobui-settings.exe");
+    let executable = app.join(SETTINGS_PACKAGE_PATH);
     validate_no_links(&executable)?;
     if !executable.is_file() {
         return Err("The installed BlobUI Settings executable is missing.".into());
@@ -664,8 +704,24 @@ fn launch_settings_executable(executable: &Path, anytype: &Path) -> Result<(), S
 }
 
 #[cfg(not(windows))]
-fn launch_settings_executable(_: &Path, _: &Path) -> Result<(), String> {
-    Err("Reopening BlobUI Settings requires Windows.".into())
+fn launch_settings_executable(executable: &Path, anytype: &Path) -> Result<(), String> {
+    use std::thread;
+    use std::time::Duration;
+    let mut child = Command::new(executable)
+        .arg("--install-directory")
+        .arg(anytype)
+        .spawn()
+        .map_err(|e| format!("Could not start BlobUI Settings: {e}"))?;
+    thread::sleep(Duration::from_millis(750));
+    if let Some(status) = child
+        .try_wait()
+        .map_err(|e| format!("Could not check the BlobUI Settings launch: {e}"))?
+    {
+        return Err(format!(
+            "BlobUI Settings exited during startup with status {status}."
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -724,16 +780,87 @@ impl Drop for ProcessWaiter {
     }
 }
 
-#[cfg(not(windows))]
-struct ProcessWaiter;
+#[cfg(target_os = "macos")]
+struct ProcessWaiter {
+    pid: u32,
+    start: Option<(u64, u64)>,
+    result: Option<Result<(), String>>,
+}
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 impl ProcessWaiter {
-    fn open(_: u32) -> Result<Self, String> {
-        Err("The BlobUI installer is supported on Windows.".into())
+    fn process_start(pid: u32) -> Option<(u64, u64)> {
+        unsafe {
+            let mut info: libc::proc_bsdinfo = std::mem::zeroed();
+            let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
+            let written = libc::proc_pidinfo(
+                pid as i32,
+                libc::PROC_PIDTBSDINFO,
+                0,
+                (&mut info as *mut libc::proc_bsdinfo).cast(),
+                size,
+            );
+            (written == size).then_some((info.pbi_start_tvsec, info.pbi_start_tvusec))
+        }
     }
+
+    fn open(pid: u32) -> Result<Self, String> {
+        Ok(Self {
+            pid,
+            start: Self::process_start(pid),
+            result: None,
+        })
+    }
+
     fn wait(&mut self) -> Result<(), String> {
-        Err("The BlobUI installer is supported on Windows.".into())
+        if let Some(result) = &self.result {
+            return result.clone();
+        }
+        let started = std::time::Instant::now();
+        let result = loop {
+            let current = Self::process_start(self.pid);
+            if current != self.start {
+                break Ok(());
+            }
+            if started.elapsed() >= std::time::Duration::from_secs(120) {
+                break Err("BlobUI Settings did not close in time; the update was cancelled.".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        };
+        self.result = Some(result.clone());
+        result
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
+struct ProcessWaiter {
+    pid: u32,
+    result: Option<Result<(), String>>,
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
+impl ProcessWaiter {
+    fn open(pid: u32) -> Result<Self, String> {
+        Ok(Self { pid, result: None })
+    }
+
+    fn wait(&mut self) -> Result<(), String> {
+        if let Some(result) = &self.result {
+            return result.clone();
+        }
+        let started = std::time::Instant::now();
+        let result = loop {
+            let alive = unsafe { libc::kill(self.pid as i32, 0) } == 0;
+            if !alive {
+                break Ok(());
+            }
+            if started.elapsed() >= std::time::Duration::from_secs(120) {
+                break Err("BlobUI Settings did not close in time; the update was cancelled.".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        };
+        self.result = Some(result.clone());
+        result
     }
 }
 
@@ -786,7 +913,7 @@ fn read_release_version(root: &Path) -> Result<String, String> {
     for required in [
         "Dev",
         "assets",
-        "settings-app/dist/blobui-settings.exe",
+        SETTINGS_PACKAGE_PATH,
         "Changelogs.md",
         "md-images.yaml",
     ] {
@@ -907,6 +1034,7 @@ fn pause() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::MCP_PACKAGE_PATH;
 
     #[test]
     fn startup_cleanup_matches_only_this_app_executable() {
@@ -916,8 +1044,8 @@ mod tests {
         let other_dir = root.join("Another app/settings-app/dist");
         fs::create_dir_all(&expected_dir).unwrap();
         fs::create_dir_all(&other_dir).unwrap();
-        let expected = expected_dir.join("blobui-settings.exe");
-        let other = other_dir.join("blobui-settings.exe");
+        let expected = expected_dir.join(SETTINGS_EXECUTABLE);
+        let other = other_dir.join(SETTINGS_EXECUTABLE);
 
         assert!(startup_entry_targets_app(
             &format!("\"{}\"", expected.display()),
@@ -935,7 +1063,7 @@ mod tests {
             assert!(!startup_entry_targets_app(&format!("\"{}\"{suffix}", expected.display()), &app));
         }
         assert!(!startup_entry_targets_app(&expected.to_string_lossy(), &app));
-        assert!(startup_entry_targets_app(&format!("\"{}\" --background", app.join("blobui-settings.exe").display()), &app));
+        assert!(startup_entry_targets_app(&format!("\"{}\" --background", app.join(SETTINGS_EXECUTABLE).display()), &app));
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -969,12 +1097,12 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            package.join("settings-app/dist/blobui-settings.exe"),
+            package.join(SETTINGS_PACKAGE_PATH),
             b"new settings executable",
         )
         .unwrap();
         fs::create_dir_all(package.join("bin")).unwrap();
-        fs::write(package.join("bin/blob-ui.exe"), b"mcp executable").unwrap();
+        fs::write(package.join(MCP_PACKAGE_PATH), b"mcp executable").unwrap();
         fs::write(
             package.join("blobui-release.json"),
             br#"{"formatVersion":1,"version":"1.2.0"}"#,
@@ -1018,9 +1146,9 @@ mod tests {
             b"old runtime executable",
         )
         .unwrap();
-        fs::write(app.join("blobui-settings.exe"), b"old root executable").unwrap();
+        fs::write(app.join(SETTINGS_EXECUTABLE), b"old root executable").unwrap();
         fs::write(
-            app.join("settings-app/dist/blobui-settings.exe"),
+            app.join(SETTINGS_PACKAGE_PATH),
             b"old nested executable",
         )
         .unwrap();
@@ -1030,7 +1158,7 @@ mod tests {
             serde_json::to_vec(&json!({"installDirectory":anytype})).unwrap(),
         )
         .unwrap();
-        fs::write(app.join(".blobui-app-managed-files.json"), serde_json::to_vec(&json!({"manifestVersion":1,"releaseVersion":"1.1.0","managedFiles":["Dev/theme.css","blobui-settings.exe","settings-app/dist/blobui-settings.exe"]})).unwrap()).unwrap();
+        fs::write(app.join(".blobui-app-managed-files.json"), serde_json::to_vec(&json!({"manifestVersion":1,"releaseVersion":"1.1.0","managedFiles":["Dev/theme.css",SETTINGS_EXECUTABLE,SETTINGS_PACKAGE_PATH]})).unwrap()).unwrap();
         fs::write(blob.join(".blobui-managed-files.json"), serde_json::to_vec(&json!({"manifestVersion":1,"releaseVersion":"1.1.0","managedFiles":["runtime/Dev/old.css","runtime/settings-app.exe"]})).unwrap()).unwrap();
         (anytype, app)
     }
@@ -1049,7 +1177,7 @@ mod tests {
         assert_eq!(version, "1.2.0");
         assert!(waited);
         assert_eq!(
-            fs::read(app.join("settings-app/dist/blobui-settings.exe")).unwrap(),
+            fs::read(app.join(SETTINGS_PACKAGE_PATH)).unwrap(),
             b"new settings executable"
         );
         assert_eq!(
@@ -1088,7 +1216,7 @@ mod tests {
         assert!(error.contains("separate from Anytype"));
         assert!(!waited);
         assert_eq!(
-            fs::read(app.join("settings-app/dist/blobui-settings.exe")).unwrap(),
+            fs::read(app.join(SETTINGS_PACKAGE_PATH)).unwrap(),
             b"old nested executable"
         );
         fs::remove_dir_all(root).unwrap();
@@ -1098,9 +1226,18 @@ mod tests {
     fn update_status_preserves_preferences_and_records_or_clears_failed_release() {
         let root = fixture("status");
         let previous = env::var_os("APPDATA");
+        let previous_home = env::var_os("HOME");
         env::set_var("APPDATA", root.join("roaming"));
+        env::set_var("HOME", root.join("home"));
         fs::create_dir_all(root.join("roaming")).unwrap();
-        let path = root.join("roaming/BlobUI/updater.json");
+        fs::create_dir_all(root.join("home")).unwrap();
+        let path = if cfg!(windows) {
+            root.join("roaming/BlobUI/updater.json")
+        } else if cfg!(target_os = "macos") {
+            root.join("home/Library/Application Support/BlobUI/updater.json")
+        } else {
+            root.join("home/.config/BlobUI/updater.json")
+        };
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
             &path,
@@ -1122,6 +1259,11 @@ mod tests {
             env::set_var("APPDATA", value);
         } else {
             env::remove_var("APPDATA");
+        }
+        if let Some(value) = previous_home {
+            env::set_var("HOME", value);
+        } else {
+            env::remove_var("HOME");
         }
         fs::remove_dir_all(root).unwrap();
     }

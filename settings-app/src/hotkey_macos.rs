@@ -108,27 +108,67 @@ fn modifiers_match(shortcut: &super::Shortcut, flags: CGEventFlags) -> bool {
         && flags.contains(CGEventFlags::CGEventFlagCommand) == shortcut.meta
 }
 
-fn frontmost_process() -> Option<(i32, Option<String>)> {
+fn bundle_identifier_at(app: &std::path::Path) -> Option<String> {
+    let contents = std::fs::read_to_string(app.join("Contents/Info.plist")).ok()?;
+    let pattern = regex::Regex::new(r"<key>CFBundleIdentifier</key>\s*<string>([^<]+)</string>").ok()?;
+    let identifier = pattern.captures(&contents)?.get(1)?.as_str().trim();
+    (!identifier.is_empty()).then(|| identifier.to_string())
+}
+
+fn anytype_bundle_identifiers() -> &'static [String] {
+    static IDENTIFIERS: OnceLock<Vec<String>> = OnceLock::new();
+    IDENTIFIERS.get_or_init(|| {
+        let mut applications = vec![std::path::PathBuf::from("/Applications/Anytype.app")];
+        if let Some(home) = std::env::var_os("HOME") {
+            applications.push(std::path::PathBuf::from(home).join("Applications/Anytype.app"));
+        }
+        applications
+            .iter()
+            .filter_map(|application| bundle_identifier_at(application))
+            .collect()
+    })
+}
+
+fn is_anytype_application(identifier: Option<&str>, bundle_path: Option<&str>) -> bool {
+    if bundle_path.is_some_and(|path| {
+        std::path::Path::new(path)
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case("Anytype.app"))
+    }) {
+        return true;
+    }
+    identifier.is_some_and(|identifier| {
+        anytype_bundle_identifiers()
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(identifier))
+    })
+}
+
+fn frontmost_process() -> Option<(i32, Option<String>, Option<String>)> {
     let application = NSWorkspace::sharedWorkspace().frontmostApplication()?;
     let identifier = application.bundleIdentifier().map(|identifier| identifier.to_string());
-    Some((application.processIdentifier(), identifier))
+    let bundle_path = application
+        .bundleURL()
+        .and_then(|url| url.path())
+        .map(|path| path.to_string());
+    Some((application.processIdentifier(), identifier, bundle_path))
 }
 
 fn anytype_is_foreground() -> bool {
-    frontmost_process().is_some_and(|(_, identifier)| {
-        identifier.is_some_and(|identifier| identifier.eq_ignore_ascii_case("com.anytype.anytype"))
+    frontmost_process().is_some_and(|(_, identifier, bundle_path)| {
+        is_anytype_application(identifier.as_deref(), bundle_path.as_deref())
     })
 }
 
 fn settings_or_anytype_is_foreground() -> bool {
-    frontmost_process().is_some_and(|(process, identifier)| {
+    frontmost_process().is_some_and(|(process, identifier, bundle_path)| {
         process == std::process::id() as i32
-            || identifier.is_some_and(|identifier| identifier.eq_ignore_ascii_case("com.anytype.anytype"))
+            || is_anytype_application(identifier.as_deref(), bundle_path.as_deref())
     })
 }
 
 fn settings_is_foreground() -> bool {
-    frontmost_process().is_some_and(|(process, _)| process == std::process::id() as i32)
+    frontmost_process().is_some_and(|(process, _, _)| process == std::process::id() as i32)
 }
 
 pub(super) fn start(app: tauri::AppHandle) -> Result<(), String> {
