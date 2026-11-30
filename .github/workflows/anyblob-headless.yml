@@ -53,6 +53,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Prepare the macOS Anyblob sidecar for Tauri compile checks
+        if: runner.os == 'macOS'
+        shell: bash
+        run: sh scripts/Prepare-MacOS-Bundle.sh
       - name: Test Anyblob MCP and the headless CLI
         run: |
           cargo test --locked --manifest-path mcp-server/Cargo.toml
