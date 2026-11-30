@@ -5,9 +5,7 @@ In addition to that I have remade big parts of the UI with windowed mode being e
 
 ## General
 
-### Features
-
-- BlobUI, Anyblob and BlobUI CLI now all support MacOS.
+- BlobUI, Anyblob and BlobUI CLI now all support MacOS. (User#pxlarified & User#PainterFlow)
 
 ### UI & Documentation Improvements
 
@@ -17,11 +15,11 @@ In addition to that I have remade big parts of the UI with windowed mode being e
 
 ## Anyblob (v1.3.0 -> v1.4.0)
 
-- Now supports MacOS.
+- Now supports MacOS. (User#pxlarified & User#PainterFlow)
 
 ## BlobUI Headless CLI (v1.1.0)
 
-- Now supports MacOS.
+- Now supports MacOS. (User#pxlarified & User#PainterFlow)
 
 ## Developer Changelogs
 
@@ -53,6 +51,7 @@ In addition to that I have remade big parts of the UI with windowed mode being e
 
 - N/A: `Alt+r` does not recalculate kanban calculation view results.
 - N/A: A variety of issues with settings migration have been fixed.
+- Issue#128: Agents guide restriction is not working in some cases.
 - Issue#124: Random warning in v1.5.0 changelogs.
 
 ---
