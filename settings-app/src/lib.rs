@@ -837,7 +837,7 @@ fn is_local_app_url(url: &url::Url) -> bool {
         && url.username().is_empty()
         && url.password().is_none()
         && url.port().is_none()
-        && matches!(url.path(), "/" | "/index.html")
+        && matches!(url.path(), "" | "/" | "/index.html")
 }
 
 fn handle_webview_navigation(url: &url::Url) -> bool {
@@ -1804,6 +1804,14 @@ fn save_paths(install: &Path) -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), St
     Ok((blob, data, css, credential))
 }
 
+pub(crate) fn blobui_support_directory() -> PathBuf {
+    let app_data = app_data_directory();
+    app_data
+        .parent()
+        .unwrap_or(&app_data)
+        .join("BlobUI")
+}
+
 pub(crate) fn settings_root_for_install(install: &Path) -> Result<PathBuf, String> {
     if HEADLESS_MODE.load(Ordering::Acquire) {
         return prepare_headless_home_directory();
@@ -1813,7 +1821,14 @@ pub(crate) fn settings_root_for_install(install: &Path) -> Result<PathBuf, Strin
         let _ = install;
         return Ok(install.to_path_buf());
     }
-    #[cfg(not(test))]
+    #[cfg(all(not(test), target_os = "macos"))]
+    {
+        let _ = updater::validate_install_directory(install)?;
+        let root = blobui_support_directory();
+        reject_reparse_component(&root)?;
+        return Ok(root);
+    }
+    #[cfg(all(not(test), not(target_os = "macos")))]
     {
         let expected_install = updater::validate_install_directory(install)?;
         let located = updater::locate_app_install(
@@ -1861,9 +1876,10 @@ pub(crate) fn settings_root_for_install(install: &Path) -> Result<PathBuf, Strin
 
 fn workspace_app_root_from_executable(current_exe: Option<&Path>) -> Option<PathBuf> {
     let executable = current_exe?;
+    let settings_name = if cfg!(windows) { "blobui-settings.exe" } else { "blobui-settings" };
     if !executable
         .file_name()
-        .is_some_and(|name| name.eq_ignore_ascii_case("blobui-settings.exe"))
+        .is_some_and(|name| name.eq_ignore_ascii_case(settings_name))
     {
         return None;
     }
@@ -1911,7 +1927,10 @@ pub(crate) fn settings_data_path(install: &Path) -> Result<PathBuf, String> {
             return Ok(path);
         }
         let legacy_blob = install.join("blob");
-        let migrated = ensure_settings_store_on_launch(&root, &legacy_blob)?;
+        let migrated = ensure_settings_store_on_launch(&root, &legacy_blob).map_err(|error| {
+            eprintln!("Could not initialize the BlobUI Settings store: {error}");
+            error
+        })?;
         if migrated {
             let app_data = app_data_directory();
             if let Ok(preferences) =
@@ -3259,7 +3278,7 @@ pub fn app_main() {
                     return;
                 }
                 api.prevent_close();
-                let _ = enter_background(window.app_handle());
+                let _ = enter_background_on_main(window.app_handle());
             }
         })
         .setup(|app| {
@@ -3296,13 +3315,19 @@ pub fn app_main() {
             // Resolve the store before starting the shortcut service. This call
             // migrates an existing Anytype blob into app-root Settings on the
             // first launch after an update.
-            let launch_storage = resolve_install_directory(&app_data)
-                .ok()
-                .and_then(|install| {
-                    settings_data_path(&install)
-                        .ok()
-                        .map(|path| (install, path))
-                });
+            let launch_storage = match resolve_install_directory(&app_data) {
+                Ok(install) => match settings_data_path(&install) {
+                    Ok(path) => Some((install, path)),
+                    Err(error) => {
+                        eprintln!("Could not prepare BlobUI settings storage: {error}");
+                        None
+                    }
+                },
+                Err(error) => {
+                    eprintln!("Could not resolve the Anytype install folder: {error}");
+                    None
+                }
+            };
             let stored_shortcuts = launch_storage
                 .as_ref()
                 .and_then(|(install, _)| normalize_shortcuts_on_launch(install));
@@ -3472,14 +3497,15 @@ mod tests {
         fs::create_dir_all(workspace_root.join("Dev")).unwrap();
         fs::write(settings_project.join("Cargo.toml"), b"[package]\n").unwrap();
         fs::write(workspace_root.join("blobui-release.json"), b"{}\n").unwrap();
-        let executable = app_root.join("blobui-settings.exe");
+        let settings_name = if cfg!(windows) { "blobui-settings.exe" } else { "blobui-settings" };
+        let executable = app_root.join(settings_name);
         fs::write(&executable, b"fixture executable").unwrap();
         assert_eq!(
             workspace_app_root_from_executable(Some(&executable)).unwrap(),
             app_root.canonicalize().unwrap()
         );
         assert!(
-            workspace_app_root_from_executable(Some(&root.join("other/blobui-settings.exe")))
+            workspace_app_root_from_executable(Some(&root.join("other").join(settings_name)))
                 .is_none()
         );
 
@@ -4323,6 +4349,7 @@ mod tests {
     #[test]
     fn local_navigation_only_allows_the_settings_document() {
         for value in [
+            "tauri://localhost",
             "tauri://localhost/",
             "tauri://localhost/index.html#release-notes",
             "http://tauri.localhost/index.html?tab=docs#intro",
