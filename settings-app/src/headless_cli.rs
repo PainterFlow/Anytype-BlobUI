@@ -1000,8 +1000,10 @@ fn latest_headless_release(channel: crate::updater::ReleaseChannel) -> Result<Op
         "blob-ui-windows-x86_64.exe"
     } else if cfg!(target_os = "linux") && cfg!(target_arch = "x86_64") {
         "blob-ui-linux-x86_64"
+    } else if cfg!(target_os = "macos") && cfg!(target_arch = "aarch64") {
+        "blob-ui-macos-aarch64"
     } else {
-        return Err("Self-updates are available only for x86_64 Windows and Linux builds.".into());
+        return Err("Self-updates are unavailable for this platform.".into());
     };
     let mut candidates = Vec::new();
     for release in releases {

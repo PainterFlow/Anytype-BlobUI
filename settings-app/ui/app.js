@@ -2781,6 +2781,10 @@ export function startSettingsApp({ view, createNativeService, tauri = window.__T
     if (button) button.disabled = !visible;
   }
 
+  function credentialStorageName() {
+    return /Mac/i.test(window.navigator?.platform || window.navigator?.userAgent || "") ? "macOS Keychain" : "your Windows account";
+  }
+
   function updateOnboardingRequirements() {
     setRequirementTooltip(el("onboarding-warning-write"), onboardingSelections.codex);
     setRequirementTooltip(el("onboarding-warning-read"), onboardingSelections.notion && !onboardingSelections.codex);
@@ -2790,8 +2794,8 @@ export function startSettingsApp({ view, createNativeService, tauri = window.__T
       : "Add your read-only API key to enable Calendar Colors and data-powered features.";
     el("connection-access-level").textContent = write ? "Read-write" : "Read only";
     el("connection-key-note").textContent = write
-      ? "Your key stays on this computer, encrypted for your Windows account. Anyblob can only use the spaces and actions your key and BlobUI permissions allow."
-      : "Your key stays on this computer, encrypted for your Windows account. BlobUI only reads the spaces you allow.";
+      ? `Your key stays on this computer, encrypted for ${credentialStorageName()}. Anyblob can only use the spaces and actions your key and BlobUI permissions allow.`
+      : `Your key stays on this computer, encrypted for ${credentialStorageName()}. BlobUI only reads the spaces you allow.`;
     updateOnboardingNavigation();
   }
 

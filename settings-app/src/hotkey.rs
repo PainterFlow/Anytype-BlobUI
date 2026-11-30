@@ -4,6 +4,11 @@ use std::fs;
 use std::path::Path;
 use std::sync::{atomic::{AtomicBool, Ordering}, OnceLock, RwLock};
 
+#[cfg(target_os = "macos")]
+mod hotkey_macos;
+#[cfg(target_os = "macos")]
+use hotkey_macos as macos;
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Shortcut {
@@ -169,13 +174,13 @@ fn valid_code(code: &str) -> bool {
         || (code.strip_prefix('F').is_some_and(|rest| rest.parse::<u8>().is_ok_and(|number| (1..=12).contains(&number)) && code == format!("F{}", rest.parse::<u8>().unwrap_or_default())))
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 #[derive(Default)]
 struct KeyGate {
     captured: bool,
 }
 
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 impl KeyGate {
     fn handle(&mut self, down: bool, in_scope: bool, modifiers_match: bool) -> (bool, bool) {
         if self.captured {
@@ -326,10 +331,14 @@ fn start_runtime(app: tauri::AppHandle) {
     if let Err(error) = windows::start(app) {
         let _ = STARTUP_ERROR.set(error);
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    if let Err(error) = macos::start(app) {
+        let _ = STARTUP_ERROR.set(error);
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let _ = app;
-        let _ = STARTUP_ERROR.set("The BlobUI keyboard shortcuts are supported on Windows.".into());
+        let _ = STARTUP_ERROR.set("The BlobUI keyboard shortcuts are supported on Windows and macOS.".into());
     }
 }
 

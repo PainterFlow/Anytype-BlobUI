@@ -2,7 +2,7 @@
 use std::path::PathBuf;
 #[cfg(any(test, not(windows)))]
 pub(crate) const WINDOWS_HOST_REQUIRED: &str =
-    "The BlobUI Settings bridge is available on Windows. On Linux, use the `blob-ui mcp` entrypoint provided by BlobUI Headless.";
+    "The BlobUI Settings bridge is available in the desktop app. On Linux, use the `blob-ui mcp` entrypoint provided by BlobUI Headless.";
 
 pub fn path() -> Result<PathBuf, String> {
     if let Some(instance) = std::env::var_os("ANYBLOB_BRIDGE_INSTANCE") {
@@ -16,9 +16,20 @@ pub fn path() -> Result<PathBuf, String> {
     if cfg!(test) {
         return Err("Tests require an isolated credential file.".into());
     }
-    std::env::var_os("LOCALAPPDATA")
-        .map(|p| PathBuf::from(p).join("BlobUI/Anyblob/bridge.dpapi"))
-        .ok_or("Windows local application data is unavailable.".into())
+    #[cfg(target_os = "macos")]
+    {
+        return std::env::var_os("HOME")
+            .map(|p| {
+                PathBuf::from(p).join("Library/Application Support/BlobUI/Anyblob/bridge.keychain")
+            })
+            .ok_or("The macOS home folder is unavailable.".into());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .map(|p| PathBuf::from(p).join("BlobUI/Anyblob/bridge.dpapi"))
+            .ok_or("Windows local application data is unavailable.".into())
+    }
 }
 pub fn reject_links(path: &std::path::Path) -> Result<(), String> {
     for part in path.ancestors() {
@@ -85,19 +96,52 @@ fn crypt(bytes: &[u8], protect: bool) -> Result<Vec<u8>, String> {
         Ok(result)
     }
 }
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn crypt(bytes: &[u8], protect: bool) -> Result<Vec<u8>, String> {
+    const SERVICE: &str = "io.blobui.anyblob.bridge";
+    if protect {
+        let token = std::str::from_utf8(bytes)
+            .map_err(|_| "Invalid Anyblob credential.".to_string())?;
+        if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("Invalid Anyblob credential.".into());
+        }
+        let mut account_bytes = [0u8; 16];
+        getrandom::fill(&mut account_bytes)
+            .map_err(|_| "macOS could not prepare Keychain Anyblob storage.".to_string())?;
+        let account = account_bytes
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        security_framework::passwords::set_generic_password(SERVICE, &account, bytes)
+            .map_err(|_| "macOS Keychain could not save the private Anyblob credential.".to_string())?;
+        Ok(format!("keychain:v1:{account}").into_bytes())
+    } else {
+        let reference = std::str::from_utf8(bytes)
+            .map_err(|_| "Invalid Anyblob credential.".to_string())?;
+        let account = reference
+            .strip_prefix("keychain:v1:")
+            .filter(|account| {
+                account.len() == 32 && account.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+            .ok_or("Invalid Anyblob credential.".to_string())?;
+        security_framework::passwords::get_generic_password(SERVICE, account)
+            .map_err(|_| "macOS Keychain could not read the private Anyblob credential.".to_string())
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 fn crypt(_: &[u8], _: bool) -> Result<Vec<u8>, String> {
-    Err("Anyblob credential storage requires Windows DPAPI.".into())
+    Err("Anyblob credential storage is unavailable on this platform.".into())
 }
 pub fn encrypt(token: &str) -> Result<Vec<u8>, String> {
     crypt(token.as_bytes(), true)
 }
 pub fn read() -> Result<String, String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         read_at(&path()?)
     }
-    #[cfg(not(windows))]
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     Err(WINDOWS_HOST_REQUIRED.into())
 }
 pub fn read_at(path: &std::path::Path) -> Result<String, String> {
@@ -121,9 +165,9 @@ mod tests {
         assert!(error.contains("blob-ui mcp"));
     }
 
-    #[cfg(not(windows))]
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     #[test]
-    fn non_windows_reads_return_the_host_guidance() {
+    fn non_desktop_reads_return_the_host_guidance() {
         assert_eq!(super::read().unwrap_err(), super::WINDOWS_HOST_REQUIRED);
     }
 }

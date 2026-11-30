@@ -468,6 +468,13 @@ fn set_shortcut_capture(active: bool) {
 #[tauri::command]
 fn get_anytype_version() -> String {
     let mut roots = Vec::new();
+    #[cfg(target_os = "macos")]
+    {
+        roots.push(PathBuf::from("/Applications/Anytype.app"));
+        if let Some(home) = non_empty_path(env::var_os("HOME")) {
+            roots.push(home.join("Applications/Anytype.app"));
+        }
+    }
     for variable in ["LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"] {
         if let Some(root) = env::var_os(variable) {
             let root = PathBuf::from(root);
@@ -499,6 +506,16 @@ fn get_anytype_version() -> String {
             }
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        for root in &roots {
+            if root.extension().is_some_and(|extension| extension == "app") {
+                if let Some(version) = anytype_bundle_version(root) {
+                    return format!("Anytype {version}");
+                }
+            }
+        }
+    }
     for root in roots {
         for manifest in [
             root.join("resources/app/package.json"),
@@ -521,6 +538,25 @@ fn get_anytype_version() -> String {
         }
     }
     "Anytype unknown".into()
+}
+
+#[cfg(target_os = "macos")]
+fn anytype_bundle_version(app: &Path) -> Option<String> {
+    let contents = fs::read_to_string(app.join("Contents/Info.plist")).ok()?;
+    for key in ["CFBundleShortVersionString", "CFBundleVersion"] {
+        let pattern = regex::Regex::new(&format!(
+            r"<key>{}</key>\s*<string>([^<]+)</string>",
+            regex::escape(key)
+        ))
+        .ok()?;
+        if let Some(captures) = pattern.captures(&contents) {
+            let version = captures.get(1)?.as_str().trim();
+            if !version.is_empty() {
+                return Some(version.to_string());
+            }
+        }
+    }
+    None
 }
 
 #[cfg(windows)]
@@ -759,10 +795,21 @@ fn open_external_link_in_default_browser(value: &str) -> Result<(), String> {
         }
         Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let status = std::process::Command::new("open")
+            .arg(parsed.as_str())
+            .status()
+            .map_err(|error| format!("macOS could not start the default browser: {error}"))?;
+        if !status.success() {
+            return Err("macOS could not open the link in your default browser.".into());
+        }
+        Ok(())
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let _ = parsed;
-        Err("Opening external links is supported on Windows only.".into())
+        Err("Opening external links is unsupported on this platform.".into())
     }
 }
 
@@ -1499,8 +1546,19 @@ fn open_github_link(_link: &str) -> Result<(), String> {
         }
         Ok(())
     }
-    #[cfg(not(windows))]
-    Err("Opening the project link is supported on Windows.".into())
+    #[cfg(target_os = "macos")]
+    {
+        let status = std::process::Command::new("open")
+            .arg(_link)
+            .status()
+            .map_err(|error| format!("macOS could not start the default browser: {error}"))?;
+        if !status.success() {
+            return Err("macOS could not open GitHub in your browser.".into());
+        }
+        Ok(())
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    Err("Opening the project link is unsupported on this platform.".into())
 }
 
 #[tauri::command]
@@ -2351,7 +2409,14 @@ fn headless_home_paths() -> Result<(PathBuf, Vec<PathBuf>, bool), String> {
             return Ok((validate_headless_profile_path(path.join("AppData").join("Local").join("BlobUI-Headless"), "USERPROFILE")?, Vec::new(), false));
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(home) = non_empty_path(env::var_os("HOME")).filter(|path| path.is_absolute()) {
+            let path = home.join("Library/Application Support/blobui-headless");
+            return Ok((validate_headless_profile_path(path, "HOME")?, Vec::new(), false));
+        }
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         if let Some(path) = non_empty_path(env::var_os("XDG_CONFIG_HOME")) {
             if path.is_absolute() {
@@ -2365,7 +2430,9 @@ fn headless_home_paths() -> Result<(PathBuf, Vec<PathBuf>, bool), String> {
         .ok_or_else(|| "Could not find an absolute user profile path. Set BLOBUI_HEADLESS_HOME to an absolute path.".to_string())?;
     #[cfg(windows)]
     let path = home.join("AppData").join("Local").join("BlobUI-Headless");
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let path = home.join("Library/Application Support/blobui-headless");
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     let path = home.join(".config").join("blobui-headless");
     #[cfg(windows)]
     let fallbacks = Vec::new();
@@ -2789,9 +2856,25 @@ fn app_data_directory() -> PathBuf {
             std::process::exit(2);
         });
     }
-    non_empty_path(env::var_os("APPDATA"))
-        .unwrap_or_else(|| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
-        .join("anytype")
+    #[cfg(target_os = "macos")]
+    {
+        return non_empty_path(env::var_os("HOME"))
+            .unwrap_or_else(|| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+            .join("Library/Application Support/anytype");
+    }
+    #[cfg(windows)]
+    {
+        non_empty_path(env::var_os("APPDATA"))
+            .unwrap_or_else(|| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+            .join("anytype")
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        non_empty_path(env::var_os("XDG_CONFIG_HOME"))
+            .or_else(|| non_empty_path(env::var_os("HOME")).map(|home| home.join(".config")))
+            .unwrap_or_else(|| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+            .join("anytype")
+    }
 }
 
 fn default_install_directory(app_data: &Path) -> PathBuf {

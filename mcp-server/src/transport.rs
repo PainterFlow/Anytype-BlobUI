@@ -4,7 +4,7 @@ use std::{
     sync::atomic::AtomicBool,
     time::{Duration, Instant},
 };
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 use std::sync::atomic::Ordering;
 pub const MAX_FRAME: usize = 16 * 1024 * 1024;
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(180);
@@ -15,7 +15,7 @@ pub trait Bridge {
     fn receive(&self, cancel: &AtomicBool, deadline: Instant) -> io::Result<Vec<u8>>;
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 fn stopped(cancel: &AtomicBool, deadline: Instant) -> io::Result<()> {
     if cancel.load(Ordering::Acquire) || Instant::now() >= deadline {
         Err(io::Error::new(
@@ -26,6 +26,10 @@ fn stopped(cancel: &AtomicBool, deadline: Instant) -> io::Result<()> {
         Ok(())
     }
 }
+#[cfg(unix)]
+#[path = "transport_unix.rs"]
+mod unix_transport;
+
 #[cfg(windows)]
 mod windows {
     use super::*;
@@ -303,6 +307,9 @@ mod windows {
 }
 #[cfg(windows)]
 pub use windows::Pipe;
+#[cfg(unix)]
+pub use unix_transport::{socket_path, UnixBridgeListener, UnixSocket};
+
 #[cfg(windows)]
 impl Bridge for Pipe {
     fn connected(&self) -> bool {
@@ -399,14 +406,19 @@ pub fn call_with_approval(
         let pipe = Pipe::connect_wait(cancel, deadline).map_err(|e| e.to_string())?;
         call_on_bridge(&pipe, request, cancel, deadline, approve)
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
+    {
+        let socket = UnixSocket::connect_wait(cancel, deadline).map_err(|e| e.to_string())?;
+        call_on_bridge(&socket, request, cancel, deadline, approve)
+    }
+    #[cfg(not(any(windows, unix)))]
     {
         let _ = (request, cancel, approve, deadline);
         Err(crate::credential::WINDOWS_HOST_REQUIRED.into())
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 fn call_on_bridge(
     bridge: &impl Bridge,
     request: &crate::Request,

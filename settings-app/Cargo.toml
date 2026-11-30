@@ -43,3 +43,9 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Network
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7.0"
+core-foundation = "0.10.1"
+core-graphics = "0.25.0"
+objc2-app-kit = { version = "0.3.2", features = ["libc"] }
