@@ -1,6 +1,6 @@
 //! Anyblob's trust boundary. Only saved settings authorize reads.
 use blobui_mcp::{Operation, Request, Response};
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 use blobui_mcp::transport::Bridge;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -13,11 +13,11 @@ use std::{
     },
     time::{Duration, Instant},
 };
-#[cfg(any(windows, test))]
+#[cfg(any(windows, unix, test))]
 use std::sync::atomic::AtomicBool;
 
 static PROMPT: Mutex<()> = Mutex::new(());
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static REVISION: AtomicU64 = AtomicU64::new(0);
 // Spaces whose 'agents guide' objects were read in this bridge session. Any
@@ -571,7 +571,7 @@ fn guarded_read(
     check()?;
     Ok(result)
 }
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 fn pipe_prompt(
     pipe: &impl Bridge,
     operation_id: &str,
@@ -820,7 +820,7 @@ fn dispatch_with(
     check()?;
     Ok(result)
 }
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 fn dispatch(
     pipe: &impl Bridge,
     request: Request,
@@ -882,7 +882,7 @@ pub(crate) fn dispatch_headless(
         },
     })
 }
-#[cfg(any(windows, test))]
+#[cfg(any(windows, unix, test))]
 fn publication_event(operation: &Operation, result: &Result<Value, String>) -> Option<Value> {
     let Operation::Blobui { blobui } = operation else {
         return None;
@@ -1016,7 +1016,110 @@ pub fn start(_app: tauri::AppHandle) {
             std::thread::sleep(Duration::from_secs(1));
         }
     });
-    #[cfg(not(windows))]
+    #[cfg(unix)]
+    std::thread::spawn(move || {
+        use blobui_mcp::transport::{UnixBridgeListener, CALL_TIMEOUT};
+        let active = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        loop {
+            let listener = match UnixBridgeListener::listen() {
+                Ok(listener) => listener,
+                Err(error) => {
+                    eprintln!("Anyblob bridge could not start: {error}");
+                    std::thread::sleep(Duration::from_secs(1));
+                    continue;
+                }
+            };
+            loop {
+                match listener.accept() {
+                    Ok(None) => std::thread::sleep(Duration::from_millis(30)),
+                    Err(error) => {
+                        eprintln!("Anyblob bridge accept failed: {error}");
+                        break;
+                    }
+                    Ok(Some(socket)) => {
+                        if active.load(Ordering::Acquire) >= 15 {
+                            drop(socket);
+                            continue;
+                        }
+                        active.fetch_add(1, Ordering::AcqRel);
+                        let active = active.clone();
+                        let app = _app.clone();
+                        std::thread::spawn(move || {
+                            let cancel = AtomicBool::new(false);
+                            let deadline = Instant::now() + CALL_TIMEOUT;
+                            let start = Instant::now();
+                            if let Ok(bytes) =
+                                socket.receive(&cancel, Instant::now() + Duration::from_secs(5))
+                            {
+                                if let Ok(envelope) = serde_json::from_slice::<Value>(&bytes) {
+                                    if envelope["version"] != blobui_mcp::approval::VERSION {
+                                        let response = Response {
+                                            result: None,
+                                            error: Some(blobui_mcp::approval::UPDATE.into()),
+                                        };
+                                        let _ = socket.send(
+                                            &serde_json::to_vec(
+                                                &blobui_mcp::approval::Frame::Response {
+                                                    version: blobui_mcp::approval::VERSION,
+                                                    response,
+                                                },
+                                            )
+                                            .unwrap(),
+                                            &cancel,
+                                            deadline,
+                                        );
+                                        active.fetch_sub(1, Ordering::AcqRel);
+                                        return;
+                                    }
+                                    let Ok(request) = serde_json::from_value::<Request>(
+                                        envelope["request"].clone(),
+                                    ) else {
+                                        active.fetch_sub(1, Ordering::AcqRel);
+                                        return;
+                                    };
+                                    let operation = request.request.name().to_string();
+                                    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+                                    let requested_operation = request.request.clone();
+                                    let result = dispatch(&socket, request, || {
+                                        Instant::now() < deadline && socket.connected()
+                                    });
+                                    if let Some(payload) =
+                                        publication_event(&requested_operation, &result)
+                                    {
+                                        use tauri::Emitter;
+                                        let _ = app.emit("blobui-saved-state-changed", payload);
+                                    }
+                                    eprintln!("anyblob request={id} operation={operation} elapsed_ms={} outcome={}",start.elapsed().as_millis(),if result.is_ok(){"allowed"}else{"denied"});
+                                    let response = match result {
+                                        Ok(value) => Response {
+                                            result: Some(value),
+                                            error: None,
+                                        },
+                                        Err(error) => Response {
+                                            result: None,
+                                            error: Some(error),
+                                        },
+                                    };
+                                    if let Ok(bytes) =
+                                        serde_json::to_vec(&blobui_mcp::approval::Frame::Response {
+                                            version: blobui_mcp::approval::VERSION,
+                                            response,
+                                        })
+                                    {
+                                        let _ = socket.send(&bytes, &cancel, deadline);
+                                    }
+                                }
+                            }
+                            active.fetch_sub(1, Ordering::AcqRel);
+                        });
+                    }
+                }
+            }
+            drop(listener);
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+    #[cfg(not(any(windows, unix)))]
     let _ = _app;
 }
 #[cfg(test)]

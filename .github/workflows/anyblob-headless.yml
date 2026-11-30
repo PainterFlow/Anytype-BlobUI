@@ -23,6 +23,9 @@ jobs:
           - runner: windows-2022
             asset: blob-ui-windows-x86_64.exe
             executable: blob-ui.exe
+          - runner: macos-26
+            asset: blob-ui-macos-aarch64
+            executable: blob-ui
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     defaults:
@@ -63,6 +66,12 @@ jobs:
         run: ./scripts/Build-BlobUI-Headless.ps1
       - name: Build the Linux headless release executable
         if: runner.os == 'Linux'
+        env:
+          BLOBUI_BUILD_CHANNEL: ${{ startsWith(github.ref_name, 'headless-dev-') && 'dev' || 'main' }}
+        shell: bash
+        run: bash scripts/Build-BlobUI-Headless.sh
+      - name: Build the macOS headless release executable
+        if: runner.os == 'macOS'
         env:
           BLOBUI_BUILD_CHANNEL: ${{ startsWith(github.ref_name, 'headless-dev-') && 'dev' || 'main' }}
         shell: bash
@@ -182,7 +191,7 @@ jobs:
                 git merge-base --is-ancestor HEAD origin/dev
                 channel=dev
               fi
-              assets=(dist/blob-ui-linux-x86_64 dist/blob-ui-windows-x86_64.exe)
+              assets=(dist/blob-ui-linux-x86_64 dist/blob-ui-windows-x86_64.exe dist/blob-ui-macos-aarch64)
               if [[ "$channel" == dev ]]; then
                 title="BlobUI Headless Dev $version"
               else

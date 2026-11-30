@@ -8,13 +8,14 @@ function CloseIcon() {
 }
 
 export function Titlebar({ backgroundExperiment = "disabled", fullscreenExperiment = "disabled" }) {
+  const quitShortcut = /Mac/i.test(window.navigator?.platform || window.navigator?.userAgent || "") ? "Cmd+Q" : "Ctrl+Q";
   return <header className="window-titlebar" id="title-drag-region" aria-label="Window title bar">
     <span className="window-title">BlobUI Settings</span>
     <div className="window-controls">
       <Button hidden={backgroundExperiment === "disabled"} id="window-background" className="window-control" aria-label="Run in background" title="Run in background"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1v7m-3-3 3 3 3-3M1 9v2h10V9" /></svg></Button>
       <Button id="window-minimize" className="window-control" aria-label="Minimize" title="Minimize"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6.5h10" /></svg></Button>
       <Button hidden={fullscreenExperiment !== "enable-full-screen"} id="window-fullscreen" className="window-control" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 5V2h3M7 2h3v3M10 7v3H7M5 10H2V7" /></svg></Button>
-      <Button id="window-close" className="window-control window-close" aria-label={backgroundExperiment === "disabled" ? "Close to background" : "Quit BlobUI Settings"} title={backgroundExperiment === "disabled" ? "Close to background. Numpad 1 reopens Settings in Anytype. Ctrl+Q quits." : "Quit BlobUI Settings. Ctrl+Q quits."}><CloseIcon /></Button>
+      <Button id="window-close" className="window-control window-close" aria-label={backgroundExperiment === "disabled" ? "Close to background" : "Quit BlobUI Settings"} title={backgroundExperiment === "disabled" ? `Close to background. Numpad 1 reopens Settings in Anytype. ${quitShortcut} quits.` : `Quit BlobUI Settings. ${quitShortcut} quits.`}><CloseIcon /></Button>
     </div>
   </header>;
 }

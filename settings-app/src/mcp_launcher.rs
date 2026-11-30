@@ -20,7 +20,7 @@ fn launcher_app_root(executable: &Path) -> Option<PathBuf> {
         .skip(1)
         .take(5)
         .find(|candidate| {
-            candidate.join("bin/blob-ui.exe").is_file()
+            candidate.join(if cfg!(windows) { "bin/blob-ui.exe" } else { "bin/blob-ui" }).is_file()
                 && (candidate.join(".blobui-app-managed-files.json").is_file()
                     || (*candidate == directory && candidate.join(".blobui-dev-build").is_file()))
         })

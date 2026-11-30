@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSAccessibilityUsageDescription</key>
+    <string>BlobUI Settings uses Accessibility access to recognize its optional keyboard shortcuts while BlobUI Settings or Anytype is frontmost.</string>
+    <key>NSInputMonitoringUsageDescription</key>
+    <string>BlobUI Settings uses Input Monitoring access to recognize its optional keyboard shortcuts while BlobUI Settings or Anytype is frontmost.</string>
+</dict>
+</plist>
