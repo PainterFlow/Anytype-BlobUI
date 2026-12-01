@@ -23,7 +23,7 @@ jobs:
           - runner: windows-2022
             asset: blob-ui-windows-x86_64.exe
             executable: blob-ui.exe
-          - runner: macos-26
+          - runner: macos-15
             asset: blob-ui-macos-aarch64
             executable: blob-ui
     runs-on: ${{ matrix.runner }}
