@@ -280,15 +280,22 @@ pub fn resource_operation(params: &Value) -> Result<Operation, String> {
     if object_uri(space,object)!=canonical {return Err("Invalid Anyblob object resource URI.".into());}
     Ok(op)
 }
+fn object_ids_from_resource_uri(uri: &str) -> Result<(String, String), String> {
+    match resource_operation(&json!({"uri":uri}))? {
+        Operation::ReadObject { space_id, object_id } => Ok((space_id, object_id)),
+        _ => unreachable!(),
+    }
+}
 pub fn tools() -> Value {
     let id = json!({"type":"string","minLength":1,"maxLength":512});
+    let uri = json!({"type":"string","minLength":1,"maxLength":2048});
     let annotations = json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false});
     let mut tools = json!([
         {"name":"search_mentions","description":"Find object mentions using saved global filters. Suggestions grant no read permission.","inputSchema":{"type":"object","properties":{"query":{"type":"string","maxLength":4096}},"required":["query"],"additionalProperties":false},"outputSchema":{"type":"object","properties":{"items":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"type":{"const":"resource_link"},"uri":{"type":"string"},"name":{"type":"string"}},"required":["type","uri","name"]}}},"required":["items"],"additionalProperties":false},"_meta":{"ui":{"visibility":["app"]}},"annotations":annotations},
         {"name":"list_spaces","description":"List spaces readable through saved BlobUI permissions.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":annotations},
-        {"name":"read_guide","description":"Read every 'agents guide' object in a space. When BlobUI's AGENTS.md page setting is enabled, other space tools require this call once per space in each chat; omit space_id to read every permitted space.","inputSchema":{"type":"object","properties":{"space_id":id},"additionalProperties":false},"annotations":annotations},
+        {"name":"read_guide","description":"Read every 'agents guide' object in a space. When BlobUI's AGENTS.md page setting is enabled, other space tools require this call once per space in each chat. When following an object mention, pass its exact resource link as uri instead of extracting the space id manually; the object id only identifies the space. Otherwise omit space_id to read every permitted space.","inputSchema":{"type":"object","properties":{"space_id":id,"uri":uri},"additionalProperties":false},"annotations":annotations},
         {"name":"search_objects","description":"Search one explicit space. BlobUI may require approval.","inputSchema":{"type":"object","properties":{"space_id":id,"query":{"type":"string","maxLength":4096},"limit":{"type":"integer","minimum":1,"maximum":100,"default":20},"offset":{"type":"integer","minimum":0,"maximum":2147483647,"default":0}},"required":["space_id","query"],"additionalProperties":false},"annotations":annotations},
-        {"name":"read_object","description":"Read an explicit object as properties, Markdown, and its ETag. Attachments remain references. Use the exact returned ETag with patch_object. If patch_object reports a stale ETag, re-read the object and rebuild the patch from the current document.","inputSchema":{"type":"object","properties":{"space_id":id,"object_id":id},"required":["space_id","object_id"],"additionalProperties":false},"outputSchema":{"type":"object","properties":{"etag":{"type":"string","minLength":1}},"required":["etag"],"additionalProperties":true},"annotations":annotations}
+        {"name":"read_object","description":"Read an explicit object as properties, Markdown, and its ETag. Pass either exact space_id and object_id values or the object mention/resource link as uri. Never strip punctuation from an id. Attachments remain references. Use the exact returned ETag with patch_object. If patch_object reports a stale ETag, re-read the object and rebuild the patch from the current document.","inputSchema":{"type":"object","properties":{"space_id":id,"object_id":id,"uri":uri},"additionalProperties":false},"outputSchema":{"type":"object","properties":{"etag":{"type":"string","minLength":1}},"required":["etag"],"additionalProperties":true},"annotations":annotations}
     ]);
     tools.as_array_mut().unwrap().extend(content::tools());
     tools.as_array_mut().unwrap().extend(blobui::tools());
@@ -311,6 +318,24 @@ pub fn operation(name: &str, arguments: Value) -> Result<Operation, String> {
         .ok_or("Arguments must be an object.")?;
     if arguments.contains_key("operation") {
         return Err("Unknown argument.".into());
+    }
+    if matches!(name, "read_guide" | "read_object") {
+        let uri = match arguments.get("uri") {
+            None => None,
+            Some(Value::String(uri)) => Some(uri.clone()),
+            Some(_) => return Err("The object resource URI must be a string.".into()),
+        };
+        if let Some(uri) = uri {
+            if arguments.contains_key("space_id") || arguments.contains_key("object_id") {
+                return Err("Use either the object resource URI or explicit IDs, not both.".into());
+            }
+            let (space_id, object_id) = object_ids_from_resource_uri(&uri)?;
+            arguments.remove("uri");
+            arguments.insert("space_id".into(), space_id.into());
+            if name == "read_object" {
+                arguments.insert("object_id".into(), object_id.into());
+            }
+        }
     }
     arguments.insert("operation".into(), name.into());
     let op: Operation = serde_json::from_value(Value::Object(arguments))
@@ -426,6 +451,33 @@ mod tests {
             operation("read_guide", json!({"space_id":"space-1"})).unwrap(),
             Operation::ReadGuide { space_id: Some(id) } if id == "space-1"
         ));
+        assert!(matches!(
+            operation("read_object", json!({"space_id":"space.id","object_id":"object_id"})).unwrap(),
+            Operation::ReadObject { space_id, object_id } if space_id == "space.id" && object_id == "object_id"
+        ));
+        let canonical = object_uri("space.id", "object_id");
+        assert!(matches!(
+            operation("read_object", json!({"uri":canonical})).unwrap(),
+            Operation::ReadObject { space_id, object_id } if space_id == "space.id" && object_id == "object_id"
+        ));
+        let wrapped = "mcp-resource://anyblob/anyblob%3A%2F%2Fobjects%2Fspace.id%2Fobject_id";
+        assert!(matches!(
+            operation("read_object", json!({"uri":wrapped})).unwrap(),
+            Operation::ReadObject { space_id, object_id } if space_id == "space.id" && object_id == "object_id"
+        ));
+        assert!(matches!(
+            operation("read_guide", json!({"uri":wrapped})).unwrap(),
+            Operation::ReadGuide { space_id: Some(space_id) } if space_id == "space.id"
+        ));
+        for args in [
+            json!({"uri":canonical,"space_id":"space.id"}),
+            json!({"uri":canonical,"object_id":"object_id"}),
+            json!({"uri":canonical,"threadId":"spoof"}),
+            json!({"uri":"anyblob://objects/space.id/object_id/extra"}),
+            json!({"uri":false}),
+        ] {
+            assert!(operation("read_object", args).is_err());
+        }
         for args in [
             json!({"space_id":""}),
             json!({"space_id":"../escape"}),

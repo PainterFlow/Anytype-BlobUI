@@ -297,8 +297,10 @@ pub(crate) fn readable(config: &crate::codex::Configuration, space: &str) -> boo
     config.spaces.get(space).is_some_and(|p| p.permits("read"))
 }
 fn allowed(config: &crate::codex::Configuration, op: &Operation) -> Result<(), String> {
-    if op.space().is_some_and(|space| !readable(config, space)) {
-        Err("Access denied by saved BlobUI space permissions. Save Read Only or Read-Write access first.".into())
+    if let Some(space) = op.space().filter(|space| !readable(config, space)) {
+        Err(format!(
+            "Access denied for space '{space}' by saved BlobUI permissions. Save Read Only, Read-Write, or Create-Delete access for that exact space id. The id is case-sensitive and includes every dot suffix."
+        ))
     } else {
         Ok(())
     }
@@ -2202,14 +2204,16 @@ mod tests {
                     readable(&config, "space"),
                     ["read", "readWrite", "createDelete"].contains(&access)
                 );
-                assert!(allowed(
+                let error = allowed(
                     &config,
                     &Operation::ReadObject {
                         space_id: "other".into(),
                         object_id: "known-id".into()
                     }
                 )
-                .is_err());
+                .unwrap_err();
+                assert!(error.contains("space 'other'"));
+                assert!(error.contains("Read Only, Read-Write, or Create-Delete"));
             }
         }
         let token = "a".repeat(64);
