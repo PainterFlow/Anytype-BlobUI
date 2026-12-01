@@ -139,6 +139,7 @@ fn stdio_initialization_schemas_malformed_unknown_and_no_credentials() {
         .iter()
         .find(|tool| tool["name"] == "read_object")
         .unwrap();
+    assert_eq!(read_object["inputSchema"]["oneOf"].as_array().unwrap().len(), 2);
     assert_eq!(read_object["outputSchema"]["properties"]["etag"]["type"], "string");
     assert!(read_object["outputSchema"]["required"].as_array().unwrap().contains(&json!("etag")));
     let initialized=call(json!({"jsonrpc":"2.0","id":30,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}));
