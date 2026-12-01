@@ -152,7 +152,11 @@ fn stdio_initialization_schemas_malformed_unknown_and_no_credentials() {
     assert!(templates["result"]["resourceTemplates"][0]["description"]
         .as_str()
         .unwrap()
-        .contains("call read_object as a tool"));
+        .contains("read_object's uri argument"));
+    let wrapped_tool_read = call(json!({"jsonrpc":"2.0","id":43,"method":"tools/call","params":{"name":"read_object","arguments":{"uri":"mcp-resource://anyblob/anyblob%3A%2F%2Fobjects%2Fa%2Fb"}}}));
+    assert_eq!(wrapped_tool_read["result"]["isError"], true);
+    let conflicting_tool_read = call(json!({"jsonrpc":"2.0","id":44,"method":"tools/call","params":{"name":"read_object","arguments":{"uri":"anyblob://objects/a/b","space_id":"a"}}}));
+    assert_eq!(conflicting_tool_read["error"]["code"], -32602);
     assert_eq!(call(json!({"jsonrpc":"2.0","id":32,"method":"resources/read","params":{"uri":"anyblob://objects/a/b?consent=true"}}))["error"]["code"],-32602);
     assert_eq!(call(json!({"jsonrpc":"2.0","id":33,"method":"resources/read","params":{"uri":"anyblob://objects/a/b"}}))["error"]["code"],-32000);
     assert_eq!(call(json!({"jsonrpc":"2.0","id":37,"method":"resources/read","params":{"uri":"mcp-resource://anyblob/anyblob%3A%2F%2Fobjects%2Fa%2Fb"}}))["error"]["code"],-32000);
