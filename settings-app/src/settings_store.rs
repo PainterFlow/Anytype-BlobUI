@@ -171,16 +171,16 @@ pub fn ensure(root: &Path, legacy_blob: &Path) -> Result<bool, String> {
             migrate_existing_store_unlocked(root)?;
             return Ok(false);
         }
-        if legacy_data.is_none() {
+        let Some(legacy_data) = legacy_data else {
             return Ok(false);
-        }
-        migrate_legacy_blob_unlocked(legacy_blob, root)?;
+        };
+        migrate_legacy_blob_data_unlocked(legacy_blob, root, legacy_data)?;
         return Ok(true);
     }
-    if legacy_data.is_none() {
+    let Some(legacy_data) = legacy_data else {
         return Ok(false);
-    }
-    migrate_legacy_blob_unlocked(legacy_blob, root)?;
+    };
+    migrate_legacy_blob_data_unlocked(legacy_blob, root, legacy_data)?;
     Ok(true)
 }
 
@@ -314,6 +314,17 @@ pub fn migrate_legacy_blob(source_blob: &Path, root: &Path) -> Result<(), String
 }
 
 fn migrate_legacy_blob_unlocked(source_blob: &Path, root: &Path) -> Result<(), String> {
+    let source = validate_legacy_migration_paths(source_blob, root)?;
+    let data = read_json(&source.join(DATA_FILE), "legacy BlobUI settings")?;
+    migrate_legacy_blob_with_source(&source, root, data)
+}
+
+fn migrate_legacy_blob_data_unlocked(source_blob: &Path, root: &Path, data: Value) -> Result<(), String> {
+    let source = validate_legacy_migration_paths(source_blob, root)?;
+    migrate_legacy_blob_with_source(&source, root, data)
+}
+
+fn validate_legacy_migration_paths(source_blob: &Path, root: &Path) -> Result<PathBuf, String> {
     reject_directory_link(source_blob)?;
     if !source_blob.is_dir() {
         return Err("The legacy BlobUI folder does not exist.".into());
@@ -328,8 +339,10 @@ fn migrate_legacy_blob_unlocked(source_blob: &Path, root: &Path) -> Result<(), S
     if target.as_ref().is_some_and(|target| target.starts_with(&source) || source.starts_with(target)) {
         return Err("The legacy BlobUI folder and Settings folder must be separate.".into());
     }
+    Ok(source)
+}
 
-    let data = read_json(&source.join(DATA_FILE), "legacy BlobUI settings")?;
+fn migrate_legacy_blob_with_source(source: &Path, root: &Path, data: Value) -> Result<(), String> {
     if !data.is_object() {
         return Err("Legacy BlobUI settings must contain a JSON object.".into());
     }
@@ -1831,6 +1844,24 @@ mod tests {
         assert!(directory.join(DATA_FILE).is_file());
         assert_eq!(load(&root).unwrap()["settings"]["fontFamily"], "Inter");
         assert!(directory.join("themes/built-in-themes/dark-mode-plus.css").is_file());
+    }
+
+    #[test]
+    fn legacy_migration_reuses_settings_read_during_launch_check() {
+        let temp = TempDir::new();
+        let source = temp.0.join("legacy-blob");
+        let root = temp.0.join("install");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join(DATA_FILE), br#"{"settings":{"fontFamily":"Inter"}}"#).unwrap();
+        let data = read_optional_json(&source.join(DATA_FILE), "legacy BlobUI settings")
+            .unwrap()
+            .unwrap();
+        fs::remove_file(source.join(DATA_FILE)).unwrap();
+
+        migrate_legacy_blob_data_unlocked(&source, &root, data).unwrap();
+
+        assert_eq!(load(&root).unwrap()["settings"]["fontFamily"], "Inter");
+        assert!(!source.join(DATA_FILE).exists());
     }
 
     #[test]
