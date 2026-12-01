@@ -128,7 +128,45 @@ impl Operation {
 pub struct Request {
     pub id: String,
     pub token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
     pub request: Operation,
+}
+/// Host metadata is deliberately separate from model-controlled tool arguments.
+pub fn thread_id(params: &Value) -> Result<Option<String>, String> {
+    let meta = params.get("_meta");
+    let direct = metadata_thread_id(meta.and_then(|meta| meta.get("threadId")))?;
+    let turn_metadata = match meta.and_then(|meta| meta.get("x-codex-turn-metadata")) {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(metadata)) => Some(Value::Object(metadata.clone())),
+        Some(Value::String(metadata)) => {
+            let metadata: Value = serde_json::from_str(metadata)
+                .map_err(|_| "Codex supplied invalid chat identity metadata.")?;
+            if !metadata.is_object() {
+                return Err("Codex supplied invalid chat identity metadata.".into());
+            }
+            Some(metadata)
+        }
+        _ => return Err("Codex supplied invalid chat identity metadata.".into()),
+    };
+    let turn = metadata_thread_id(turn_metadata.as_ref().and_then(|value| value.get("thread_id")))?;
+    match (direct, turn) {
+        (Some(direct), Some(turn)) if direct != turn => Err("Codex supplied conflicting chat identity metadata.".into()),
+        (Some(direct), _) => Ok(Some(direct)),
+        (None, turn) => Ok(turn),
+    }
+}
+fn metadata_thread_id(value: Option<&Value>) -> Result<Option<String>, String> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(id)) if valid_thread_id(id) => Ok(Some(id.clone())),
+        _ => Err("Codex supplied invalid chat identity metadata.".into()),
+    }
+}
+pub fn valid_thread_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -248,7 +286,7 @@ pub fn tools() -> Value {
     let mut tools = json!([
         {"name":"search_mentions","description":"Find object mentions using saved global filters. Suggestions grant no read permission.","inputSchema":{"type":"object","properties":{"query":{"type":"string","maxLength":4096}},"required":["query"],"additionalProperties":false},"outputSchema":{"type":"object","properties":{"items":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"type":{"const":"resource_link"},"uri":{"type":"string"},"name":{"type":"string"}},"required":["type","uri","name"]}}},"required":["items"],"additionalProperties":false},"_meta":{"ui":{"visibility":["app"]}},"annotations":annotations},
         {"name":"list_spaces","description":"List spaces readable through saved BlobUI permissions.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":annotations},
-        {"name":"read_guide","description":"Read every 'agents guide' object in a space. When BlobUI's AGENTS.md page setting is enabled, other space tools require this call once per space; omit space_id to read every permitted space.","inputSchema":{"type":"object","properties":{"space_id":id},"additionalProperties":false},"annotations":annotations},
+        {"name":"read_guide","description":"Read every 'agents guide' object in a space. When BlobUI's AGENTS.md page setting is enabled, other space tools require this call once per space in each chat; omit space_id to read every permitted space.","inputSchema":{"type":"object","properties":{"space_id":id},"additionalProperties":false},"annotations":annotations},
         {"name":"search_objects","description":"Search one explicit space. BlobUI may require approval.","inputSchema":{"type":"object","properties":{"space_id":id,"query":{"type":"string","maxLength":4096},"limit":{"type":"integer","minimum":1,"maximum":100,"default":20},"offset":{"type":"integer","minimum":0,"maximum":2147483647,"default":0}},"required":["space_id","query"],"additionalProperties":false},"annotations":annotations},
         {"name":"read_object","description":"Read an explicit object as properties, Markdown, and its ETag. Attachments remain references. Use the exact returned ETag with patch_object. If patch_object reports a stale ETag, re-read the object and rebuild the patch from the current document.","inputSchema":{"type":"object","properties":{"space_id":id,"object_id":id},"required":["space_id","object_id"],"additionalProperties":false},"outputSchema":{"type":"object","properties":{"etag":{"type":"string","minLength":1}},"required":["etag"],"additionalProperties":true},"annotations":annotations}
     ]);
@@ -309,7 +347,17 @@ mod tests {
         }
     }
     #[test]
-    fn requests_have_no_chat_identity_field() {
+    fn chat_identity_comes_only_from_host_metadata() {
+        assert_eq!(thread_id(&json!({"_meta":{"threadId":"chat-123"},"arguments":{"threadId":"spoof"}})).unwrap(),Some("chat-123".into()));
+        assert_eq!(thread_id(&json!({"_meta":{"x-codex-turn-metadata":{"thread_id":"chat-456"}},"arguments":{"thread_id":"spoof"}})).unwrap(),Some("chat-456".into()));
+        assert_eq!(thread_id(&json!({"_meta":{"x-codex-turn-metadata":"{\"thread_id\":\"chat-789\"}"}})).unwrap(),Some("chat-789".into()));
+        assert!(thread_id(&json!({"_meta":{"threadId":"chat-123","x-codex-turn-metadata":{"thread_id":"chat-456"}}})).is_err());
+        assert!(thread_id(&json!({"_meta":{"x-codex-turn-metadata":"invalid json"}})).is_err());
+        assert!(thread_id(&json!({"_meta":{"x-codex-turn-metadata":{"thread_id":"../escape"}}})).is_err());
+        assert_eq!(thread_id(&json!({"arguments":{"threadId":"spoof"}})).unwrap(),None);
+        for bad in [json!(""),json!(false),json!("../escape"),json!("x".repeat(129))] {
+            assert!(thread_id(&json!({"_meta":{"threadId":bad}})).is_err());
+        }
         assert!(operation("list_spaces",json!({"threadId":"spoof"})).is_err());
         for key in ["host_id", "project_id", "remoteMembership", "remote_membership"] {
             let mut arguments = json!({"query":"task"});
@@ -319,17 +367,19 @@ mod tests {
         let request: Request = serde_json::from_value(json!({
             "id":"request",
             "token":"a".repeat(64),
+            "thread_id":"chat-123",
             "request":{"operation":"list_spaces"},
         })).unwrap();
+        assert_eq!(request.thread_id.as_deref(), Some("chat-123"));
         let envelope = serde_json::to_value(&request).unwrap();
-        assert!(envelope.get("thread_id").is_none());
-        assert!(envelope.get("remoteMembership").is_none());
-        assert!(serde_json::from_value::<Request>(json!({
+        assert_eq!(envelope["thread_id"], "chat-123");
+        let anonymous: Request = serde_json::from_value(json!({
             "id":"request",
             "token":"a".repeat(64),
-            "thread_id":"chat-123",
-            "request":{"operation":"list_spaces"}
-        })).is_err());
+            "request":{"operation":"list_spaces"},
+        })).unwrap();
+        assert_eq!(anonymous.thread_id, None);
+        assert!(serde_json::to_value(&anonymous).unwrap().get("thread_id").is_none());
         assert!(serde_json::from_value::<Request>(json!({
             "id":"request",
             "token":"a".repeat(64),

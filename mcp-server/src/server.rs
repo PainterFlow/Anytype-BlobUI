@@ -210,6 +210,13 @@ where
                 } else {
                     None
                 };
+                let thread_id = match blobui_mcp::thread_id(params) {
+                    Ok(value) => value,
+                    Err(message) => {
+                        error(id, -32602, &message);
+                        continue;
+                    }
+                };
                 let op = match if method == "resources/read" {
                     blobui_mcp::resource_operation(params)
                 } else {
@@ -244,6 +251,7 @@ where
                         let request = Request {
                             id: key.clone(),
                             token,
+                            thread_id,
                             request: op.clone(),
                         };
                         let approval_answers = answers.clone();
