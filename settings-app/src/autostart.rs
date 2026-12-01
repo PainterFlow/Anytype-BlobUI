@@ -23,7 +23,11 @@ pub fn snapshot() -> Result<RegistrySnapshot, String> {
     {
         windows::snapshot()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        macos::snapshot()
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         Ok(RegistrySnapshot(None))
     }
@@ -33,7 +37,11 @@ pub fn restore(value: &RegistrySnapshot) -> Result<(), String> {
     {
         windows::restore(value)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        macos::restore(value)
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let _ = value;
         Ok(())
@@ -44,7 +52,11 @@ pub fn get_mode() -> Result<AutostartMode, String> {
     {
         windows::get_mode()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        macos::get_mode()
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         Ok(AutostartMode::Disabled)
     }
@@ -54,28 +66,31 @@ pub fn set_mode(mode: AutostartMode) -> Result<AutostartMode, String> {
     {
         windows::set_mode(mode)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        macos::set_mode(mode)
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         if mode == AutostartMode::Disabled {
             Ok(mode)
         } else {
-            Err("Starting BlobUI Settings when you sign in is supported on Windows.".into())
+            Err("Starting BlobUI Settings when you sign in is unsupported on this platform.".into())
         }
     }
 }
 pub fn is_enabled() -> Result<bool, String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         Ok(get_mode()? != AutostartMode::Disabled)
     }
-    #[cfg(not(windows))]
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         Ok(false)
     }
 }
-
 pub fn set_enabled(enabled: bool) -> Result<bool, String> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         Ok(set_mode(if enabled {
             AutostartMode::Normal
@@ -83,10 +98,10 @@ pub fn set_enabled(enabled: bool) -> Result<bool, String> {
             AutostartMode::Disabled
         })? != AutostartMode::Disabled)
     }
-    #[cfg(not(windows))]
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         if enabled {
-            Err("Starting BlobUI Settings when you sign in is supported on Windows.".into())
+            Err("Starting BlobUI Settings when you sign in is unsupported on this platform.".into())
         } else {
             Ok(false)
         }
@@ -171,6 +186,10 @@ fn startup_executable_aliases(executable: &std::path::Path) -> Vec<std::path::Pa
     );
     aliases
 }
+
+#[cfg(target_os = "macos")]
+#[path = "autostart_macos.rs"]
+mod macos;
 
 #[cfg(windows)]
 mod windows {

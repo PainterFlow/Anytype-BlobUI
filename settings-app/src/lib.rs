@@ -31,6 +31,7 @@ mod kanban;
 mod kanban_api;
 mod kanban_css;
 mod kanban_snapshot;
+mod low_level;
 mod settings_store;
 mod storage;
 mod themes;
@@ -189,6 +190,10 @@ struct SettingsDraft {
     sidebar_resize_mode: SidebarResizeMode,
     #[serde(default)]
     background_experiment: BackgroundExperiment,
+    #[serde(default)]
+    fullscreen_experiment: FullscreenExperiment,
+    #[serde(default)]
+    always_start_fullscreen: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -198,6 +203,15 @@ enum BackgroundExperiment {
     Disabled,
     Normal,
     AutostartBackground,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum FullscreenExperiment {
+    #[default]
+    Disabled,
+    FixResizing,
+    EnableFullScreen,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
@@ -454,6 +468,13 @@ fn set_shortcut_capture(active: bool) {
 #[tauri::command]
 fn get_anytype_version() -> String {
     let mut roots = Vec::new();
+    #[cfg(target_os = "macos")]
+    {
+        roots.push(PathBuf::from("/Applications/Anytype.app"));
+        if let Some(home) = non_empty_path(env::var_os("HOME")) {
+            roots.push(home.join("Applications/Anytype.app"));
+        }
+    }
     for variable in ["LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)"] {
         if let Some(root) = env::var_os(variable) {
             let root = PathBuf::from(root);
@@ -485,6 +506,16 @@ fn get_anytype_version() -> String {
             }
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        for root in &roots {
+            if root.extension().is_some_and(|extension| extension == "app") {
+                if let Some(version) = anytype_bundle_version(root) {
+                    return format!("Anytype {version}");
+                }
+            }
+        }
+    }
     for root in roots {
         for manifest in [
             root.join("resources/app/package.json"),
@@ -507,6 +538,25 @@ fn get_anytype_version() -> String {
         }
     }
     "Anytype unknown".into()
+}
+
+#[cfg(target_os = "macos")]
+fn anytype_bundle_version(app: &Path) -> Option<String> {
+    let contents = fs::read_to_string(app.join("Contents/Info.plist")).ok()?;
+    for key in ["CFBundleShortVersionString", "CFBundleVersion"] {
+        let pattern = regex::Regex::new(&format!(
+            r"<key>{}</key>\s*<string>([^<]+)</string>",
+            regex::escape(key)
+        ))
+        .ok()?;
+        if let Some(captures) = pattern.captures(&contents) {
+            let version = captures.get(1)?.as_str().trim();
+            if !version.is_empty() {
+                return Some(version.to_string());
+            }
+        }
+    }
+    None
 }
 
 #[cfg(windows)]
@@ -582,6 +632,33 @@ async fn configure_connection(connection: ConnectionDraft) -> Result<SaveResult,
     })
     .await
     .map_err(|_| "The connection task stopped unexpectedly.".to_string())?
+}
+
+#[tauri::command]
+async fn complete_onboarding() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let _guard = wait_save_guard("Wait for the current save to finish.")?;
+        complete_onboarding_blocking()
+    })
+    .await
+    .map_err(|_| "The onboarding task stopped unexpectedly.".to_string())?
+}
+
+fn complete_onboarding_blocking() -> Result<(), String> {
+    let install = resolve_install_directory(&app_data_directory())?;
+    let mut data = load_settings_data(&install)?;
+    if !data.is_object() {
+        return Err("BlobUI data.json must contain a JSON object.".into());
+    }
+    data["onboardingComplete"] = json!(true);
+    #[cfg(test)]
+    {
+        let (_, data_path, _, _) = save_paths(&install)?;
+        storage::write_atomic(&data_path, &serialize_data(&data)?)?;
+    }
+    #[cfg(not(test))]
+    persist_split_settings(&install, &data)?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -718,10 +795,21 @@ fn open_external_link_in_default_browser(value: &str) -> Result<(), String> {
         }
         Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let status = std::process::Command::new("open")
+            .arg(parsed.as_str())
+            .status()
+            .map_err(|error| format!("macOS could not start the default browser: {error}"))?;
+        if !status.success() {
+            return Err("macOS could not open the link in your default browser.".into());
+        }
+        Ok(())
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let _ = parsed;
-        Err("Opening external links is supported on Windows only.".into())
+        Err("Opening external links is unsupported on this platform.".into())
     }
 }
 
@@ -749,7 +837,7 @@ fn is_local_app_url(url: &url::Url) -> bool {
         && url.username().is_empty()
         && url.password().is_none()
         && url.port().is_none()
-        && matches!(url.path(), "/" | "/index.html")
+        && matches!(url.path(), "" | "/" | "/index.html")
 }
 
 fn handle_webview_navigation(url: &url::Url) -> bool {
@@ -1314,6 +1402,64 @@ fn run_in_background(app: tauri::AppHandle) -> Result<(), String> {
     enter_background(&app)
 }
 
+
+fn low_level_install() -> Result<PathBuf, String> {
+    resolve_install_directory(&app_data_directory())
+}
+
+fn update_low_level_state(patch: Value) -> Result<Value, String> {
+    low_level::update(&low_level_install()?, &patch)
+}
+
+#[tauri::command]
+fn get_low_level_settings() -> Result<Value, String> {
+    low_level::ensure(&low_level_install()?)
+}
+
+#[tauri::command]
+fn update_low_level_settings(patch: Value) -> Result<Value, String> {
+    update_low_level_state(patch)
+}
+
+#[tauri::command]
+fn toggle_window_fullscreen(window: tauri::WebviewWindow) -> Result<bool, String> {
+    let fullscreen = !window.is_maximized().map_err(|error| error.to_string())?;
+    if fullscreen { window.maximize().map_err(|error| error.to_string())?; }
+    else { window.unmaximize().map_err(|error| error.to_string())?; }
+    let _ = update_low_level_state(json!({"fullscreen": fullscreen}));
+    Ok(fullscreen)
+}
+
+#[tauri::command]
+fn set_window_fullscreen(window: tauri::WebviewWindow, fullscreen: bool) -> Result<(), String> {
+    if fullscreen { window.maximize().map_err(|error| error.to_string())?; }
+    else { window.unmaximize().map_err(|error| error.to_string())?; }
+    let _ = update_low_level_state(json!({"fullscreen": fullscreen}));
+    Ok(())
+}
+
+
+#[tauri::command]
+fn set_ui_zoom(window: tauri::WebviewWindow, scale: f64) -> Result<(), String> {
+    window.set_zoom(scale.clamp(0.64, 2.0)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn record_window_size(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.is_maximized().map_err(|error| error.to_string())? { return Ok(()); }
+    let size = window.inner_size().map_err(|error| error.to_string())?;
+    let scale = window.scale_factor().map_err(|error| error.to_string())?;
+    return update_low_level_state(json!({
+        "windowWidth": size.width as f64 / scale,
+        "windowHeight": size.height as f64 / scale,
+    })).map(|_| ());
+}
+
+#[tauri::command]
+fn clear_cache() -> Result<(), String> {
+    crate::metadata_cache::clear()
+}
+
 #[tauri::command]
 fn minimize_window(window: tauri::WebviewWindow) -> Result<(), String> {
     window.minimize().map_err(|error| error.to_string())
@@ -1400,8 +1546,19 @@ fn open_github_link(_link: &str) -> Result<(), String> {
         }
         Ok(())
     }
-    #[cfg(not(windows))]
-    Err("Opening the project link is supported on Windows.".into())
+    #[cfg(target_os = "macos")]
+    {
+        let status = std::process::Command::new("open")
+            .arg(_link)
+            .status()
+            .map_err(|error| format!("macOS could not start the default browser: {error}"))?;
+        if !status.success() {
+            return Err("macOS could not open GitHub in your browser.".into());
+        }
+        Ok(())
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    Err("Opening the project link is unsupported on this platform.".into())
 }
 
 #[tauri::command]
@@ -1436,7 +1593,12 @@ fn load_app_state() -> Result<AppState, String> {
         let configured_api_state = data
             .pointer("/apiConnection/enabled")
             .and_then(Value::as_bool);
-        onboarding_complete = configured_api_state.is_some() || credential_exists;
+        onboarding_complete = data
+            .get("onboardingComplete")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+            || configured_api_state.is_some()
+            || credential_exists;
         api_port = api_connection
             .and_then(|connection| connection.get("port"))
             .and_then(Value::as_u64)
@@ -1642,6 +1804,15 @@ fn save_paths(install: &Path) -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), St
     Ok((blob, data, css, credential))
 }
 
+#[cfg(all(not(test), target_os = "macos"))]
+pub(crate) fn blobui_support_directory() -> PathBuf {
+    let app_data = app_data_directory();
+    app_data
+        .parent()
+        .unwrap_or(&app_data)
+        .join("BlobUI")
+}
+
 pub(crate) fn settings_root_for_install(install: &Path) -> Result<PathBuf, String> {
     if HEADLESS_MODE.load(Ordering::Acquire) {
         return prepare_headless_home_directory();
@@ -1651,7 +1822,14 @@ pub(crate) fn settings_root_for_install(install: &Path) -> Result<PathBuf, Strin
         let _ = install;
         return Ok(install.to_path_buf());
     }
-    #[cfg(not(test))]
+    #[cfg(all(not(test), target_os = "macos"))]
+    {
+        let _ = updater::validate_install_directory(install)?;
+        let root = blobui_support_directory();
+        reject_reparse_component(&root)?;
+        return Ok(root);
+    }
+    #[cfg(all(not(test), not(target_os = "macos")))]
     {
         let expected_install = updater::validate_install_directory(install)?;
         let located = updater::locate_app_install(
@@ -1699,9 +1877,10 @@ pub(crate) fn settings_root_for_install(install: &Path) -> Result<PathBuf, Strin
 
 fn workspace_app_root_from_executable(current_exe: Option<&Path>) -> Option<PathBuf> {
     let executable = current_exe?;
+    let settings_name = if cfg!(windows) { "blobui-settings.exe" } else { "blobui-settings" };
     if !executable
         .file_name()
-        .is_some_and(|name| name.eq_ignore_ascii_case("blobui-settings.exe"))
+        .is_some_and(|name| name.eq_ignore_ascii_case(settings_name))
     {
         return None;
     }
@@ -1749,7 +1928,10 @@ pub(crate) fn settings_data_path(install: &Path) -> Result<PathBuf, String> {
             return Ok(path);
         }
         let legacy_blob = install.join("blob");
-        let migrated = ensure_settings_store_on_launch(&root, &legacy_blob)?;
+        let migrated = ensure_settings_store_on_launch(&root, &legacy_blob).map_err(|error| {
+            eprintln!("Could not initialize the BlobUI Settings store: {error}");
+            error
+        })?;
         if migrated {
             let app_data = app_data_directory();
             if let Ok(preferences) =
@@ -1769,15 +1951,26 @@ pub(crate) fn settings_data_path(install: &Path) -> Result<PathBuf, String> {
                     latest_version.as_deref(),
                 )?;
             }
-            let shortcuts_path = app_data
-                .parent()
-                .unwrap_or(&app_data)
-                .join("BlobUI/shortcuts.json");
+        }
+        let app_data = app_data_directory();
+        let shortcuts_path = app_data
+            .parent()
+            .unwrap_or(&app_data)
+            .join("BlobUI/shortcuts.json");
+        if root.join("Settings").is_dir() {
             if let Ok(bytes) = fs::read(&shortcuts_path) {
-                if let Ok(shortcuts) = parse_settings_json(&bytes) {
-                    let mut data = settings_store::load(&root)?;
-                    data["keybinds"] = shortcuts;
-                    settings_store::save(&root, &data)?;
+                let mut data = settings_store::load(&root)?;
+                let already_migrated = data.get("keybinds").is_some();
+                let mut imported = false;
+                if !already_migrated {
+                    if let Ok(shortcuts) = parse_settings_json(&bytes) {
+                        data["keybinds"] = shortcuts;
+                        settings_store::save(&root, &data)?;
+                        imported = true;
+                    }
+                }
+                if already_migrated || imported {
+                    remove_migrated_legacy_file(&shortcuts_path);
                 }
             }
         }
@@ -1804,6 +1997,14 @@ fn prepare_headless_settings_directory(root: &Path) -> Result<PathBuf, String> {
 
 fn ensure_settings_store_on_launch(root: &Path, legacy_blob: &Path) -> Result<bool, String> {
     settings_store::ensure(root, legacy_blob)
+}
+
+#[cfg(not(test))]
+fn remove_migrated_legacy_file(path: &Path) {
+    let Ok(metadata) = fs::symlink_metadata(path) else { return };
+    if metadata.is_file() && !metadata.file_type().is_symlink() && !is_windows_reparse_point(&metadata) {
+        let _ = fs::remove_file(path);
+    }
 }
 
 pub(crate) fn load_settings_data(install: &Path) -> Result<Value, String> {
@@ -1999,6 +2200,8 @@ fn apply_settings(data: &mut Value, install: &Path, settings: &SettingsDraft) {
         "calendarColorsEnabled": settings.calendar_colors_enabled,
         "sidebarResizeMode": settings.sidebar_resize_mode,
         "backgroundExperiment": settings.background_experiment,
+        "fullscreenExperiment": settings.fullscreen_experiment,
+        "alwaysStartFullscreen": settings.always_start_fullscreen,
     });
     let mut codex_values = json!(settings.codex_integration);
     if let Some(mut previous) = data
@@ -2027,14 +2230,13 @@ fn apply_settings(data: &mut Value, install: &Path, settings: &SettingsDraft) {
         for (name, value) in values {
             target.insert(name.clone(), value.clone());
         }
-        target.remove("discussionFade");
     }
 }
 
 /// Preserve the old reader's precedence and keep unknown envelope metadata.
-fn consolidate_legacy_settings(data: &mut serde_json::Map<String, Value>) {
+fn consolidate_legacy_settings(data: &mut serde_json::Map<String, Value>) -> bool {
     let Some(Value::Object(mut envelope)) = data.remove("settingsV2") else {
-        return;
+        return false;
     };
     if let Some(Value::Object(newer)) = envelope.remove("settings") {
         let mut settings = match data.remove("settings") {
@@ -2074,6 +2276,7 @@ fn consolidate_legacy_settings(data: &mut serde_json::Map<String, Value>) {
     if !envelope.is_empty() {
         data.insert("legacySettingsMetadata".into(), Value::Object(envelope));
     }
+    true
 }
 
 fn preserve_unknown_object_fields(original: Option<&Value>, current: &mut Value) {
@@ -2226,7 +2429,14 @@ fn headless_home_paths() -> Result<(PathBuf, Vec<PathBuf>, bool), String> {
             return Ok((validate_headless_profile_path(path.join("AppData").join("Local").join("BlobUI-Headless"), "USERPROFILE")?, Vec::new(), false));
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(home) = non_empty_path(env::var_os("HOME")).filter(|path| path.is_absolute()) {
+            let path = home.join("Library/Application Support/blobui-headless");
+            return Ok((validate_headless_profile_path(path, "HOME")?, Vec::new(), false));
+        }
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         if let Some(path) = non_empty_path(env::var_os("XDG_CONFIG_HOME")) {
             if path.is_absolute() {
@@ -2240,7 +2450,9 @@ fn headless_home_paths() -> Result<(PathBuf, Vec<PathBuf>, bool), String> {
         .ok_or_else(|| "Could not find an absolute user profile path. Set BLOBUI_HEADLESS_HOME to an absolute path.".to_string())?;
     #[cfg(windows)]
     let path = home.join("AppData").join("Local").join("BlobUI-Headless");
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let path = home.join("Library/Application Support/blobui-headless");
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     let path = home.join(".config").join("blobui-headless");
     #[cfg(windows)]
     let fallbacks = Vec::new();
@@ -2505,6 +2717,17 @@ fn settings_from_data(data: &Value) -> SettingsDraft {
             Some("autostart-background") => BackgroundExperiment::AutostartBackground,
             _ => BackgroundExperiment::Disabled,
         },
+        always_start_fullscreen: read_bool(local, "alwaysStartFullscreen")
+            .or_else(|| read_bool(Some(normalized), "alwaysStartFullscreen"))
+            .unwrap_or(false),
+        fullscreen_experiment: match read_string(local, "fullscreenExperiment")
+            .or_else(|| read_string(Some(normalized), "fullscreenExperiment"))
+            .as_deref()
+        {
+            Some("fix-resizing") => FullscreenExperiment::FixResizing,
+            Some("enable-full-screen") => FullscreenExperiment::EnableFullScreen,
+            _ => FullscreenExperiment::Disabled,
+        },
         sidebar_resize_mode: match read_string(local, "sidebarResizeMode")
             .or_else(|| read_string(Some(normalized), "sidebarResizeMode"))
             .as_deref()
@@ -2653,9 +2876,25 @@ fn app_data_directory() -> PathBuf {
             std::process::exit(2);
         });
     }
-    non_empty_path(env::var_os("APPDATA"))
-        .unwrap_or_else(|| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
-        .join("anytype")
+    #[cfg(target_os = "macos")]
+    {
+        return non_empty_path(env::var_os("HOME"))
+            .unwrap_or_else(|| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+            .join("Library/Application Support/anytype");
+    }
+    #[cfg(windows)]
+    {
+        non_empty_path(env::var_os("APPDATA"))
+            .unwrap_or_else(|| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+            .join("anytype")
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        non_empty_path(env::var_os("XDG_CONFIG_HOME"))
+            .or_else(|| non_empty_path(env::var_os("HOME")).map(|home| home.join(".config")))
+            .unwrap_or_else(|| env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+            .join("anytype")
+    }
 }
 
 fn default_install_directory(app_data: &Path) -> PathBuf {
@@ -2986,6 +3225,7 @@ pub fn app_main() {
             reveal_api_key,
             get_calendar_api_availability,
             configure_connection,
+            complete_onboarding,
             get_app_state,
             reload_custom_themes,
             get_anytype_theme,
@@ -3014,6 +3254,13 @@ pub fn app_main() {
             simulate_update,
             uninstall_blobui,
             minimize_window,
+            toggle_window_fullscreen,
+            set_window_fullscreen,
+            get_low_level_settings,
+            update_low_level_settings,
+            set_ui_zoom,
+            record_window_size,
+            clear_cache,
             open_component_catalog,
             hide_window,
             run_in_background,
@@ -3032,7 +3279,7 @@ pub fn app_main() {
                     return;
                 }
                 api.prevent_close();
-                let _ = enter_background(window.app_handle());
+                let _ = enter_background_on_main(window.app_handle());
             }
         })
         .setup(|app| {
@@ -3069,13 +3316,19 @@ pub fn app_main() {
             // Resolve the store before starting the shortcut service. This call
             // migrates an existing Anytype blob into app-root Settings on the
             // first launch after an update.
-            let launch_storage = resolve_install_directory(&app_data)
-                .ok()
-                .and_then(|install| {
-                    settings_data_path(&install)
-                        .ok()
-                        .map(|path| (install, path))
-                });
+            let launch_storage = match resolve_install_directory(&app_data) {
+                Ok(install) => match settings_data_path(&install) {
+                    Ok(path) => Some((install, path)),
+                    Err(error) => {
+                        eprintln!("Could not prepare BlobUI settings storage: {error}");
+                        None
+                    }
+                },
+                Err(error) => {
+                    eprintln!("Could not resolve the Anytype install folder: {error}");
+                    None
+                }
+            };
             let stored_shortcuts = launch_storage
                 .as_ref()
                 .and_then(|(install, _)| normalize_shortcuts_on_launch(install));
@@ -3094,6 +3347,19 @@ pub fn app_main() {
                     .join("BlobUI")
                     .join("shortcuts.json");
                 hotkey::start(app.handle().clone(), &shortcuts);
+            }
+            if let Some((install, _)) = launch_storage.as_ref() {
+                if let Ok(low_level) = low_level::ensure(install) {
+                    let width = low_level.get("windowWidth").and_then(Value::as_f64).unwrap_or(960.0);
+                    let height = low_level.get("windowHeight").and_then(Value::as_f64).unwrap_or(740.0);
+                    let _ = main_window.set_size(tauri::LogicalSize::new(width, height));
+                    let settings_json = settings_root_for_install(install).ok()
+                        .and_then(|root| settings_store::load(&root).ok()).unwrap_or_default();
+                    let experiment = settings_json.pointer("/settings/fullscreenExperiment").and_then(Value::as_str).unwrap_or("");
+                    let always = settings_json.pointer("/settings/alwaysStartFullscreen").and_then(Value::as_bool).unwrap_or(false);
+                    let was_fullscreen = low_level.get("fullscreen").and_then(Value::as_bool).unwrap_or(false);
+                    if experiment == "enable-full-screen" && (always || was_fullscreen) { let _ = main_window.maximize(); }
+                }
             }
             anyblob::start(app.handle().clone());
             let pending_background = consume_pending_launch_request(".blobui-background-next");
@@ -3133,6 +3399,8 @@ impl Default for SettingsDraft {
             calendar_colors_enabled: true,
             sidebar_resize_mode: SidebarResizeMode::Off,
             background_experiment: BackgroundExperiment::Disabled,
+            fullscreen_experiment: FullscreenExperiment::Disabled,
+            always_start_fullscreen: false,
         }
     }
 }
@@ -3230,14 +3498,15 @@ mod tests {
         fs::create_dir_all(workspace_root.join("Dev")).unwrap();
         fs::write(settings_project.join("Cargo.toml"), b"[package]\n").unwrap();
         fs::write(workspace_root.join("blobui-release.json"), b"{}\n").unwrap();
-        let executable = app_root.join("blobui-settings.exe");
+        let settings_name = if cfg!(windows) { "blobui-settings.exe" } else { "blobui-settings" };
+        let executable = app_root.join(settings_name);
         fs::write(&executable, b"fixture executable").unwrap();
         assert_eq!(
             workspace_app_root_from_executable(Some(&executable)).unwrap(),
             app_root.canonicalize().unwrap()
         );
         assert!(
-            workspace_app_root_from_executable(Some(&root.join("other/blobui-settings.exe")))
+            workspace_app_root_from_executable(Some(&root.join("other").join(settings_name)))
                 .is_none()
         );
 
@@ -3536,10 +3805,19 @@ mod tests {
 
     #[test]
     fn legacy_discussion_fade_setting_is_removed_when_settings_are_saved() {
-        let mut data = json!({"settings": {"discussionFade": false}});
-        let settings = settings_from_data(&data);
-        apply_settings(&mut data, Path::new("fixture"), &settings);
+        let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let root = workspace.join(".test-run").join(format!(
+            "discussion-fade-migration-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        settings_store::save(&root, &json!({"settings": {"discussionFade": false}})).unwrap();
+        let data = settings_store::load(&root).unwrap();
         assert!(data["settings"].get("discussionFade").is_none());
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -4072,6 +4350,7 @@ mod tests {
     #[test]
     fn local_navigation_only_allows_the_settings_document() {
         for value in [
+            "tauri://localhost",
             "tauri://localhost/",
             "tauri://localhost/index.html#release-notes",
             "http://tauri.localhost/index.html?tab=docs#intro",

@@ -41,12 +41,16 @@ fi
 source "$script_dir/Rust-Toolchain.sh"
 export CARGO_TARGET_DIR="$target_dir"
 cargo build --locked --release --no-default-features --features headless-cli --bin blob-ui --manifest-path "$workspaceRoot/settings-app/Cargo.toml"
-install -D -m 755 -- "$binary" "$output"
+mkdir -p -- "$(dirname -- "$output")"
+cp -f -- "$binary" "$output"
+chmod 755 "$output"
 printf 'Built BlobUI Headless at %s\n' "$output"
 
 if ((install_cli)); then
     bin_directory="${HOME:?HOME is unavailable}/.local/bin"
-    install -D -m 755 -- "$output" "$bin_directory/blob-ui"
+    mkdir -p -- "$bin_directory"
+cp -f -- "$output" "$bin_directory/blob-ui"
+chmod 755 "$bin_directory/blob-ui"
     printf 'Installed blob-ui at %s\n' "$bin_directory/blob-ui"
     case ":${PATH:-}:" in
         *":$bin_directory:"*) printf '%s\n' 'Restart Codex to start its MCP process.' ;;

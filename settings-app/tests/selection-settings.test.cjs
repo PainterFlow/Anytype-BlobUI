@@ -6,7 +6,7 @@ const test = require('node:test');
 const workspace = path.resolve(__dirname, '../..');
 let chromium;
 try { chromium = require(process.env.PLAYWRIGHT_MODULE || 'playwright').chromium; } catch {}
-const chrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const chrome = (process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe');
 const skip = (!chromium || !fs.existsSync(chrome)) && 'Playwright and Chrome required';
 
 async function browserFixture(name, run) {

@@ -10,13 +10,20 @@ start_app=0
 close_app=0
 onboarding=0
 background=0
+requested_target=${BLOBUI_BUILD_TARGET:-}
 while (($#)); do
     case "$1" in
         -s|--start) start_app=1 ;;
         -c|--close) close_app=1 ;;
         -n|--onboarding) onboarding=1 ;;
         -b|--background|--silent) background=1 ;;
-        -h|--help) printf 'Usage: %s [-s] [-c] [-n|--onboarding] [-b|--silent]\n' "$0"; exit 0 ;;
+        --target)
+            shift
+            (($#)) || { printf '%s\n' 'Missing value for --target.' >&2; exit 2; }
+            requested_target=$1
+            ;;
+        --target=*) requested_target=${1#--target=} ;;
+        -h|--help) printf 'Usage: %s [-s] [-c] [-n|--onboarding] [-b|--silent] [--target TRIPLE]\n' "$0"; exit 0 ;;
         *) printf 'Unknown Build-App argument: %s\n' "$1" >&2; exit 2 ;;
     esac
     shift
@@ -28,7 +35,7 @@ manifestPath="$projectDirectory/Cargo.toml"
 command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1 || { printf '%s\n' 'Node.js and npm are required to build the Settings frontend.' >&2; exit 1; }
 command -v cargo >/dev/null 2>&1 || { printf '%s\n' 'Cargo is required to build BlobUI Settings.' >&2; exit 1; }
 command -v rustc >/dev/null 2>&1 || { printf '%s\n' 'rustc is required to identify the Settings build target.' >&2; exit 1; }
-target=${BLOBUI_BUILD_TARGET:-$(rustc -vV | sed -n 's/^host: //p')}
+target=${requested_target:-$(rustc -vV | sed -n 's/^host: //p')}
 [[ -n $target ]] || { printf '%s\n' 'Could not identify the Rust build target.' >&2; exit 1; }
 buildCommit=$(git -C "$workspaceRoot" rev-parse --short HEAD)
 printf 'Building blobui-app Dev+%s for %s\n' "$buildCommit" "$target"
@@ -37,7 +44,11 @@ if ((close_app)) && [[ ${BLOBUI_BUILD_ONLY:-0} != 1 ]]; then
     closed=0
     while read -r pid; do
         [[ -n $pid ]] || continue
-        instance_path=$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)
+        if [[ -e /proc/$pid/exe ]]; then
+            instance_path=$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)
+        else
+            instance_path=$(ps -p "$pid" -o comm= 2>/dev/null | sed 's/^ *//;s/ *$//' || true)
+        fi
         if [[ -z $instance_path ]]; then
             printf 'Skipped Settings process %s because its executable path could not be verified.\n' "$pid"
         elif [[ $instance_path == "$workspaceRoot"/* ]]; then
@@ -62,6 +73,9 @@ blobui_save_environment BUILD_APP_ENV PATH CARGO_HOME RUSTUP_HOME TMPDIR CARGO_T
 trap 'blobui_restore_environment BUILD_APP_ENV PATH CARGO_HOME RUSTUP_HOME TMPDIR CARGO_TARGET_DIR RUSTFLAGS CARGO_ENCODED_RUSTFLAGS' EXIT
 source "$script_dir/Rust-Toolchain.sh"
 export CARGO_TARGET_DIR="$projectDirectory/target"
+if [[ $target == *apple-darwin ]]; then
+    TAURI_ENV_TARGET_TRIPLE="$target" sh "$script_dir/Prepare-MacOS-Bundle.sh"
+fi
 cargo build --locked --release --quiet --target "$target" --manifest-path "$manifestPath"
 
 case "$target" in
@@ -83,30 +97,34 @@ docsPath="$distributionDirectory/docs"
 if [[ -e $docsPath || -L $docsPath ]]; then
     assert_workspace_build_path "$docsPath" >/dev/null
     [[ ! -L $docsPath ]] || { printf 'The obsolete Settings documentation folder is a symbolic link: %s\n' "$docsPath" >&2; exit 1; }
-    rm -rf -- "$docsPath"
+    rm -rf "$docsPath"
 fi
-cp -f -- "$frontendOutputDirectory/dev-guide.md" "$distributionDirectory/dev-guide.md"
+cp -f "$frontendOutputDirectory/dev-guide.md" "$distributionDirectory/dev-guide.md"
 [[ -f $markdownDirectory/anyblob-guide.md && -f $frontendOutputDirectory/anyblob-guide.md ]] || { printf '%s\n' 'The Settings frontend did not bundle settings-app/markdowns/anyblob-guide.md.' >&2; exit 1; }
 assert_workspace_build_path "$frontendOutputDirectory/anyblob-guide.md" >/dev/null
 assert_workspace_build_path "$distributionDirectory/anyblob-guide.md" >/dev/null
-cp -f -- "$frontendOutputDirectory/anyblob-guide.md" "$distributionDirectory/anyblob-guide.md"
+cp -f "$frontendOutputDirectory/anyblob-guide.md" "$distributionDirectory/anyblob-guide.md"
+[[ -f $markdownDirectory/kanban-calc-guide.md && -f $frontendOutputDirectory/kanban-calc-guide.md ]] || { printf '%s\n' 'The Settings frontend did not bundle settings-app/markdowns/kanban-calc-guide.md.' >&2; exit 1; }
+assert_workspace_build_path "$frontendOutputDirectory/kanban-calc-guide.md" >/dev/null
+assert_workspace_build_path "$distributionDirectory/kanban-calc-guide.md" >/dev/null
+cp -f "$frontendOutputDirectory/kanban-calc-guide.md" "$distributionDirectory/kanban-calc-guide.md"
 for releaseNotesFile in Changelogs.md md-images.yaml; do
     source_file="$markdownDirectory/$releaseNotesFile"
     [[ -f $source_file ]] || { printf 'The Settings app build is missing its release notes file: %s\n' "$source_file" >&2; exit 1; }
     assert_workspace_build_path "$frontendOutputDirectory/$releaseNotesFile" >/dev/null
     assert_workspace_build_path "$distributionDirectory/$releaseNotesFile" >/dev/null
-    cp -f -- "$source_file" "$frontendOutputDirectory/$releaseNotesFile"
-    cp -f -- "$source_file" "$distributionDirectory/$releaseNotesFile"
+    cp -f "$source_file" "$frontendOutputDirectory/$releaseNotesFile"
+    cp -f "$source_file" "$distributionDirectory/$releaseNotesFile"
 done
 for directory in "$frontendOutputDirectory" "$distributionDirectory"; do
     legacy="$directory/Changelogs.yaml"
     if [[ -e $legacy || -L $legacy ]]; then
         assert_workspace_build_path "$legacy" >/dev/null
         [[ ! -L $legacy && ! -d $legacy ]] || { printf 'Refusing unsafe legacy image manifest: %s\n' "$legacy" >&2; exit 1; }
-        rm -f -- "$legacy"
+        rm -f "$legacy"
     fi
 done
-cp -f -- "$releaseExecutable" "$distributionExecutable"
+cp -f "$releaseExecutable" "$distributionExecutable"
 chmod +x "$distributionExecutable"
 printf 'BlobUI Settings was built at %s\n' "$distributionExecutable"
 
@@ -132,13 +150,13 @@ if ((start_app)) && [[ ${BLOBUI_BUILD_ONLY:-0} != 1 ]]; then
     host_target=$(rustc -vV | sed -n 's/^host: //p')
     if [[ $target == "$host_target" ]]; then
         if [[ $executable_name == *.exe ]]; then
-            command -v wine >/dev/null 2>&1 || { printf '%s\n' 'Wine is required to launch a Windows build from Linux.' >&2; exit 1; }
+            command -v wine >/dev/null 2>&1 || { printf '%s\n' 'Wine is required to launch a Windows build from this Unix host.' >&2; exit 1; }
             launch=(wine "$distributionExecutable")
         else
             launch=("$distributionExecutable")
         fi
     elif [[ $target == *windows* ]]; then
-        command -v wine >/dev/null 2>&1 || { printf '%s\n' 'Wine is required to launch a Windows build from Linux.' >&2; exit 1; }
+        command -v wine >/dev/null 2>&1 || { printf '%s\n' 'Wine is required to launch a Windows build from this Unix host.' >&2; exit 1; }
         launch=(wine "$distributionExecutable")
     else
         printf 'Cannot launch a cross-compiled target from this host: %s\n' "$target" >&2

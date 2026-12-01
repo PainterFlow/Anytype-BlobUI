@@ -1,3 +1,4 @@
+use crate::platform::{INSTALLER_EXECUTABLE, MCP_EXECUTABLE, MCP_PACKAGE_PATH, SETTINGS_EXECUTABLE, SETTINGS_PACKAGE_PATH};
 use crate::transaction::{commit_update, FileChange};
 use regex::Regex;
 use serde_json::{json, Value};
@@ -5,6 +6,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+fn compatibility_blob_metadata(blob: &Path) -> Result<Vec<u8>, String> {
+    let path = blob.join("blob.meta.json");
+    let existing = fs::symlink_metadata(&path).ok()
+        .filter(|metadata| metadata.is_file() && metadata.len() <= 64 * 1024)
+        .and_then(|_| fs::read(&path).ok())
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    crate::storage::blob_metadata_bytes_with_existing(existing.as_ref())
+}
 
 /// Remove only manifest-owned files. Settings, backups, and unrelated files stay.
 pub fn uninstall(app: &Path, anytype: &Path) -> Result<(), String> {
@@ -18,7 +28,7 @@ pub fn uninstall(app: &Path, anytype: &Path) -> Result<(), String> {
     let runtime = read_uninstall_manifest(&anytype.join("blob/.blobui-managed-files.json"))?;
     let mut changes = Vec::new();
     for key in app_manifest.managed_files {
-        if key == "blobui-installer.exe" {
+        if key == INSTALLER_EXECUTABLE {
             continue;
         }
         changes.push(FileChange {
@@ -179,17 +189,17 @@ pub fn install(
             &package.join("blobui-release.json"),
             &app.join("blobui-release.json"),
         )?;
-        let executable = package.join("settings-app/dist/blobui-settings.exe");
+        let executable = package.join(SETTINGS_PACKAGE_PATH);
         let app_dist = app.join("settings-app/dist");
         fs::create_dir_all(&app_dist)
             .map_err(|e| format!("Could not prepare app executable folder: {e}"))?;
-        copy_file(&executable, &app_dist.join("blobui-settings.exe"))?;
-        copy_file(&executable, &app.join("blobui-settings.exe"))?;
+        copy_file(&executable, &app_dist.join(SETTINGS_EXECUTABLE))?;
+        copy_file(&executable, &app.join(SETTINGS_EXECUTABLE))?;
         let mcp_bin = app.join("bin");
         fs::create_dir_all(&mcp_bin)
             .map_err(|e| format!("Could not prepare the Anyblob MCP launcher folder: {e}"))?;
-        copy_file(&package.join("bin/blob-ui.exe"), &mcp_bin.join("blob-ui.exe"))?;
-        copy_file(retained_installer, &app.join("blobui-installer.exe"))
+        copy_file(&package.join(MCP_PACKAGE_PATH), &mcp_bin.join(MCP_EXECUTABLE))?;
+        copy_file(retained_installer, &app.join(INSTALLER_EXECUTABLE))
             .map_err(|error| format!("Could not retain the installer: {error}"))?;
         fs::write(
             app.join(".blobui-app-managed-files.json"),
@@ -213,7 +223,7 @@ pub fn install(
             )?;
         if shortcut {
             previous_shortcut =
-                create_shortcut(&app_dist.join("blobui-settings.exe"), &app, &anytype)?;
+                create_shortcut(&app_dist.join(SETTINGS_EXECUTABLE), &app, &anytype)?;
             shortcut_created = true;
         }
         commit_update(changes)?;
@@ -264,7 +274,7 @@ pub fn install_update(
         return Err("Choose an app folder separate from Anytype and the extracted package.".into());
     }
     validate_update_target(&app, &anytype)?;
-    reject_links(&app.join("blobui-installer.exe"))?;
+    reject_links(&app.join(INSTALLER_EXECUTABLE))?;
     reject_links(&package)?;
     validate_package(&package, version)?;
 
@@ -356,8 +366,8 @@ fn validate_existing_app(app: &Path, anytype: &Path) -> Result<(), String> {
         return Err("The selected app folder belongs to a different Anytype installation.".into());
     }
     for relative in [
-        "blobui-settings.exe",
-        "settings-app/dist/blobui-settings.exe",
+        SETTINGS_EXECUTABLE,
+        SETTINGS_PACKAGE_PATH,
     ] {
         let path = app.join(relative);
         reject_links(&path)?;
@@ -474,9 +484,9 @@ fn make_update_app_changes(
         || previous
             .managed_files
             .iter()
-            .any(|key| key == "blobui-installer.exe");
+            .any(|key| key == INSTALLER_EXECUTABLE);
     if manage_installer {
-        desired.insert("blobui-installer.exe".into());
+        desired.insert(INSTALLER_EXECUTABLE.into());
     }
     let mut changes = Vec::new();
     for key in &previous.managed_files {
@@ -497,7 +507,7 @@ fn make_update_app_changes(
     }
     if let Some(source) = retained_installer {
         changes.push(FileChange {
-            path: app.join("blobui-installer.exe"),
+            path: app.join(INSTALLER_EXECUTABLE),
             contents: Some(
                 fs::read(source)
                     .map_err(|e| format!("Could not read the installer for retention: {e}"))?,
@@ -516,13 +526,13 @@ fn packaged_app_files(package: &Path) -> Result<BTreeMap<String, PathBuf>, Strin
     collect_managed_tree(&package.join("Dev"), "Dev", &mut files)?;
     collect_managed_tree(&package.join("assets"), "assets", &mut files)?;
     files.insert(
-        "settings-app/dist/blobui-settings.exe".into(),
-        package.join("settings-app/dist/blobui-settings.exe"),
+        SETTINGS_PACKAGE_PATH.into(),
+        package.join(SETTINGS_PACKAGE_PATH),
     );
-    files.insert("bin/blob-ui.exe".into(), package.join("bin/blob-ui.exe"));
+    files.insert(MCP_PACKAGE_PATH.into(), package.join(MCP_PACKAGE_PATH));
     files.insert(
-        "blobui-settings.exe".into(),
-        package.join("settings-app/dist/blobui-settings.exe"),
+        SETTINGS_EXECUTABLE.into(),
+        package.join(SETTINGS_PACKAGE_PATH),
     );
     files.insert(
         "blobui-release.json".into(),
@@ -544,7 +554,7 @@ fn app_manifest_bytes(
     let files = packaged_app_files(package)?;
     let mut managed_files = files.keys().cloned().collect::<BTreeSet<_>>();
     if manage_installer {
-        managed_files.insert("blobui-installer.exe".into());
+        managed_files.insert(INSTALLER_EXECUTABLE.into());
     }
     let manifest = json!({
         "manifestVersion": 1,
@@ -602,9 +612,9 @@ fn validate_app_key(key: &str) -> Result<(), String> {
         || key
             .split('/')
             .any(|part| part.is_empty() || part == "." || part == "..")
-        || !(key == "blobui-settings.exe"
-            || key == "bin/blob-ui.exe"
-            || key == "blobui-installer.exe"
+        || !(key == SETTINGS_EXECUTABLE
+            || key == MCP_PACKAGE_PATH
+            || key == INSTALLER_EXECUTABLE
             || key == "blobui-release.json"
             || key == "Changelogs.md"
             || key == "md-images.yaml"
@@ -755,8 +765,8 @@ fn validate_package(package: &Path, version: &str) -> Result<(), String> {
     for path in [
         "Dev",
         "assets",
-        "bin/blob-ui.exe",
-        "settings-app/dist/blobui-settings.exe",
+        MCP_PACKAGE_PATH,
+        SETTINGS_PACKAGE_PATH,
         "blobui-release.json",
         "Changelogs.md",
         "md-images.yaml",
@@ -1063,7 +1073,7 @@ fn make_install_changes(
     collect_managed_tree(&package.join("assets"), "runtime/assets", &mut files)?;
     files.insert(
         "runtime/settings-app.exe".into(),
-        package.join("settings-app/dist/blobui-settings.exe"),
+        package.join(SETTINGS_PACKAGE_PATH),
     );
     files.insert(
         "runtime/blobui-release.json".into(),
@@ -1130,13 +1140,10 @@ fn make_install_changes(
         path: manifest_path,
         contents: Some(serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?),
     });
-    let blob_metadata = json!({
-        "formatVersion": 1,
-        "blobuiVersion": env!("BLOBUI_BUILD_VERSION"),
-    });
+    let blob_metadata = compatibility_blob_metadata(&blob)?;
     changes.push(FileChange {
         path: blob.join("blob.meta.json"),
-        contents: Some(serde_json::to_vec_pretty(&blob_metadata).map_err(|e| e.to_string())?),
+        contents: Some(blob_metadata),
     });
     changes.push(FileChange {
         path: anytype.join("custom.css"),
@@ -1676,7 +1683,7 @@ fn shortcut_targets_install(target: &Path, install_directory: &Path) -> bool {
     else {
         return false;
     };
-    if !same_path(target, &app.join("settings-app/dist/blobui-settings.exe")) {
+    if !same_path(target, &app.join(SETTINGS_PACKAGE_PATH)) {
         return false;
     }
     validate_existing_app(app, install_directory).is_ok()
@@ -1691,7 +1698,7 @@ fn owned_start_menu_shortcut(app: &Path) -> Result<Option<PathBuf>, String> {
     let Some(target) = read_start_menu_shortcut_target(&path)? else {
         return Ok(None);
     };
-    let expected = app.join("settings-app/dist/blobui-settings.exe");
+    let expected = app.join(SETTINGS_PACKAGE_PATH);
     Ok(same_path(&target, &expected).then_some(path))
 }
 
@@ -1739,12 +1746,12 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            package.join("settings-app/dist/blobui-settings.exe"),
+            package.join(SETTINGS_PACKAGE_PATH),
             executable,
         )
         .unwrap();
         fs::create_dir_all(package.join("bin")).unwrap();
-        fs::write(package.join("bin/blob-ui.exe"), b"mcp executable").unwrap();
+        fs::write(package.join(MCP_PACKAGE_PATH), b"mcp executable").unwrap();
         fs::write(
             package.join("blobui-release.json"),
             serde_json::to_vec(&json!({"formatVersion": 1, "version": version})).unwrap(),
@@ -1942,9 +1949,9 @@ mod tests {
         fs::write(blob.join("runtime/Dev/obsolete.css"), b"old managed css").unwrap();
         fs::write(blob.join("runtime/settings-app.exe"), b"old runtime app").unwrap();
         fs::write(blob.join("runtime/Changelogs.yaml"), b"images: []\n").unwrap();
-        fs::write(app.join("blobui-settings.exe"), b"old root app").unwrap();
+        fs::write(app.join(SETTINGS_EXECUTABLE), b"old root app").unwrap();
         fs::write(
-            app.join("settings-app/dist/blobui-settings.exe"),
+            app.join(SETTINGS_PACKAGE_PATH),
             b"old nested app",
         )
         .unwrap();
@@ -1992,22 +1999,22 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            fs::read(app.join("blobui-settings.exe")).unwrap(),
+            fs::read(app.join(SETTINGS_EXECUTABLE)).unwrap(),
             b"new-settings-executable"
         );
         assert_eq!(
-            fs::read(app.join("settings-app/dist/blobui-settings.exe")).unwrap(),
+            fs::read(app.join(SETTINGS_PACKAGE_PATH)).unwrap(),
             b"new-settings-executable"
         );
         assert_eq!(
-            fs::read(app.join("bin/blob-ui.exe")).unwrap(),
+            fs::read(app.join(MCP_PACKAGE_PATH)).unwrap(),
             b"mcp executable"
         );
         assert_eq!(fs::read(app.join("notes.txt")).unwrap(), b"user app file");
         assert!(!app.join("Changelogs.yaml").exists());
         assert!(app.join("md-images.yaml").is_file());
         assert_eq!(
-            fs::read(app.join("blobui-installer.exe")).unwrap(),
+            fs::read(app.join(INSTALLER_EXECUTABLE)).unwrap(),
             b"updated retained installer"
         );
         assert_eq!(
@@ -2047,7 +2054,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .any(|path| path == "blobui-installer.exe"));
+            .any(|path| path == INSTALLER_EXECUTABLE));
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -2058,11 +2065,11 @@ mod tests {
         let package = write_package(&root, "1.3.0", b"new-settings-executable");
         let retained_installer = root.join("new-installer.exe");
         fs::write(&retained_installer, b"new installer").unwrap();
-        let installer_target = app.join("blobui-installer.exe");
+        let installer_target = app.join(INSTALLER_EXECUTABLE);
         fs::remove_file(&installer_target).unwrap();
         fs::create_dir(&installer_target).unwrap();
         let original_data = fs::read(anytype.join("blob/data.json")).unwrap();
-        let original_executable = fs::read(app.join("blobui-settings.exe")).unwrap();
+        let original_executable = fs::read(app.join(SETTINGS_EXECUTABLE)).unwrap();
 
         let error = install_update(
             &package,
@@ -2075,7 +2082,7 @@ mod tests {
 
         assert!(error.contains("not a regular file"));
         assert_eq!(
-            fs::read(app.join("blobui-settings.exe")).unwrap(),
+            fs::read(app.join(SETTINGS_EXECUTABLE)).unwrap(),
             original_executable
         );
         assert_eq!(fs::read(anytype.join("blob/data.json")).unwrap(), original_data);
@@ -2092,15 +2099,15 @@ mod tests {
         let package = write_package(&root, "1.2.0", b"new-settings-executable");
         fs::create_dir_all(anytype.join("blob")).unwrap();
         fs::create_dir_all(app.join("settings-app/dist")).unwrap();
-        fs::write(app.join("blobui-settings.exe"), b"old").unwrap();
-        fs::write(app.join("settings-app/dist/blobui-settings.exe"), b"old").unwrap();
+        fs::write(app.join(SETTINGS_EXECUTABLE), b"old").unwrap();
+        fs::write(app.join(SETTINGS_PACKAGE_PATH), b"old").unwrap();
         fs::write(
             app.join(".blobui-install.json"),
             b"{\"installDirectory\":\"C:/Elsewhere\"}",
         )
         .unwrap();
         assert!(install_update(&package, &anytype, &app, "1.2.0", None).is_err());
-        assert_eq!(fs::read(app.join("blobui-settings.exe")).unwrap(), b"old");
+        assert_eq!(fs::read(app.join(SETTINGS_EXECUTABLE)).unwrap(), b"old");
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -2136,7 +2143,7 @@ mod tests {
         }
         assert!(validate_managed_key("runtime/Dev/theme.css").is_ok());
         assert!(validate_managed_key("assets/spacebanner/banner.png").is_ok());
-        assert!(validate_app_key("bin/blob-ui.exe").is_ok());
+        assert!(validate_app_key(MCP_PACKAGE_PATH).is_ok());
     }
 
     #[test]
@@ -2162,15 +2169,15 @@ mod tests {
         assert!(!anytype.join("custom.css").exists());
         assert!(!app.join(".blobui-install.json").exists());
         assert!(!app.join(".blobui-app-managed-files.json").exists());
-        assert!(!app.join("blobui-settings.exe").exists());
-        assert!(!app.join("bin/blob-ui.exe").exists());
-        assert!(!app.join("settings-app/dist/blobui-settings.exe").exists());
+        assert!(!app.join(SETTINGS_EXECUTABLE).exists());
+        assert!(!app.join(MCP_PACKAGE_PATH).exists());
+        assert!(!app.join(SETTINGS_PACKAGE_PATH).exists());
         assert!(!app.join("Dev/theme.css").exists());
         assert!(!blob.join("runtime/settings-app.exe").exists());
         assert!(!blob.join("runtime/Dev/theme.css").exists());
         assert!(!blob.join(".blobui-managed-files.json").exists());
         assert_eq!(
-            fs::read(app.join("blobui-installer.exe")).unwrap(),
+            fs::read(app.join(INSTALLER_EXECUTABLE)).unwrap(),
             b"retained installer"
         );
         assert_eq!(
@@ -2215,14 +2222,14 @@ mod tests {
         ]
         .concat();
         fs::write(anytype.join("custom.css"), &changed_css).unwrap();
-        let app_exe = fs::read(app.join("blobui-settings.exe")).unwrap();
+        let app_exe = fs::read(app.join(SETTINGS_EXECUTABLE)).unwrap();
         let data = fs::read(blob.join("data.json")).unwrap();
 
         let error = uninstall(&app, &anytype).unwrap_err();
 
         assert!(error.contains("custom.css has changed"));
         assert_eq!(fs::read(anytype.join("custom.css")).unwrap(), changed_css);
-        assert_eq!(fs::read(app.join("blobui-settings.exe")).unwrap(), app_exe);
+        assert_eq!(fs::read(app.join(SETTINGS_EXECUTABLE)).unwrap(), app_exe);
         assert_eq!(fs::read(blob.join("data.json")).unwrap(), data);
         assert!(app.join(".blobui-install.json").exists());
         assert!(blob.join(".blobui-managed-files.json").exists());
@@ -2256,13 +2263,13 @@ mod tests {
             };
             fs::write(&manifest, manifest_contents).unwrap();
             let css = fs::read(anytype.join("custom.css")).unwrap();
-            let app_exe = fs::read(app.join("blobui-settings.exe")).unwrap();
+            let app_exe = fs::read(app.join(SETTINGS_EXECUTABLE)).unwrap();
             let data = fs::read(blob.join("data.json")).unwrap();
 
             assert!(uninstall(&app, &anytype).is_err(), "{label} was accepted");
 
             assert_eq!(fs::read(anytype.join("custom.css")).unwrap(), css);
-            assert_eq!(fs::read(app.join("blobui-settings.exe")).unwrap(), app_exe);
+            assert_eq!(fs::read(app.join(SETTINGS_EXECUTABLE)).unwrap(), app_exe);
             assert_eq!(fs::read(blob.join("data.json")).unwrap(), data);
             assert!(app.join(".blobui-install.json").exists());
             assert_eq!(fs::read(&manifest).unwrap(), manifest_contents);
@@ -2288,12 +2295,12 @@ mod tests {
             return;
         }
         let css = fs::read(anytype.join("custom.css")).unwrap();
-        let app_exe = fs::read(app.join("blobui-settings.exe")).unwrap();
+        let app_exe = fs::read(app.join(SETTINGS_EXECUTABLE)).unwrap();
 
         assert!(uninstall(&app, &anytype).is_err());
 
         assert_eq!(fs::read(anytype.join("custom.css")).unwrap(), css);
-        assert_eq!(fs::read(app.join("blobui-settings.exe")).unwrap(), app_exe);
+        assert_eq!(fs::read(app.join(SETTINGS_EXECUTABLE)).unwrap(), app_exe);
         assert!(app.join(".blobui-install.json").exists());
         assert!(link.symlink_metadata().unwrap().file_type().is_symlink());
         fs::remove_dir_all(root).unwrap();
@@ -2306,7 +2313,7 @@ mod tests {
             .join("target")
             .join(format!("test-shortcut-{}", unique_suffix()));
         fs::create_dir_all(&root).unwrap();
-        let target = root.join("blobui-settings.exe");
+        let target = root.join(SETTINGS_EXECUTABLE);
         let link = root.join("BlobUI.lnk");
         fs::write(&target, b"test executable placeholder").unwrap();
         create_shortcut_at(&target, &root, &link, &root).unwrap();
@@ -2337,16 +2344,16 @@ mod tests {
                 serde_json::to_vec(&json!({"installDirectory": install.clone()})).unwrap(),
             )
             .unwrap();
-            fs::write(app.join("blobui-settings.exe"), executable).unwrap();
+            fs::write(app.join(SETTINGS_EXECUTABLE), executable).unwrap();
             fs::write(
-                app.join("settings-app/dist/blobui-settings.exe"),
+                app.join(SETTINGS_PACKAGE_PATH),
                 executable,
             )
             .unwrap();
         }
 
-        let old_target = old_app.join("settings-app/dist/blobui-settings.exe");
-        let new_target = new_app.join("settings-app/dist/blobui-settings.exe");
+        let old_target = old_app.join(SETTINGS_PACKAGE_PATH);
+        let new_target = new_app.join(SETTINGS_PACKAGE_PATH);
         assert_eq!(
             create_shortcut_at(&old_target, &old_app, &link, &install).unwrap(),
             None
@@ -2372,7 +2379,7 @@ mod tests {
         let prior_appdata = env::var_os("APPDATA");
         env::set_var("APPDATA", root.join("roaming"));
         let owned_link = start_menu_shortcut_path();
-        let target = app.join("settings-app/dist/blobui-settings.exe");
+        let target = app.join(SETTINGS_PACKAGE_PATH);
         let create_result = create_shortcut_at(&target, &app, &owned_link, &anytype);
         if let Err(error) = create_result {
             if let Some(value) = prior_appdata {

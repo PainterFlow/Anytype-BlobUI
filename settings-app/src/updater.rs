@@ -34,6 +34,10 @@ pub struct UpdaterPreferences {
     pub automatic_updates_enabled: bool,
     pub automatic_checks_enabled: bool,
     pub release_channel: ReleaseChannel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup_mode_normal: Option<crate::autostart::AutostartMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup_mode_experiment: Option<crate::autostart::AutostartMode>,
     pub last_checked_at: Option<String>,
     pub latest_version: Option<String>,
     pub last_failed_install_version: Option<String>,
@@ -50,6 +54,8 @@ impl Default for UpdaterPreferences {
             automatic_updates_enabled: false,
             automatic_checks_enabled: true,
             release_channel: ReleaseChannel::Release,
+            startup_mode_normal: None,
+            startup_mode_experiment: None,
             last_checked_at: None,
             latest_version: None,
             last_failed_install_version: None,
@@ -72,6 +78,10 @@ pub struct UpdaterSettingsDraft {
     pub release_channel: ReleaseChannel,
     #[serde(default)]
     pub startup_mode: crate::autostart::AutostartMode,
+    #[serde(default)]
+    pub startup_mode_normal: Option<crate::autostart::AutostartMode>,
+    #[serde(default)]
+    pub startup_mode_experiment: Option<crate::autostart::AutostartMode>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -84,6 +94,8 @@ pub struct UpdaterState {
     pub release_channel: ReleaseChannel,
     pub start_on_login: bool,
     pub startup_mode: crate::autostart::AutostartMode,
+    pub startup_mode_normal: Option<crate::autostart::AutostartMode>,
+    pub startup_mode_experiment: Option<crate::autostart::AutostartMode>,
     pub current_version: String,
     pub latest_version: Option<String>,
     pub update_available: bool,
@@ -161,7 +173,11 @@ pub fn preferences_path(app_data_directory: &Path) -> PathBuf {
     {
         return legacy_preferences_path(app_data_directory);
     }
-    #[cfg(not(test))]
+    #[cfg(all(not(test), target_os = "macos"))]
+    {
+        return crate::blobui_support_directory().join("cache/updater.json");
+    }
+    #[cfg(all(not(test), not(target_os = "macos")))]
     {
         if let Some((app, _)) = locate_app_install(
             env::current_exe().ok().as_deref(),
@@ -175,7 +191,9 @@ pub fn preferences_path(app_data_directory: &Path) -> PathBuf {
                         if let Ok(metadata) = fs::symlink_metadata(&legacy) {
                             if metadata.is_file() && !metadata.file_type().is_symlink() && !is_reparse_point(&metadata) {
                                 if let Ok(bytes) = fs::read(&legacy) {
-                                    let _ = storage::write_atomic(&path, &bytes);
+                                    if storage::write_atomic(&path, &bytes).is_ok() {
+                                        remove_migrated_legacy_file(&legacy);
+                                    }
                                 }
                             }
                         }
@@ -196,11 +214,23 @@ fn legacy_preferences_path(app_data_directory: &Path) -> PathBuf {
         .join("updater.json")
 }
 
+#[cfg(not(test))]
+fn remove_migrated_legacy_file(path: &Path) {
+    let Ok(metadata) = fs::symlink_metadata(path) else { return };
+    if metadata.is_file() && !metadata.file_type().is_symlink() && !is_reparse_point(&metadata) {
+        let _ = fs::remove_file(path);
+    }
+}
+
 fn app_root_from_preferences_path(path: &Path) -> Option<PathBuf> {
     if !path.parent()?.file_name()?.eq_ignore_ascii_case("cache") {
         return None;
     }
     let root = path.parent()?.parent()?.to_path_buf();
+    #[cfg(target_os = "macos")]
+    if root.file_name()?.eq_ignore_ascii_case("BlobUI") {
+        return Some(root);
+    }
     root.join(".blobui-install.json").is_file().then_some(root)
 }
 
@@ -213,7 +243,10 @@ pub fn load_preferences(path: &Path) -> Result<UpdaterPreferences, String> {
         let settings_directory = root.join("Settings");
         if settings_directory.is_dir() {
             reject_reparse_path(&settings_directory)?;
-            let aggregate = crate::settings_store::load(&root)?;
+            // Settings migration runs after install-directory resolution. An
+            // incomplete or not-yet-migrated store must not make that resolution
+            // fail before migration has a chance to run.
+            let aggregate = crate::settings_store::load(&root).unwrap_or_default();
             if let Some(saved) = aggregate.get("updaterPreferences") {
                 let saved = saved.as_object().ok_or("The saved updater preferences are malformed.")?;
                 preferences.install_directory = saved.get("installDirectory").and_then(Value::as_str).map(str::to_owned);
@@ -223,6 +256,11 @@ pub fn load_preferences(path: &Path) -> Result<UpdaterPreferences, String> {
                 if let Some(value) = saved.get("releaseChannel").and_then(Value::as_str)
                     .and_then(ReleaseChannel::from_settings_value)
                 { preferences.release_channel = value; }
+                preferences.startup_mode_normal = saved.get("startupModeNormal")
+                    .and_then(|value| serde_json::from_value::<crate::autostart::AutostartMode>(value.clone()).ok())
+                    .filter(|mode| *mode != crate::autostart::AutostartMode::Background);
+                preferences.startup_mode_experiment = saved.get("startupModeExperiment")
+                    .and_then(|value| serde_json::from_value::<crate::autostart::AutostartMode>(value.clone()).ok());
             }
         }
     }
@@ -289,7 +327,7 @@ fn save_preferences(path: &Path, preferences: &UpdaterPreferences) -> Result<(),
     let mut settings = serde_json::Map::new();
     if root.is_some() {
         if let Some(fields) = cached.as_object_mut() {
-            for key in ["installDirectory", "autoplayVideos", "automaticUpdatesEnabled", "automaticChecksEnabled", "releaseChannel"] {
+            for key in ["installDirectory", "autoplayVideos", "automaticUpdatesEnabled", "automaticChecksEnabled", "releaseChannel", "startupModeNormal", "startupModeExperiment"] {
                 if let Some(value) = fields.remove(key) {
                     settings.insert(key.into(), value);
                 }
@@ -361,6 +399,18 @@ pub fn save_settings(
     preferences.automatic_updates_enabled = draft.automatic_updates_enabled;
     preferences.automatic_checks_enabled = draft.automatic_checks_enabled;
     preferences.release_channel = draft.release_channel;
+    let inferred_normal = if draft.startup_mode == crate::autostart::AutostartMode::Background {
+        crate::autostart::AutostartMode::Normal
+    } else {
+        draft.startup_mode
+    };
+    preferences.startup_mode_normal = draft.startup_mode_normal
+        .filter(|mode| *mode != crate::autostart::AutostartMode::Background)
+        .or(preferences.startup_mode_normal)
+        .or(Some(inferred_normal));
+    preferences.startup_mode_experiment = draft.startup_mode_experiment
+        .or(preferences.startup_mode_experiment)
+        .or(Some(draft.startup_mode));
     if channel_changed {
         preferences.latest_version = None;
         preferences.last_check_status = Some("idle".into());
@@ -425,6 +475,8 @@ fn state_for(
         release_channel: preferences.release_channel,
         start_on_login: false,
         startup_mode: crate::autostart::AutostartMode::Disabled,
+        startup_mode_normal: preferences.startup_mode_normal,
+        startup_mode_experiment: preferences.startup_mode_experiment,
         current_version: if fallback_runtime.is_some_and(is_development_runtime) {
             env!("BLOBUI_BUILD_VERSION").into()
         } else { current },
@@ -1124,10 +1176,7 @@ fn release_info_from_record(release: &Value) -> Result<ReleaseInfo, String> {
         .get("assets")
         .and_then(Value::as_array)
         .ok_or_else(|| "The BlobUI release has no installer assets.".to_string())?;
-    let installer_asset = match channel {
-        ReleaseChannel::Release => "blobui-installer.exe",
-        ReleaseChannel::Dev => "blobui-installer-dev.exe",
-    };
+    let installer_asset = installer_asset_name(channel);
     let mut candidates = assets
         .iter()
         .filter(|asset| asset.get("name").and_then(Value::as_str) == Some(installer_asset));
@@ -1157,6 +1206,32 @@ fn release_info_from_record(release: &Value) -> Result<ReleaseInfo, String> {
         installer_size,
         installer_digest,
     })
+}
+
+fn installer_asset_name(channel: ReleaseChannel) -> &'static str {
+    #[cfg(windows)]
+    {
+        match channel {
+            ReleaseChannel::Release => "blobui-installer.exe",
+            ReleaseChannel::Dev => "blobui-installer-dev.exe",
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = channel;
+        #[cfg(target_arch = "aarch64")]
+        match channel {
+            ReleaseChannel::Release => "blobui-installer-macos-aarch64",
+            ReleaseChannel::Dev => "blobui-installer-dev-macos-aarch64",
+        }
+        #[cfg(not(target_arch = "aarch64"))]
+        compile_error!("macOS updater assets currently require an aarch64 build")
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        let _ = channel;
+        "blobui-installer"
+    }
 }
 
 fn validate_installer_url(value: &str, tag: &str, installer_asset: &str) -> Result<(), String> {
@@ -1394,9 +1469,10 @@ fn validate_app_pointer(
     if !same_path(&stored, install) {
         return Ok(None);
     }
+    let settings_name = if cfg!(windows) { "blobui-settings.exe" } else { "blobui-settings" };
     for relative in [
-        "blobui-settings.exe",
-        "settings-app/dist/blobui-settings.exe",
+        settings_name.to_string(),
+        format!("settings-app/dist/{settings_name}"),
     ] {
         let executable = app.join(relative);
         reject_reparse_path(&executable)?;
@@ -1478,7 +1554,7 @@ fn stage_installer(install: &Path, bytes: &[u8]) -> Result<StagedInstaller, Stri
     ));
     fs::create_dir(&directory)
         .map_err(|_| "Could not create a private BlobUI installer staging folder.".to_string())?;
-    let executable = directory.join("blobui-installer.exe");
+    let executable = directory.join(if cfg!(windows) { "blobui-installer.exe" } else { "blobui-installer" });
     let result = (|| {
         reject_reparse_path(&directory)?;
         let mut file = fs::OpenOptions::new()
@@ -1489,6 +1565,12 @@ fn stage_installer(install: &Path, bytes: &[u8]) -> Result<StagedInstaller, Stri
         file.write_all(bytes)
             .and_then(|_| file.sync_all())
             .map_err(|_| "Could not finish staging the downloaded BlobUI installer.".to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&executable, fs::Permissions::from_mode(0o700))
+                .map_err(|_| "Could not make the staged BlobUI installer executable.".to_string())?;
+        }
         reject_reparse_path(&executable)?;
         Ok(())
     })();
@@ -1549,8 +1631,29 @@ fn launch_update_installer(
     }
     #[cfg(not(windows))]
     {
-        let _ = (executable, app, install, tag);
-        Err("The BlobUI installer is supported on Windows.".into())
+        let mut child = Command::new(executable)
+            .arg("--no-pause")
+            .arg("--update-mode")
+            .arg("--release-tag")
+            .arg(tag)
+            .arg("--app-directory")
+            .arg(app)
+            .arg("--anytype-directory")
+            .arg(install)
+            .arg("--wait-pid")
+            .arg(std::process::id().to_string())
+            .spawn()
+            .map_err(|_| "Could not start the verified BlobUI installer.".to_string())?;
+        std::thread::sleep(std::time::Duration::from_millis(750));
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|_| "Could not verify that the BlobUI installer started.".to_string())?
+        {
+            return Err(format!(
+                "The BlobUI installer exited before starting the update ({status})."
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -1966,11 +2069,12 @@ mod tests {
 
     #[test]
     fn release_record_accepts_only_the_pinned_official_installer_asset() {
+        let release_asset = installer_asset_name(ReleaseChannel::Release);
         let record = json!({
             "tag_name": "v1.2.0",
             "assets": [{
-                "name": "blobui-installer.exe",
-                "browser_download_url": "https://github.com/PainterFlow/Anytype-BlobUI/releases/download/v1.2.0/blobui-installer.exe",
+                "name": release_asset,
+                "browser_download_url": format!("https://github.com/PainterFlow/Anytype-BlobUI/releases/download/v1.2.0/{release_asset}"),
                 "size": 125,
                 "digest": null
             }]
@@ -1988,7 +2092,7 @@ mod tests {
             .unwrap_err()
             .contains("unexpected installer location"));
         let mut wrong_tag = record.clone();
-        wrong_tag["assets"][0]["browser_download_url"] = json!("https://github.com/PainterFlow/Anytype-BlobUI/releases/download/v1.2.1/blobui-installer.exe");
+        wrong_tag["assets"][0]["browser_download_url"] = json!(format!("https://github.com/PainterFlow/Anytype-BlobUI/releases/download/v1.2.1/{release_asset}"));
         assert!(release_info_from_record(&wrong_tag)
             .unwrap_err()
             .contains("unexpected installer location"));
@@ -2003,19 +2107,20 @@ mod tests {
             .unwrap_err()
             .contains("digest is invalid"));
 
+        let dev_asset = installer_asset_name(ReleaseChannel::Dev);
         let dev = json!({
             "tag_name": "dev-1.2.1",
             "prerelease": true,
             "assets": [{
-                "name": "blobui-installer-dev.exe",
-                "browser_download_url": "https://github.com/PainterFlow/Anytype-BlobUI/releases/download/dev-1.2.1/blobui-installer-dev.exe",
+                "name": dev_asset,
+                "browser_download_url": format!("https://github.com/PainterFlow/Anytype-BlobUI/releases/download/dev-1.2.1/{dev_asset}"),
                 "size": 125,
                 "digest": null
             }]
         });
         let dev = release_info_from_record(&dev).unwrap();
         assert_eq!(dev.version_label, "dev-1.2.1");
-        assert_eq!(dev.installer_asset, "blobui-installer-dev.exe");
+        assert_eq!(dev.installer_asset, dev_asset);
     }
 
     #[test]
@@ -2060,9 +2165,10 @@ mod tests {
         let local_app_data = root.join("LocalAppData");
         let app = local_app_data.join("Programs/BlobUI");
         fs::create_dir_all(app.join("settings-app/dist")).unwrap();
-        fs::write(app.join("blobui-settings.exe"), b"root exe").unwrap();
+        let settings_name = if cfg!(windows) { "blobui-settings.exe" } else { "blobui-settings" };
+        fs::write(app.join(settings_name), b"root exe").unwrap();
         fs::write(
-            app.join("settings-app/dist/blobui-settings.exe"),
+            app.join("settings-app/dist").join(settings_name),
             b"nested exe",
         )
         .unwrap();
@@ -2071,11 +2177,11 @@ mod tests {
             serde_json::to_vec(&json!({"installDirectory": install})).unwrap(),
         )
         .unwrap();
-        let workspace_exe = Path::new(env!("CARGO_MANIFEST_DIR")).join("dist/blobui-settings.exe");
+        let workspace_exe = Path::new(env!("CARGO_MANIFEST_DIR")).join("dist").join(settings_name);
         let resolved =
             resolve_app_directory(&install, Some(&workspace_exe), Some(&local_app_data)).unwrap();
         assert_eq!(resolved, app.canonicalize().unwrap());
-        let installed_exe = app.join("settings-app/dist/blobui-settings.exe");
+        let installed_exe = app.join("settings-app/dist").join(settings_name);
         let (located_app, located_install) =
             locate_app_install(Some(&installed_exe), Some(&local_app_data)).unwrap();
         assert_eq!(located_app, app.canonicalize().unwrap());
@@ -2453,6 +2559,20 @@ mod tests {
             );
         }
         writer.join().unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn incomplete_settings_store_does_not_block_preference_loading() {
+        let root = fixture_root("incomplete-settings-preferences");
+        fs::write(root.join(".blobui-install.json"), br#"{"installDirectory":"D:\Anytype"}"#).unwrap();
+        fs::create_dir_all(root.join("cache")).unwrap();
+        fs::create_dir_all(root.join("Settings/themes/built-in-themes")).unwrap();
+        let path = root.join("cache/updater.json");
+
+        let preferences = load_preferences(&path).unwrap();
+
+        assert!(preferences.install_directory.is_none());
         fs::remove_dir_all(root).unwrap();
     }
 

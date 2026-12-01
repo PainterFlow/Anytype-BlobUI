@@ -26,22 +26,93 @@ pub fn select_folder(
         .map_err(|_| "The folder chooser stopped unexpectedly.".to_string())?
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn select_anytype_folder(
+    current_directory: Option<String>,
+    owner_handle: Option<isize>,
+) -> Result<Option<String>, String> {
+    select_folder(
+        current_directory,
+        "Select Anytype Folder".into(),
+        "Select folder".into(),
+        owner_handle,
+    )
+}
+
+#[cfg(target_os = "macos")]
+pub fn select_folder(
+    current_directory: Option<String>,
+    title: String,
+    _button_label: String,
+    _owner_handle: Option<isize>,
+) -> Result<Option<String>, String> {
+    fn quoted(value: &str) -> Result<String, String> {
+        if value.contains('\0') || value.chars().any(char::is_control) {
+            return Err("The folder chooser received an invalid string.".into());
+        }
+        Ok(format!(
+            "\"{}\"",
+            value.replace('\\', "\\\\").replace('"', "\\\"")
+        ))
+    }
+
+    let prompt = quoted(&title)?;
+    let initial = current_directory
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .and_then(|value| std::path::Path::new(value).canonicalize().ok())
+        .filter(|path| path.is_dir())
+        .map(|path| quoted(&path.to_string_lossy()))
+        .transpose()?
+        .map(|path| format!(" default location (POSIX file {path})"))
+        .unwrap_or_default();
+    let script = format!(
+        "set selectedFolder to choose folder with prompt {prompt}{initial}
+POSIX path of selectedFolder"
+    );
+    let output = std::process::Command::new("osascript")
+        .arg("-e")
+        .arg(script)
+        .output()
+        .map_err(|error| format!("macOS could not start the folder chooser: {error}"))?;
+    if !output.status.success() {
+        let error = String::from_utf8_lossy(&output.stderr);
+        if error.contains("-128") || error.to_ascii_lowercase().contains("user canceled") {
+            return Ok(None);
+        }
+        return Err(format!(
+            "macOS could not show the folder chooser: {}",
+            error.trim()
+        ));
+    }
+    let selected = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if selected.is_empty() {
+        return Ok(None);
+    }
+    let selected = if selected.len() > 1 {
+        selected.trim_end_matches('/').to_string()
+    } else {
+        selected
+    };
+    Ok(Some(selected))
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn select_anytype_folder(
     _current_directory: Option<String>,
     _owner_handle: Option<isize>,
 ) -> Result<Option<String>, String> {
-    Err("The Anytype folder chooser is supported on Windows.".into())
+    Err("The Anytype folder chooser is unsupported on this platform.".into())
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn select_folder(
     _current_directory: Option<String>,
     _title: String,
     _button_label: String,
     _owner_handle: Option<isize>,
 ) -> Result<Option<String>, String> {
-    Err("The folder chooser is supported on Windows.".into())
+    Err("The folder chooser is unsupported on this platform.".into())
 }
 
 #[cfg(windows)]

@@ -139,11 +139,64 @@ fn update_launcher_directory(directory: &Path, add: bool) -> Result<bool, String
     result
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+fn update_launcher_directory(directory: &Path, add: bool) -> Result<bool, String> {
+    use std::os::unix::fs::symlink;
+
+    let home = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or("The macOS home folder is unavailable.")?;
+    let bin = home.join(".local/bin");
+    let launcher = bin.join("blob-ui");
+    let target = directory.join("blob-ui");
+    if add {
+        if !target.is_file() {
+            return Err("The BlobUI MCP launcher executable is missing.".into());
+        }
+        std::fs::create_dir_all(&bin)
+            .map_err(|error| format!("Could not prepare the user launcher folder: {error}"))?;
+        if bin.symlink_metadata().map_err(|error| error.to_string())?.file_type().is_symlink() {
+            return Err("The user launcher folder cannot be a symbolic link.".into());
+        }
+        match launcher.symlink_metadata() {
+            Ok(metadata) => {
+                if !metadata.file_type().is_symlink()
+                    || std::fs::read_link(&launcher).ok().as_deref() != Some(target.as_path())
+                {
+                    return Err("A different blob-ui command already exists in ~/.local/bin.".into());
+                }
+                return Ok(false);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(format!("Could not inspect the blob-ui launcher: {error}")),
+        }
+        symlink(&target, &launcher)
+            .map_err(|error| format!("Could not create the blob-ui launcher: {error}"))?;
+        return Ok(true);
+    }
+    match launcher.symlink_metadata() {
+        Ok(metadata) => {
+            if metadata.file_type().is_symlink()
+                && std::fs::read_link(&launcher).ok().as_deref() == Some(target.as_path())
+            {
+                std::fs::remove_file(&launcher)
+                    .map_err(|error| format!("Could not remove the blob-ui launcher: {error}"))?;
+                return Ok(true);
+            }
+            Ok(false)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(format!("Could not inspect the blob-ui launcher: {error}")),
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 fn update_launcher_directory(_: &Path, _: bool) -> Result<bool, String> {
     Ok(false)
 }
 
+#[cfg(any(windows, test))]
 fn path_with_entry(current: &str, candidate: &str, add: bool) -> Option<String> {
     if add {
         let mut entries = if current.is_empty() {
@@ -181,6 +234,7 @@ fn path_with_entry(current: &str, candidate: &str, add: bool) -> Option<String> 
     (remaining.len() != entries.len()).then(|| remaining.join(";"))
 }
 
+#[cfg(any(windows, test))]
 fn same_path_entry(left: &str, right: &str) -> bool {
     fn normalize(entry: &str) -> String {
         entry

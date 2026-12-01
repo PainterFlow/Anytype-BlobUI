@@ -189,7 +189,7 @@ where
             "resources/list" => reply(id, json!({"resources":[]})),
             "resources/templates/list" => reply(
                 id,
-                json!({"resourceTemplates":[{"uriTemplate":"anyblob://objects/{space_id}/{object_id}","name":"Anyblob object","mimeType":"application/json","description":"Read an object through saved permissions. If this host cannot read resources, call read_object as a tool instead. Mention selection grants no read access."}]}),
+                json!({"resourceTemplates":[{"uriTemplate":"anyblob://objects/{space_id}/{object_id}","name":"Anyblob object","mimeType":"application/json","description":"Read an object through saved permissions. If this host cannot read resources, pass the exact resource link as read_object's uri argument instead. Mention selection grants no read access."}]}),
             ),
             "tools/call" | "resources/read" => {
                 let params = &message["params"];
@@ -209,6 +209,13 @@ where
                     params["uri"].as_str().map(String::from)
                 } else {
                     None
+                };
+                let thread_id = match blobui_mcp::thread_id(params) {
+                    Ok(value) => value,
+                    Err(message) => {
+                        error(id, -32602, &message);
+                        continue;
+                    }
                 };
                 let op = match if method == "resources/read" {
                     blobui_mcp::resource_operation(params)
@@ -244,6 +251,7 @@ where
                         let request = Request {
                             id: key.clone(),
                             token,
+                            thread_id,
                             request: op.clone(),
                         };
                         let approval_answers = answers.clone();

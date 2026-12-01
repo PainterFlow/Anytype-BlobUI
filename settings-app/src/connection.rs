@@ -41,9 +41,27 @@ pub fn encrypt_api_key(api_key: &str) -> Result<String, String> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn encrypt_api_key(api_key: &str) -> Result<String, String> {
+    if api_key.is_empty() || api_key.len() > 4096 || api_key.chars().any(char::is_control) {
+        return Err("Enter a valid Anytype API v2 key.".into());
+    }
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes)
+        .map_err(|_| "macOS could not prepare Keychain API key storage.".to_string())?;
+    let account = bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    security_framework::passwords::set_generic_password(
+        "io.blobui.settings.anytype-api",
+        &account,
+        api_key.as_bytes(),
+    )
+    .map_err(|_| "macOS Keychain could not save the Anytype API key for this account.".to_string())?;
+    Ok(format!("keychain:v1:{account}"))
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn encrypt_api_key(_: &str) -> Result<String, String> {
-    Err("Encrypted API key storage requires Windows DPAPI.".into())
+    Err("Encrypted API key storage is unavailable on this platform.".into())
 }
 
 #[cfg(windows)]
@@ -148,9 +166,28 @@ fn strip_duplicate_dpapi_header(bytes: &mut Vec<u8>) -> bool {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn decrypt_saved_key(encrypted: &str) -> Result<String, String> {
+    let error = || "Could not decrypt the saved API key for this macOS account.".to_string();
+    let account = encrypted
+        .strip_prefix("keychain:v1:")
+        .filter(|account| account.len() == 32 && account.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .ok_or_else(error)?;
+    let bytes = security_framework::passwords::get_generic_password(
+        "io.blobui.settings.anytype-api",
+        account,
+    )
+    .map_err(|_| error())?;
+    let key = String::from_utf8(bytes).map_err(|_| error())?;
+    if key.is_empty() || key.len() > 4096 || key.chars().any(char::is_control) {
+        return Err(error());
+    }
+    Ok(key)
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn decrypt_saved_key(_: &str) -> Result<String, String> {
-    Err("Encrypted API key storage requires Windows DPAPI.".into())
+    Err("Encrypted API key storage is unavailable on this platform.".into())
 }
 
 #[cfg(test)]

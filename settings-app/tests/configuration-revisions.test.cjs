@@ -10,7 +10,7 @@ test('Settings sends loaded revisions, advances after saves, and retains conflic
   const root = path.join(workspace, '.test-run/configuration-revisions');
   fs.mkdirSync(path.join(root, 'temp'), { recursive: true });
   process.env.TEMP = process.env.TMP = path.join(root, 'temp');
-  const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
+  const browser = await chromium.launch({ executablePath: (process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe'), headless: true });
   const page = await browser.newPage({ colorScheme: 'dark' });
   await page.addInitScript(() => {
     window.__calls = [];

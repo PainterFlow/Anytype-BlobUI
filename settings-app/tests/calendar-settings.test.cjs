@@ -6,7 +6,7 @@ const test = require('node:test');
 let chromium;
 try { chromium = require(process.env.PLAYWRIGHT_MODULE || 'playwright').chromium; } catch {}
 const workspace = path.resolve(__dirname, '../..');
-const chrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const chrome = (process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe');
 test('Calendar Colors preserves drafts, gates interaction, and recovers API availability', {
   skip: (!chromium || !fs.existsSync(chrome)) && 'Playwright and Chrome required',
 }, async () => {

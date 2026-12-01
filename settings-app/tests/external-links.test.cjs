@@ -24,7 +24,7 @@ test('Docs and release-note links open externally without replacing the reader',
     });
     const original = page.url();
     await page.locator('#guide span').click();
-    await page.locator('#release').click({ modifiers: ['Control'] });
+    await page.locator('#release').click({ modifiers: ['Shift'] });
     await page.locator('#guide').click({ button: 'middle' });
     await page.locator('#release').focus(); await page.keyboard.press('Enter');
     await page.waitForFunction(() => calls.length === 4);

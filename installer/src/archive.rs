@@ -158,6 +158,13 @@ fn extract_inner(bytes: &[u8], destination: &Path) -> Result<(), String> {
                 .map_err(|e| format!("Could not write package file: {e}"))?;
             file.write_all(&decoded)
                 .map_err(|e| format!("Could not write package file: {e}"))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mode = if unix_mode & 0o111 != 0 { 0o755 } else { 0o644 };
+                fs::set_permissions(&target, fs::Permissions::from_mode(mode))
+                    .map_err(|e| format!("Could not apply package file permissions: {e}"))?;
+            }
         }
         cursor = end;
     }

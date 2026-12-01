@@ -1,11 +1,11 @@
 //! Anyblob's trust boundary. Only saved settings authorize reads.
 use blobui_mcp::{Operation, Request, Response};
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 use blobui_mcp::transport::Bridge;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -13,21 +13,41 @@ use std::{
     },
     time::{Duration, Instant},
 };
-#[cfg(any(windows, test))]
+#[cfg(any(windows, unix, test))]
 use std::sync::atomic::AtomicBool;
 
 static PROMPT: Mutex<()> = Mutex::new(());
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static REVISION: AtomicU64 = AtomicU64::new(0);
-// Spaces whose 'agents guide' objects were read in this bridge session. Any
-// settings change relocks every space until read_guide runs again.
-static GUIDE_UNLOCKED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+// Chat/space pairs whose 'agents guide' objects were read in this bridge
+// session. Any settings change relocks every chat until read_guide runs again.
+static GUIDE_UNLOCKED: Mutex<BTreeMap<String, BTreeSet<String>>> = Mutex::new(BTreeMap::new());
+const GUIDE_UNLOCK_LIMIT: usize = 4096;
+const GUIDE_IDENTITY_ERROR: &str = "The MCP host did not supply chat identity. Anyblob cannot enforce the AGENTS.md page restriction per chat in this host.";
 pub fn invalidate() {
     REVISION.fetch_add(1, Ordering::AcqRel);
     if let Ok(mut spaces) = GUIDE_UNLOCKED.lock() {
         spaces.clear();
     }
+}
+fn unlock_guide(thread_id: &str, space: &str) -> Result<(), String> {
+    let mut unlocked = GUIDE_UNLOCKED
+        .lock()
+        .map_err(|_| "The Anyblob guide state is unavailable.")?;
+    let already_unlocked = unlocked
+        .get(thread_id)
+        .is_some_and(|spaces| spaces.contains(space));
+    if !already_unlocked
+        && unlocked.values().map(BTreeSet::len).sum::<usize>() >= GUIDE_UNLOCK_LIMIT
+    {
+        unlocked.clear();
+    }
+    unlocked
+        .entry(thread_id.into())
+        .or_default()
+        .insert(space.into());
+    Ok(())
 }
 fn install() -> Result<PathBuf, String> {
     crate::resolve_install_directory(&crate::app_data_directory())
@@ -277,33 +297,49 @@ pub(crate) fn readable(config: &crate::codex::Configuration, space: &str) -> boo
     config.spaces.get(space).is_some_and(|p| p.permits("read"))
 }
 fn allowed(config: &crate::codex::Configuration, op: &Operation) -> Result<(), String> {
-    if op.space().is_some_and(|space| !readable(config, space)) {
-        Err("Access denied by saved BlobUI space permissions. Save Read Only or Read-Write access first.".into())
+    if let Some(space) = op.space().filter(|space| !readable(config, space)) {
+        Err(format!(
+            "Access denied for space '{space}' by saved BlobUI permissions. Save Read Only, Read-Write, or Create-Delete access for that exact space id. The id is case-sensitive and includes every dot suffix."
+        ))
     } else {
         Ok(())
     }
 }
-// When the AGENTS.md page setting is on, each readable space stays locked until
-// read_guide has returned its 'agents guide' objects (or confirmed none exist).
-// list_spaces and read_guide itself are exempt, and spaces without read
+// When the AGENTS.md page setting is on, each readable space stays locked for
+// each chat until read_guide has returned its 'agents guide' objects (or
+// confirmed none exist). list_spaces is exempt, and spaces without read
 // permission keep their normal access errors instead. search_mentions is exempt
 // too: it returns identity metadata only, and host composers call it on their
 // own without a chance to read guides first.
-fn guide_gate(config: &crate::codex::Configuration, op: &Operation) -> Result<(), String> {
+fn guide_gate(
+    config: &crate::codex::Configuration,
+    op: &Operation,
+    thread_id: Option<&str>,
+) -> Result<(), String> {
     if matches!(
         op,
-        Operation::ListSpaces {} | Operation::ReadGuide { .. } | Operation::SearchMentions { .. }
+        Operation::ListSpaces {} | Operation::SearchMentions { .. }
     ) {
+        return Ok(());
+    }
+    let thread_id = thread_id
+        .filter(|id| blobui_mcp::valid_thread_id(id))
+        .ok_or(GUIDE_IDENTITY_ERROR)?;
+    if matches!(op, Operation::ReadGuide { .. }) {
         return Ok(());
     }
     let unlocked = GUIDE_UNLOCKED
         .lock()
         .map_err(|_| "The Anyblob guide state is unavailable.")?;
-    let pending = |space: &str| readable(config, space) && !unlocked.contains(space);
+    let chat_unlocked = unlocked.get(thread_id);
+    let pending = |space: &str| {
+        readable(config, space)
+            && !chat_unlocked.is_some_and(|spaces| spaces.contains(space))
+    };
     let space = op.space().filter(|space| pending(space)).map(str::to_owned);
     match space {
         Some(space) => Err(format!(
-            "The 'agents guide' objects for space '{space}' must be read first. Call read_guide for that space before using other Anyblob tools in it."
+            "The 'agents guide' objects for space '{space}' must be read first in this chat. Call read_guide for that space before using other Anyblob tools in it."
         )),
         None => Ok(()),
     }
@@ -358,6 +394,7 @@ fn execute(
     client: &crate::kanban_api::Client,
     config: &crate::codex::Configuration,
     op: &Operation,
+    thread_id: Option<&str>,
     check: &impl Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
     allowed(config, op)?;
@@ -389,6 +426,9 @@ fn execute(
             Ok(json!({"spaces":rows}))
         }
         Operation::ReadGuide { space_id } => {
+            let thread_id = thread_id
+                .filter(|id| blobui_mcp::valid_thread_id(id))
+                .ok_or(GUIDE_IDENTITY_ERROR)?;
             let targets: Vec<String> = match space_id {
                 Some(space) => vec![space.clone()],
                 None => config
@@ -444,9 +484,7 @@ fn execute(
                         json!({"id":id,"name":row["name"],"type":row["type"],"markdown":markdown}),
                     );
                 }
-                if let Ok(mut unlocked) = GUIDE_UNLOCKED.lock() {
-                    unlocked.insert(space.clone());
-                }
+                unlock_guide(thread_id, space)?;
                 spaces.push(json!({"space_id":space,"guides":guides}));
             }
             if let Some(space) = space_id {
@@ -565,13 +603,14 @@ fn guarded_read(
     client: &crate::kanban_api::Client,
     config: &crate::codex::Configuration,
     op: &Operation,
+    thread_id: Option<&str>,
     check: &impl Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
-        let result = execute(client, config, op, check)?;
+    let result = execute(client, config, op, thread_id, check)?;
     check()?;
     Ok(result)
 }
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 fn pipe_prompt(
     pipe: &impl Bridge,
     operation_id: &str,
@@ -641,7 +680,7 @@ fn dispatch_with(
     authenticate(&initial, &request.token)?;
     let config = load_config()?;
     if initial["agentsGuide"] == true {
-        guide_gate(&config, &request.request)?;
+        guide_gate(&config, &request.request, request.thread_id.as_deref())?;
     } else if let Operation::ReadGuide { .. } = &request.request {
         return Err(
             "The AGENTS.md page setting is disabled. Enable it in BlobUI Integrations > Anyblob > Advanced Settings.".into(),
@@ -808,7 +847,13 @@ fn dispatch_with(
     allowed(&config, &request.request)?;
     check()?;
     let client = connect()?;
-    let mut result = guarded_read(&client, &config, &request.request, &check)?;
+    let mut result = guarded_read(
+        &client,
+        &config,
+        &request.request,
+        request.thread_id.as_deref(),
+        &check,
+    )?;
     if let Operation::ReadObject { space_id, object_id } = &request.request {
         result["_anyblob_source"] = crate::anyblob_content::display_context(
             &client,
@@ -820,7 +865,7 @@ fn dispatch_with(
     check()?;
     Ok(result)
 }
-#[cfg(windows)]
+#[cfg(any(windows, unix))]
 fn dispatch(
     pipe: &impl Bridge,
     request: Request,
@@ -882,7 +927,7 @@ pub(crate) fn dispatch_headless(
         },
     })
 }
-#[cfg(any(windows, test))]
+#[cfg(any(windows, unix, test))]
 fn publication_event(operation: &Operation, result: &Result<Value, String>) -> Option<Value> {
     let Operation::Blobui { blobui } = operation else {
         return None;
@@ -1016,7 +1061,110 @@ pub fn start(_app: tauri::AppHandle) {
             std::thread::sleep(Duration::from_secs(1));
         }
     });
-    #[cfg(not(windows))]
+    #[cfg(unix)]
+    std::thread::spawn(move || {
+        use blobui_mcp::transport::{UnixBridgeListener, CALL_TIMEOUT};
+        let active = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        loop {
+            let listener = match UnixBridgeListener::listen() {
+                Ok(listener) => listener,
+                Err(error) => {
+                    eprintln!("Anyblob bridge could not start: {error}");
+                    std::thread::sleep(Duration::from_secs(1));
+                    continue;
+                }
+            };
+            loop {
+                match listener.accept() {
+                    Ok(None) => std::thread::sleep(Duration::from_millis(30)),
+                    Err(error) => {
+                        eprintln!("Anyblob bridge accept failed: {error}");
+                        break;
+                    }
+                    Ok(Some(socket)) => {
+                        if active.load(Ordering::Acquire) >= 15 {
+                            drop(socket);
+                            continue;
+                        }
+                        active.fetch_add(1, Ordering::AcqRel);
+                        let active = active.clone();
+                        let app = _app.clone();
+                        std::thread::spawn(move || {
+                            let cancel = AtomicBool::new(false);
+                            let deadline = Instant::now() + CALL_TIMEOUT;
+                            let start = Instant::now();
+                            if let Ok(bytes) =
+                                socket.receive(&cancel, Instant::now() + Duration::from_secs(5))
+                            {
+                                if let Ok(envelope) = serde_json::from_slice::<Value>(&bytes) {
+                                    if envelope["version"] != blobui_mcp::approval::VERSION {
+                                        let response = Response {
+                                            result: None,
+                                            error: Some(blobui_mcp::approval::UPDATE.into()),
+                                        };
+                                        let _ = socket.send(
+                                            &serde_json::to_vec(
+                                                &blobui_mcp::approval::Frame::Response {
+                                                    version: blobui_mcp::approval::VERSION,
+                                                    response,
+                                                },
+                                            )
+                                            .unwrap(),
+                                            &cancel,
+                                            deadline,
+                                        );
+                                        active.fetch_sub(1, Ordering::AcqRel);
+                                        return;
+                                    }
+                                    let Ok(request) = serde_json::from_value::<Request>(
+                                        envelope["request"].clone(),
+                                    ) else {
+                                        active.fetch_sub(1, Ordering::AcqRel);
+                                        return;
+                                    };
+                                    let operation = request.request.name().to_string();
+                                    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+                                    let requested_operation = request.request.clone();
+                                    let result = dispatch(&socket, request, || {
+                                        Instant::now() < deadline && socket.connected()
+                                    });
+                                    if let Some(payload) =
+                                        publication_event(&requested_operation, &result)
+                                    {
+                                        use tauri::Emitter;
+                                        let _ = app.emit("blobui-saved-state-changed", payload);
+                                    }
+                                    eprintln!("anyblob request={id} operation={operation} elapsed_ms={} outcome={}",start.elapsed().as_millis(),if result.is_ok(){"allowed"}else{"denied"});
+                                    let response = match result {
+                                        Ok(value) => Response {
+                                            result: Some(value),
+                                            error: None,
+                                        },
+                                        Err(error) => Response {
+                                            result: None,
+                                            error: Some(error),
+                                        },
+                                    };
+                                    if let Ok(bytes) =
+                                        serde_json::to_vec(&blobui_mcp::approval::Frame::Response {
+                                            version: blobui_mcp::approval::VERSION,
+                                            response,
+                                        })
+                                    {
+                                        let _ = socket.send(&bytes, &cancel, deadline);
+                                    }
+                                }
+                            }
+                            active.fetch_sub(1, Ordering::AcqRel);
+                        });
+                    }
+                }
+            }
+            drop(listener);
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    });
+    #[cfg(not(any(windows, unix)))]
     let _ = _app;
 }
 #[cfg(test)]
@@ -1320,7 +1468,14 @@ mod tests {
         Request {
             id: "fixture".into(),
             token: "a".repeat(64),
+            thread_id: None,
             request: op,
+        }
+    }
+    fn request_in_chat(op: Operation, thread_id: &str) -> Request {
+        Request {
+            thread_id: Some(thread_id.into()),
+            ..request(op)
         }
     }
     fn search() -> Operation {
@@ -1541,7 +1696,7 @@ mod tests {
         );
         let config = config("read", "fullAccess");
         assert_eq!(
-            guarded_read(&client, &config, &Operation::ListSpaces {}, &|| Ok(())).unwrap()
+            guarded_read(&client, &config, &Operation::ListSpaces {}, None, &|| Ok(())).unwrap()
                 ["spaces"]
                 .as_array()
                 .unwrap()
@@ -1549,7 +1704,7 @@ mod tests {
             1
         );
         assert_eq!(
-            guarded_read(&client, &config, &search(), &|| Ok(())).unwrap()["has_more"],
+            guarded_read(&client, &config, &search(), None, &|| Ok(())).unwrap()["has_more"],
             true
         );
         let read = guarded_read(
@@ -1559,6 +1714,7 @@ mod tests {
                 space_id: "space".into(),
                 object_id: "object".into(),
             },
+            None,
             &|| Ok(()),
         )
         .unwrap();
@@ -1584,7 +1740,7 @@ mod tests {
             )],
             Some(revoked.clone()),
         );
-        assert!(guarded_read(&client, &config("read", "fullAccess"), &search(), &check).is_err());
+        assert!(guarded_read(&client, &config("read", "fullAccess"), &search(), None, &check).is_err());
         server.join().unwrap();
         let (client, server) = mock(
             vec![(
@@ -1597,6 +1753,7 @@ mod tests {
             &client,
             &config("read", "fullAccess"),
             &search(),
+            None,
             &|| Ok(())
         )
         .is_err());
@@ -1618,6 +1775,7 @@ mod tests {
                 space_id: "space".into(),
                 object_id: "missing".into(),
             },
+            None,
             &|| Ok(()),
         )
         .unwrap_err();
@@ -1628,6 +1786,7 @@ mod tests {
             &client,
             &config("read", "fullAccess"),
             &search(),
+            None,
             &|| Ok(())
         )
         .is_err());
@@ -1746,6 +1905,21 @@ mod tests {
             "gate-other":{"access":"read","approval":"alwaysAsk"}
         }}));
         let state = || Ok(json!({"enabled":true,"verifier":digest(&"a".repeat(64)),"agentsGuide":true}));
+        for request in [
+            request(Operation::ReadGuide { space_id: Some("gate-space".into()) }),
+            request_in_chat(Operation::ReadGuide { space_id: Some("gate-space".into()) }, "../escape"),
+        ] {
+            let error = dispatch_with(
+                request,
+                || true,
+                state,
+                || Ok(config.clone()),
+                || panic!("identityless guide requests must not connect"),
+                |_, _| panic!("identityless guide requests must not prompt"),
+            )
+            .unwrap_err();
+            assert!(error.contains("chat identity"), "{error}");
+        }
         // Every space tool except list_spaces, read_guide and search_mentions is locked first.
         for op in [
             Operation::SearchObjects {
@@ -1760,7 +1934,7 @@ mod tests {
             },
         ] {
             let error = dispatch_with(
-                request(op),
+                request_in_chat(op, "guide-chat-a"),
                 || true,
                 state,
                 || Ok(config.clone()),
@@ -1840,9 +2014,9 @@ mod tests {
             None,
         );
         let result = dispatch_with(
-            request(Operation::ReadGuide {
+            request_in_chat(Operation::ReadGuide {
                 space_id: Some("gate-space".into()),
-            }),
+            }, "guide-chat-a"),
             || true,
             state,
             || Ok(config.clone()),
@@ -1854,14 +2028,53 @@ mod tests {
         assert_eq!(result["guides"][0]["id"], "guide-1");
         assert_eq!(result["guides"][0]["markdown"], "# Rules\nNever delete.");
         server.join().unwrap();
-        // gate-space unlocked itself; gate-other stays locked.
+        // The unlock is per chat and per space. Another chat remains locked for
+        // the same space even though this chat can use it now.
         let error = dispatch_with(
-            request(Operation::SearchObjects {
+            request_in_chat(Operation::SearchObjects {
+                space_id: "gate-space".into(),
+                query: "q".into(),
+                limit: 20,
+                offset: 0,
+            }, "guide-chat-b"),
+            || true,
+            state,
+            || Ok(config.clone()),
+            || panic!("another chat must not inherit the guide unlock"),
+            |_, _| panic!("the guide gate precedes approval"),
+        )
+        .unwrap_err();
+        assert!(error.contains("gate-space") && error.contains("this chat"), "{error}");
+        let (client, server) = mock(
+            vec![(
+                "POST /v2/spaces/gate-space/search?ids=full&limit=20&offset=0 ".into(),
+                json!({"_fixture_request_body":{"query":"q"},"data":[{"id":"n","name":"Note","type":"page"}],"has_more":false,"total":1}),
+            )],
+            None,
+        );
+        let result = dispatch_with(
+            request_in_chat(Operation::SearchObjects {
+                space_id: "gate-space".into(),
+                query: "q".into(),
+                limit: 20,
+                offset: 0,
+            }, "guide-chat-a"),
+            || true,
+            state,
+            || Ok(config.clone()),
+            || Ok(client.clone_for_fixture()),
+            |_, _| panic!("reads bypass approval"),
+        )
+        .unwrap();
+        assert_eq!(result["objects"][0]["id"], "n");
+        server.join().unwrap();
+        let error = dispatch_with(
+            request_in_chat(Operation::SearchObjects {
                 space_id: "gate-other".into(),
                 query: "q".into(),
                 limit: 20,
                 offset: 0,
-            }),
+            }, "guide-chat-a"),
             || true,
             state,
             || Ok(config.clone()),
@@ -1899,9 +2112,9 @@ mod tests {
             None,
         );
         let error = dispatch_with(
-            request(Operation::ReadGuide {
+            request_in_chat(Operation::ReadGuide {
                 space_id: Some("gate-empty".into()),
-            }),
+            }, "empty-guide-chat"),
             || true,
             guide_state,
             || Ok(config.clone()),
@@ -1919,12 +2132,12 @@ mod tests {
             None,
         );
         let result = dispatch_with(
-            request(Operation::SearchObjects {
+            request_in_chat(Operation::SearchObjects {
                 space_id: "gate-empty".into(),
                 query: "q".into(),
                 limit: 20,
                 offset: 0,
-            }),
+            }, "empty-guide-chat"),
             || true,
             guide_state,
             || Ok(config.clone()),
@@ -1934,6 +2147,21 @@ mod tests {
         .unwrap();
         assert_eq!(result["objects"][0]["id"], "n");
         server.join().unwrap();
+        let error = dispatch_with(
+            request_in_chat(Operation::SearchObjects {
+                space_id: "gate-empty".into(),
+                query: "q".into(),
+                limit: 20,
+                offset: 0,
+            }, "other-empty-guide-chat"),
+            || true,
+            guide_state,
+            || Ok(config.clone()),
+            || panic!("another chat must not inherit the empty-guide unlock"),
+            |_, _| panic!("the guide gate precedes approval"),
+        )
+        .unwrap_err();
+        assert!(error.contains("gate-empty") && error.contains("this chat"), "{error}");
         // read_guide without a space scans every permitted space.
         let config = crate::codex::normalize(&json!({"spaces":{
             "gate-all":{"access":"read","approval":"alwaysAsk"},
@@ -1953,7 +2181,7 @@ mod tests {
             None,
         );
         let result = dispatch_with(
-            request(Operation::ReadGuide { space_id: None }),
+            request_in_chat(Operation::ReadGuide { space_id: None }, "all-guide-chat"),
             || true,
             guide_state,
             || Ok(config.clone()),
@@ -1976,14 +2204,16 @@ mod tests {
                     readable(&config, "space"),
                     ["read", "readWrite", "createDelete"].contains(&access)
                 );
-                assert!(allowed(
+                let error = allowed(
                     &config,
                     &Operation::ReadObject {
                         space_id: "other".into(),
                         object_id: "known-id".into()
                     }
                 )
-                .is_err());
+                .unwrap_err();
+                assert!(error.contains("space 'other'"));
+                assert!(error.contains("Read Only, Read-Write, or Create-Delete"));
             }
         }
         let token = "a".repeat(64);
