@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
+import { useScrollbar } from "./use-scrollbar.js";
 
 function reducedMotion() {
   return document.documentElement.dataset.reducedMotion === "true" ||
@@ -217,11 +218,7 @@ function useMenuLifecycle({ disabled, inactive, trigger, menu, portalRef, onClos
     };
   }, [open, disabled, portal]);
 
-  useEffect(() => {
-    if (!open || !menu.current || !window.BlobUI?.Scrollbar) return undefined;
-    const scrollbar = window.BlobUI.Scrollbar.attach(menu.current);
-    return () => scrollbar.destroy();
-  }, [open]);
+  useScrollbar(menu, { active: open, deps: [open] });
 
   return { state, setState, open, openMenu, close, portal };
 }

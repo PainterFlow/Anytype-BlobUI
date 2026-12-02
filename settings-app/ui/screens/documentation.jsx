@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useScrollbar } from "../shared/use-scrollbar.js";
 const imageCache = new Map();
 let mediaManifestPromise;
 
@@ -103,11 +104,7 @@ export function DeveloperGuideReader({ visible = false }) {
     return () => { active = false; };
   }, [visible, attempt, payload]);
 
-  useEffect(() => {
-    if (!visible || !contentRef.current) return undefined;
-    const scrollbar = window.BlobUI.Scrollbar.attach(contentRef.current);
-    return () => scrollbar.destroy();
-  }, [visible]);
+  useScrollbar(contentRef, { active: visible, deps: [visible] });
 
   return <div className="documentation-layout">
     <main ref={contentRef} id="documentation-content" className="documentation-content" aria-label="Developer guide" tabIndex={-1}>
