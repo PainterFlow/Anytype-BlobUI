@@ -11,7 +11,7 @@ import {
   TextField,
 } from "../shared/settings-controls.jsx";
 import { Tabs } from "../shared/tabs.jsx";
-import { AdaptiveSliderControl } from "../shared/liquid-glass-adaptive.jsx";
+import { AdaptiveButton, AdaptiveSliderControl } from "../shared/liquid-glass-adaptive.jsx";
 import { SettingsDialog } from "../shared/settings-dialog.jsx";
 import { CalendarColors } from "./calendar-colors.jsx";
 import { loadMarkdownFile, MarkdownView } from "./documentation.jsx";
@@ -166,7 +166,7 @@ function SpaceBannerPreview() {
   </div>;
 }
 
-export function Preferences({ values = {}, onChange, selectedTab, onSelectTab, customThemes = [], customThemeDisabled = false, settingsControlsDisabled = false }) {
+export function Preferences({ values = {}, onChange, selectedTab, onSelectTab, customThemes = [], customThemeDisabled = false, settingsControlsDisabled = false, bannerControls = {}, bannerActions = {} }) {
   const inputValue = (id, fallbackProps) => {
     if (!hasValue(values, id)) return fallbackProps;
     if (onChange) return { ...fallbackProps, value: values[id], onChange: event => onChange(id, event.currentTarget.value, event) };
@@ -213,8 +213,8 @@ export function Preferences({ values = {}, onChange, selectedTab, onSelectTab, c
       <SettingsHeading id="space-banner-heading" title="Space Banner" description="Choose an image to show at the top of your Anytype sidebar." />
       <div className="space-banner-controls">
         <div className="space-banner-actions">
-          <Button id="choose-banner-image" className="banner-image-button">Choose image</Button>
-          <Button id="reset-banner-image" className="banner-reset-button" hidden>Use default</Button>
+          <AdaptiveButton id="choose-banner-image" className="banner-image-button" disabled={Boolean(bannerControls.disabled)} onClick={() => bannerActions.onChoose?.()}>{bannerControls.chooseLabel || "Choose image"}</AdaptiveButton>
+          <AdaptiveButton id="reset-banner-image" className="banner-reset-button" hidden={!bannerControls.resetVisible} disabled={Boolean(bannerControls.disabled)} onClick={() => bannerActions.onReset?.()}>Use default</AdaptiveButton>
           <input id="banner-image-input" className="sr-only" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" aria-label="Choose a space banner image" />
         </div>
         <p id="banner-error" className="field-error" role="alert" aria-live="polite" />

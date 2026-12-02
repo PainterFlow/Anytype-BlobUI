@@ -25,11 +25,11 @@ function suspended(active, fallback, content) {
   return <React.Suspense fallback={fallback}>{content}</React.Suspense>;
 }
 
-export const AdaptiveButton = forwardRef(function AdaptiveButton({ className, children, ...props }, ref) {
+export const AdaptiveButton = forwardRef(function AdaptiveButton({ className, children, destructive, ...props }, ref) {
   const active = liquidGlassControlsEnabled();
   const normal = <NormalButton ref={ref} className={className} {...props}>{children}</NormalButton>;
   return suspended(active, normal,
-    <LiquidGlassButton ref={ref} className={className} {...props}>{children}</LiquidGlassButton>);
+    <LiquidGlassButton ref={ref} className={className} destructive={destructive} {...props}>{children}</LiquidGlassButton>);
 });
 
 export const AdaptiveGlassSurface = forwardRef(function AdaptiveGlassSurface({ as: Component = "div", className, children, ...props }, ref) {

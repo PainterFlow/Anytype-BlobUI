@@ -28,6 +28,7 @@ export function createSettingsView() {
     backupActionsDisabled: true, blobBackupStatusText: "", blobBackupStatusError: false,
     installDirectoryValue: "", installDirectoryDisabled: false, installDirectoryInvalid: false, installDirectoryBusy: false,
     clearCacheDisabled: true, uninstallDisabled: false, updaterSettingsError: "",
+    bannerChooseLabel: "Choose image", bannerControlsDisabled: true, bannerResetVisible: false,
     settingsFields: {
       "font-family": "", "code-font-family": "", "accent-value": "",
       "enable-custom-themes": false, "based-theme": "auto", "custom-theme": "", "theme-color-value": "#191918",

@@ -481,6 +481,12 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
       if ('clearCacheDisabled' in patch) element('clear-cache-button').disabled = patch.clearCacheDisabled;
       if ('uninstallDisabled' in patch) element('uninstall-button').disabled = patch.uninstallDisabled;
       if ('updaterSettingsError' in patch) element('updater-settings-error').textContent = patch.updaterSettingsError;
+      if ('bannerChooseLabel' in patch) element('choose-banner-image').textContent = patch.bannerChooseLabel;
+      if ('bannerControlsDisabled' in patch) {
+        element('choose-banner-image').disabled = patch.bannerControlsDisabled;
+        element('reset-banner-image').disabled = patch.bannerControlsDisabled;
+      }
+      if ('bannerResetVisible' in patch) element('reset-banner-image').hidden = !patch.bannerResetVisible;
       if ('releaseNotesMedia' in patch) {
         element('release-notes-content').innerHTML = patch.releaseNotesMedia
           ? context.window.BlobUI.Markdown.render(patch.releaseNotesMedia.markdown, patch.releaseNotesMedia) : '';
@@ -511,6 +517,8 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   element('create-blob-backup-button').handlers.click = () => context.testApp.createBlobBackup();
   element('import-blob-backup-button').handlers.click = () => context.testApp.importBlobBackup();
   element('uninstall-button').handlers.click = () => context.testApp.openUninstallConfirmation();
+  element('choose-banner-image').handlers.click = () => context.testApp.chooseBannerImage();
+  element('reset-banner-image').handlers.click = () => context.testApp.resetBannerImage();
   const apiModalButtons = ['api-key-removal-close', 'api-key-removal-undo', 'api-key-removal-save'];
   const discardModalButtons = ['discard-confirmation-close', 'discard-confirmation-undo'];
   const uninstallModalButtons = ['uninstall-close', 'uninstall-cancel', 'uninstall-confirm'];

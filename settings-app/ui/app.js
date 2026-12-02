@@ -58,8 +58,6 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const fontFamily = el("font-family");
   const codeFontFamily = el("code-font-family");
   const bannerImageInput = el("banner-image-input");
-  const chooseBannerImage = el("choose-banner-image");
-  const resetBannerImage = el("reset-banner-image");
   const spacePreviewImage = el("space-preview-image");
   const kanbanViewStyle = el("kanban-view-style");
   const calendarColorsEnabled = el("calendar-colors-enabled");
@@ -1478,6 +1476,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       fullscreenExperimentDisabled: settingsLocked || !draft || !window.appReady,
       liquidGlassExperimentDisabled: settingsLocked || !draft || !window.appReady,
       kanbanStyleDisabled: settingsLocked || !draft, settingsControlsDisabled: settingsLocked || !draft,
+
+      bannerControlsDisabled: settingsLocked || bannerReadPending || !draft || !window.appReady,
       calendarColorsDisabled: settingsLocked || !draft || !window.appReady || calendarApiAvailability !== "available" });
     const themeColorControlIds = new Set(["theme-color-hue", "theme-color-saturation", "theme-color-brightness", "theme-color-value"]);
     const accentColorControlIds = new Set(["accent-hue", "accent-saturation", "accent-brightness", "accent-value"]);
@@ -1494,8 +1494,6 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     calendarColorsEnabled.disabled = settingsLocked || !draft || !window.appReady || calendarApiAvailability !== "available";
     if ((settingsLocked || !draft) && document.activeElement === kanbanViewStyle) el("page-title").focus();
     bannerImageInput.disabled = settingsLocked || bannerReadPending || !draft || !window.appReady;
-    chooseBannerImage.disabled = settingsLocked || bannerReadPending || !draft || !window.appReady;
-    resetBannerImage.disabled = settingsLocked || bannerReadPending || !draft || !window.appReady;
     Object.keys(visibilityFields).forEach((inputId) => {
       visibilityFields[inputId].button.disabled = settingsLocked || !draft;
     });
@@ -1772,8 +1770,10 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     const preview = draft && draft.bannerImage ? draft.bannerImage : defaultBannerPreview;
     if (preview) spacePreviewImage.src = preview;
     else spacePreviewImage.removeAttribute("src");
-    chooseBannerImage.textContent = draft && draft.bannerImage ? "Choose a different image" : "Choose image";
-    resetBannerImage.hidden = !(draft && draft.bannerImage);
+    view.update({
+      bannerChooseLabel: draft && draft.bannerImage ? "Choose a different image" : "Choose image",
+      bannerResetVisible: Boolean(draft && draft.bannerImage),
+    });
   }
 
   function setBannerError(message) {
@@ -2284,21 +2284,23 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   listen(themePlane, "pointerup", (event) => {
     if (themePlane.hasPointerCapture(event.pointerId)) themePlane.releasePointerCapture(event.pointerId);
   });
-  listen(chooseBannerImage, "click", () => {
-    if (!chooseBannerImage.disabled && !isInstallingUpdate()) {
+  function chooseBannerImageAction() {
+    if (!view.getSnapshot().bannerControlsDisabled && !isInstallingUpdate()) {
       invalidateBannerRead();
       bannerImageInput.click();
     }
-  });
-  listen(bannerImageInput, "change", handleBannerFileChange);
-  listen(resetBannerImage, "click", () => {
+  }
+
+  function resetBannerImageAction() {
     if (!draft || saveBusy || isInstallingUpdate() || !window.appReady) return;
     draft.bannerImage = "";
     el("banner-error").textContent = "";
     el("banner-image-status").textContent = "Default banner selected.";
     syncBannerPreview();
     markDirty();
-  });
+  }
+
+  listen(bannerImageInput, "change", handleBannerFileChange);
   listen(saturationInput, "input", () => {
     if (isInstallingUpdate()) return;
     hsv.s = Number(saturationInput.value);
@@ -3476,5 +3478,5 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   listen(window.matchMedia("(prefers-color-scheme: light)"), "change", refreshTheme);
   return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, changeLiquidGlassExperiment, openLiquidGlassExperimentHelp, save, beginShortcutCapture, requestRestart, toggleLogs, toggleHelp,
     changeUpdaterSetting, changeInstallDirectory, selectAnytypeFolder, clearCache, checkUpdatesAction, applyUpdate, createBlobBackup, importBlobBackup, openUninstallConfirmation,
-    openDiscardConfirmation: window.BlobUI.openDiscardConfirmation };
+    openDiscardConfirmation: window.BlobUI.openDiscardConfirmation, chooseBannerImage: chooseBannerImageAction, resetBannerImage: resetBannerImageAction };
 }

@@ -95,7 +95,8 @@ function SettingsScreens() {
     blobuiVersionLabel, anytypeVersionLabel, updateNowVisible, updateNowDisabled, updateNowTitle,
     updateVersionText, updateStatusText, updateStatusError, checkUpdatesLabel, checkUpdatesDisabled,
     updaterControlsDisabled, automaticUpdatesChecked, automaticChecksChecked, backupActionsDisabled, blobBackupStatusText, blobBackupStatusError,
-    installDirectoryValue, installDirectoryDisabled, installDirectoryInvalid, installDirectoryBusy, clearCacheDisabled, uninstallDisabled, updaterSettingsError } =
+    installDirectoryValue, installDirectoryDisabled, installDirectoryInvalid, installDirectoryBusy, clearCacheDisabled, uninstallDisabled, updaterSettingsError,
+    bannerChooseLabel, bannerControlsDisabled, bannerResetVisible } =
     useSyncExternalStore(view.subscribe, view.getSnapshot);
   const settingsProps = { values: settingsFields, onChange: (id, value) => app?.changeSettingField(id, value), settingsControlsDisabled };
   const appSettings = {
@@ -134,6 +135,8 @@ function SettingsScreens() {
             <header className="page-heading"><h1 id="page-title" tabIndex="-1">{pageTitles[page]}</h1></header>
             <div id="preferences-page" className="settings-page" hidden={page !== "preferences"}>
               <Preferences {...settingsProps} customThemes={customThemes} themeDirectory={themeDirectory} customThemeDisabled={customThemeDisabled}
+                bannerControls={{ chooseLabel: bannerChooseLabel, disabled: bannerControlsDisabled, resetVisible: bannerResetVisible }}
+                bannerActions={{ onChoose: () => app?.chooseBannerImage(), onReset: () => app?.resetBannerImage() }}
                 selectedTab={preferenceTab} onSelectTab={index => view.update({ preferenceTab: index })} />
             </div>
             <div id="accessibility-page" className="settings-page" hidden={page !== "accessibility"}><Accessibility {...settingsProps} /></div>

@@ -1,15 +1,21 @@
 :root[data-liquid-glass="enabled"] {
   --lg-foreground: var(--text);
   --lg-muted: var(--text-secondary);
-  --lg-glass: color-mix(in srgb, var(--input-bg) 68%, transparent);
-  --lg-glass-active: color-mix(in srgb, var(--active) 82%, transparent);
-  --lg-field-glass: color-mix(in srgb, var(--input-bg) 74%, transparent);
-  --lg-field-glass-active: color-mix(in srgb, var(--active) 88%, transparent);
-  --lg-surface: color-mix(in srgb, var(--input-bg) 88%, transparent);
-  --lg-surface-edge: color-mix(in srgb, var(--text) 14%, transparent);
-  --lg-edge: color-mix(in srgb, var(--text) 12%, transparent);
-  --lg-drop: rgb(0 0 0 / .22);
-  --lg-highlight: var(--active);
+  --lg-glass: color-mix(in srgb, var(--input-bg) 58%, transparent);
+  --lg-glass-active: color-mix(in srgb, var(--active) 76%, transparent);
+  --lg-field-glass: color-mix(in srgb, var(--input-bg) 46%, transparent);
+  --lg-field-glass-active: color-mix(in srgb, var(--active) 72%, transparent);
+  --lg-field-saturate: 1.55;
+  --lg-field-gain: 1.04;
+  --lg-field-shine: .045;
+  --lg-field-outline: color-mix(in srgb, var(--text) 10%, transparent);
+  --lg-field-shade: rgb(0 0 0 / .24);
+  --lg-field-inner: transparent;
+  --lg-surface: color-mix(in srgb, var(--input-bg) 58%, transparent);
+  --lg-surface-edge: color-mix(in srgb, var(--text) 15%, transparent);
+  --lg-edge: color-mix(in srgb, var(--text) 11%, transparent);
+  --lg-drop: rgb(0 0 0 / .2);
+  --lg-highlight: color-mix(in srgb, var(--accent) 28%, transparent);
   --lg-hover: var(--hover);
   --lg-selection: var(--active);
   --lg-fill: var(--accent);
@@ -20,10 +26,12 @@
   --lg-segment-thumb: color-mix(in srgb, var(--active) 88%, transparent);
   --lg-segment-label: var(--text);
   --lg-segment-lens: color-mix(in srgb, var(--text) 5%, transparent);
+  --lg-tab-selection: color-mix(in srgb, var(--active) 88%, transparent);
+  --lg-tab-well: color-mix(in srgb, var(--active) 76%, transparent);
   --lg-separator: var(--line);
   --lg-shadow: rgb(0 0 0 / .38);
-  --lg-blur: 14px;
-  --lg-rim-shine: .18;
+  --lg-blur: 18px;
+  --lg-rim-shine: .055;
 }
 
 :root[data-liquid-glass="enabled"] .sidebar-action.lg-button {
@@ -45,6 +53,32 @@
   background-color: var(--lg-field-glass-active);
 }
 
+:root[data-liquid-glass="enabled"] .sidebar-action.save-button.lg-button,
+:root[data-liquid-glass="enabled"] .sidebar-action.update-now-button.lg-button,
+:root[data-liquid-glass="enabled"] .sidebar-action.save-button.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .sidebar-action.update-now-button.lg-button:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.restart-button.lg-button,
+:root[data-liquid-glass="enabled"] .sidebar-action.restart-button.lg-button:hover:not(:disabled) {
+  color: var(--color-red);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.log-button.lg-button[data-severity="error"],
+:root[data-liquid-glass="enabled"] .sidebar-action.log-button.lg-button[data-severity="error"]:hover:not(:disabled) {
+  color: var(--color-red);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.log-button.lg-button[data-severity="warning"],
+:root[data-liquid-glass="enabled"] .sidebar-action.log-button.lg-button[data-severity="warning"]:hover:not(:disabled) {
+  color: var(--color-yellow);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.discard-button.lg-button:hover:not(:disabled) {
+  color: var(--color-red);
+}
+
 :root[data-liquid-glass="enabled"] .sidebar-action.lg-button > svg {
   width: 18px;
   height: 18px;
@@ -57,28 +91,57 @@
   box-shadow: inset 0 0 0 .5px var(--lg-surface-edge), 0 12px 32px var(--lg-shadow);
 }
 
-:root[data-liquid-glass="enabled"] .help-item.lg-button {
+:root[data-liquid-glass="enabled"] .help-item.lg-button,
+:root[data-liquid-glass="enabled"] .help-credit.lg-button {
   justify-content: flex-start;
   width: 100%;
-  height: 36px;
-  min-height: 36px;
-  padding: 0 9px;
-  border-radius: 8px;
   color: var(--text);
   background-color: transparent;
+  background-image: none;
   box-shadow: none;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
+:root[data-liquid-glass="enabled"] .help-item.lg-button .lg-drawn,
+:root[data-liquid-glass="enabled"] .help-credit.lg-button .lg-drawn {
+  display: none;
+}
+
+:root[data-liquid-glass="enabled"] .help-item.lg-button {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 9px;
+  border-radius: 8px;
+}
+
 :root[data-liquid-glass="enabled"] .help-item.lg-button:hover:not(:disabled),
 :root[data-liquid-glass="enabled"] .help-item.lg-button:focus-visible {
-  background-color: var(--lg-highlight);
+  background-color: var(--active);
 }
 
 :root[data-liquid-glass="enabled"] .help-item.lg-button > svg {
   width: 18px;
   height: 18px;
+}
+
+:root[data-liquid-glass="enabled"] .help-credit.lg-button,
+:root[data-liquid-glass="enabled"] .help-credit.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .help-credit.lg-button:focus-visible {
+  width: auto;
+  height: auto;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: #777;
+  background-color: transparent;
+  font-size: 11px;
+  line-height: 15px;
+  text-align: left;
+}
+
+:root[data-liquid-glass="enabled"] .help-credit.lg-button:hover:not(:disabled) {
+  color: #999;
 }
 
 :root[data-liquid-glass="enabled"] .copy-logs.lg-button,
@@ -96,7 +159,7 @@
 }
 
 :root[data-liquid-glass="enabled"] .advanced-tabs.lg-tab-bar {
-  --lg-tab-width: 128px;
+  --lg-tab-width: 136px;
   display: flex;
   width: fit-content;
   max-width: 100%;
@@ -112,17 +175,17 @@
 :root[data-liquid-glass="enabled"] .kanban-select-trigger.lg-button {
   min-width: 100px;
   height: 32px;
-  padding: 0 8px;
+  padding: 0 10px;
   border-radius: 10px;
   color: var(--text);
-  background-color: var(--lg-field-glass);
+  background-color: color-mix(in srgb, var(--input-bg) 34%, transparent);
   font-size: 16px;
   line-height: 22px;
 }
 
 :root[data-liquid-glass="enabled"] .kanban-select-trigger.lg-button:hover:not(:disabled),
 :root[data-liquid-glass="enabled"] .kanban-select-trigger.lg-button[aria-expanded="true"] {
-  background-color: var(--lg-field-glass-active);
+  background-color: color-mix(in srgb, var(--active) 64%, transparent);
 }
 
 :root[data-liquid-glass="enabled"] .neutral-icon-button.lg-button {
@@ -134,9 +197,54 @@
 }
 
 :root[data-liquid-glass="enabled"] .selector-menu.lg-glass {
+  --lg-blur: 24px;
+  padding: 4px;
   border: 0;
-  background-color: var(--lg-surface);
-  box-shadow: inset 0 0 0 .5px var(--lg-surface-edge), 0 12px 32px var(--lg-shadow);
+  border-radius: 12px;
+  background-color: color-mix(in srgb, var(--input-bg) 52%, transparent);
+  box-shadow: inset 0 0 0 .5px var(--lg-surface-edge), 0 14px 36px var(--lg-shadow);
+  transform-origin: right top;
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu.lg-glass[data-side="top"] {
+  transform-origin: right bottom;
+}
+
+:root[data-liquid-glass="enabled"] .kanban-select-menu.lg-glass {
+  transform: translateY(-3px) scale(.96);
+  transition: opacity 150ms ease-out, transform 150ms cubic-bezier(.2, .8, .2, 1), --page-scrollbar-color .15s ease;
+}
+
+:root[data-liquid-glass="enabled"] .kanban-select-menu.lg-glass[data-state="open"] {
+  transform: translateY(0) scale(1);
+}
+
+:root[data-liquid-glass="enabled"] .kanban-select-menu.lg-glass[data-state="closing"] {
+  transform: translateY(-2px) scale(.97);
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: transparent;
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option[aria-selected="true"] {
+  background: transparent;
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+  color: var(--text);
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option[aria-selected="true"] > svg {
+  color: var(--accent);
+  opacity: 1;
 }
 
 :root[data-liquid-glass="enabled"] .advanced-selector-field {
@@ -164,12 +272,33 @@
 :root[data-liquid-glass="enabled"] .catalog-list-row.lg-button,
 :root[data-liquid-glass="enabled"] .catalog-list-row.lg-glass {
   color: var(--text);
-  background-color: color-mix(in srgb, var(--input-bg) 42%, transparent);
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button .lg-drawn,
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-glass .lg-drawn {
+  display: none;
+}
+
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button {
+  height: auto;
+  min-height: 56px;
+  padding: 12px;
+  border-radius: 10px;
+  justify-content: flex-start;
+  text-align: left;
 }
 
 :root[data-liquid-glass="enabled"] .catalog-list-row.lg-button:hover:not(:disabled),
-:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button[data-active="true"] {
-  background-color: var(--lg-field-glass-active);
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button:focus-visible,
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button[data-active="true"],
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-glass[data-active="true"] {
+  background-color: color-mix(in srgb, var(--active) 72%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 7%, transparent);
 }
 
 :root[data-liquid-glass="enabled"] .catalog-list-row.lg-button:disabled {
@@ -177,18 +306,81 @@
 }
 
 :root[data-liquid-glass="enabled"] .hue-slider.lg-slider {
-  height: 28px;
+  --lg-slider-height: 32px;
+  height: var(--lg-slider-height);
   margin: 0 0 4px;
 }
 
 :root[data-liquid-glass="enabled"] .hue-slider.lg-slider input {
-  height: 28px;
+  height: var(--lg-slider-height);
 }
 
 :root[data-liquid-glass="enabled"] .hue-slider.lg-slider .lg-slider-track {
-  inset-block-start: 14px;
+  inset-block-start: calc(var(--lg-slider-height) / 2 + 1px);
+}
+
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider .lg-slider-thumb {
+  top: calc((var(--lg-slider-height) - 40px) / 2);
 }
 
 :root[data-liquid-glass="enabled"] .native-accent-control > .lg-switch {
   margin-left: auto;
+}
+
+:root[data-liquid-glass="enabled"] .banner-image-button.lg-button {
+  --lg-control-size: 48px;
+  --lg-control-pad: 18px;
+  --lg-control-font: 16px;
+  min-height: 48px;
+  color: var(--text);
+}
+
+:root[data-liquid-glass="enabled"] .banner-reset-button.lg-button {
+  --lg-control-size: 36px;
+  --lg-control-pad: 10px;
+  --lg-control-font: 13px;
+  min-height: 36px;
+  color: var(--text-secondary);
+  background-color: color-mix(in srgb, var(--input-bg) 24%, transparent);
+}
+
+:root[data-liquid-glass="enabled"] .update-check-button.lg-button,
+:root[data-liquid-glass="enabled"] .blob-backup-button.lg-button,
+:root[data-liquid-glass="enabled"] .clear-cache-button.lg-button,
+:root[data-liquid-glass="enabled"] .uninstall-button.lg-button {
+  --lg-control-size: 40px;
+  --lg-control-pad: 16px;
+  --lg-control-font: 15px;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 20px;
+  line-height: 20px;
+}
+
+:root[data-liquid-glass="enabled"] .danger-button.lg-button[data-destructive] {
+  color: #fff !important;
+  background-color: color-mix(in srgb, var(--lg-destructive) 38%, transparent) !important;
+}
+
+:root[data-liquid-glass="enabled"] .danger-button.lg-button[data-destructive]:hover:not(:disabled) {
+  color: #fff !important;
+  background-color: color-mix(in srgb, var(--lg-destructive) 48%, transparent) !important;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-tabs.lg-tab-bar > .lg-tab-bar-glass {
+  background-image: none !important;
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 8%, transparent), 0 1px 2px rgb(0 0 0 / .12) !important;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-tabs.lg-tab-bar .lg-tab {
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+
+:root[data-liquid-glass="enabled"] .codex-space-bottom {
+  grid-template-columns: max-content minmax(0, 1fr) 62px minmax(104px, 168px) minmax(104px, 168px);
+}
+
+:root[data-liquid-glass="enabled"] .codex-files-switch {
+  width: 62px;
 }

@@ -126,8 +126,9 @@ function placeMenu(triggerElement, menuElement, portalElement) {
   const below = viewportBottom - trigger.bottom - gap - margin;
   const above = trigger.top - viewportTop - gap - margin;
   const preferredBelow = Math.min(naturalHeight, 420);
-  const openUp = false;
-  const available = Math.max(below, 88);
+  const liquidGlass = document.documentElement.dataset.liquidGlass === "enabled";
+  const openUp = liquidGlass && below < preferredBelow && above > below;
+  const available = Math.max(openUp ? above : below, 88);
   const maxHeight = Math.min(420, available);
   menuElement.style.maxHeight = `${maxHeight}px`;
   const height = Math.min(naturalHeight, maxHeight);
@@ -136,6 +137,7 @@ function placeMenu(triggerElement, menuElement, portalElement) {
   const maxLeft = Math.max(minLeft, viewportRight - margin - width);
   const visualLeft = clamp(trigger.right - width, minLeft, maxLeft);
   const visualTop = openUp ? trigger.top - height - gap : trigger.bottom + gap;
+  menuElement.dataset.side = openUp ? "top" : "bottom";
 
   if (portalElement) {
     menuElement.style.position = "absolute";

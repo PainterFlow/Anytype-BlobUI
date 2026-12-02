@@ -2,6 +2,21 @@ import React, { cloneElement, useLayoutEffect, useRef } from "react";
 import { Button } from "./settings-controls.jsx";
 import { LiquidGlassSegmentedControl, liquidGlassControlsEnabled } from "./liquid-glass-adaptive.jsx";
 
+
+let tabMeasureCanvas;
+
+function measureGlassTabWidth(titles, anchor) {
+  if (!anchor || typeof document === "undefined") return 136;
+  tabMeasureCanvas ||= document.createElement("canvas");
+  const context = tabMeasureCanvas.getContext("2d");
+  if (!context) return 136;
+  const tab = anchor.querySelector(".lg-tab") || anchor;
+  const style = getComputedStyle(tab);
+  context.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].filter(Boolean).join(" ");
+  const widest = Math.max(0, ...titles.map(title => context.measureText(title).width));
+  return Math.min(220, Math.max(112, Math.ceil(widest + 34)));
+}
+
 export function Tabs({ id, label, items, selected, onSelect, className = "advanced-tabs", useChildPanels = false, children }) {
   const strip = useRef(null);
   const glassStrip = useRef(null);
@@ -19,10 +34,29 @@ export function Tabs({ id, label, items, selected, onSelect, className = "advanc
     });
   }
 
+  function syncGlassTabWidth() {
+    if (!glassStrip.current) return;
+    const width = measureGlassTabWidth(items.map(item => item.title), glassStrip.current);
+    glassStrip.current.style.setProperty("--lg-tab-width", width + "px");
+  }
+
   function setGlassStrip(node) {
     glassStrip.current = node;
-    if (node) syncGlassTabs();
+    if (node) {
+      syncGlassTabs();
+      syncGlassTabWidth();
+    }
   }
+
+  useLayoutEffect(() => {
+    if (!liquidGlass) return undefined;
+    syncGlassTabWidth();
+    let active = true;
+    document.fonts?.ready.then(() => {
+      if (active) syncGlassTabWidth();
+    });
+    return () => { active = false; };
+  }, [liquidGlass, items]);
 
   useLayoutEffect(() => {
     if (liquidGlass) {
@@ -102,11 +136,6 @@ export function Tabs({ id, label, items, selected, onSelect, className = "advanc
     onSelect(next);
   }
 
-  function glassMove(event) {
-    const glassTabs = [...(glassStrip.current?.querySelectorAll(".lg-tab") || [])];
-    const index = glassTabs.indexOf(event.target.closest?.(".lg-tab"));
-    if (index >= 0) move(event, index);
-  }
 
   const normalStrip = <div id={id} className={className} role="tablist" aria-label={label} ref={strip}>
     {items.map(({ tabId, panelId, title }, index) =>
@@ -121,7 +150,7 @@ export function Tabs({ id, label, items, selected, onSelect, className = "advanc
     {liquidGlass ? <React.Suspense fallback={normalStrip}>
       <LiquidGlassSegmentedControl ref={setGlassStrip} id={id} className={className} aria-label={label}
         items={items.map(({ title }, index) => ({ value: String(index), label: title }))}
-        value={String(selected)} onValueChange={value => onSelect(Number(value))} onKeyDown={glassMove} />
+        value={String(selected)} onValueChange={value => onSelect(Number(value))} />
     </React.Suspense> : normalStrip}
     {items.map(({ tabId, panelId, panelClassName }, index) => {
       const props = {
