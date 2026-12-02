@@ -24,6 +24,10 @@
 ## Developer Changelogs
 
 - Moved a lot more stuff from JS to ReactJS and Rust.
+- Added F4 developer shortcut to make the restart button for BlobUI appear.
+- Added developer mode(off by default), which toggles the following:
+    - Experiments Tab Visibility(experiments remain active/inactive in the background)
+    - All developer shortcuts(F4, F8, F9, F10).
 
 ## Bugfixes
 
