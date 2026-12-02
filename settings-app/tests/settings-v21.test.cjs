@@ -17,7 +17,7 @@ test('standard settings uses Docs disclosures, section icons and full-width tabs
       window.mockCalls = [];
       window.__TAURI__ = { core: { invoke: async (command, args) => {
         window.mockCalls.push(command);
-        if (command === 'get_app_state') return { ready: true, onboardingComplete: true, theme: 'dark', settings: { settingsV21Enabled: false }, hasSavedApiKey: true, apiIp: '127.0.0.1', apiPort: 31009 };
+        if (command === 'get_app_state') return { ready: true, onboardingComplete: true, theme: 'dark', settings: { settingsV21Enabled: false, developerMode: true }, hasSavedApiKey: true, apiIp: '127.0.0.1', apiPort: 31009 };
         if (command === 'get_updater_state') return { installDirectory: 'C:/fixture', automaticChecksEnabled: false };
         if (command === 'get_calendar_api_availability') return 'available';
         if (command === 'save_settings') {

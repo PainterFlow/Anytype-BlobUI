@@ -28,6 +28,7 @@ pub fn default_shortcuts() -> Vec<Shortcut> {
         ("openComponentCatalog", "F10", false, false, false, false),
         ("showOnboarding", "F8", false, false, false, false),
         ("simulateUpdate", "F9", false, false, false, false),
+        ("showRestartButton", "F4", false, false, false, false),
         ("quitSettings", "KeyQ", true, false, false, false),
         ("toggleFullscreen", "F11", false, false, false, false),
     ].into_iter().map(|(action, code, ctrl, alt, shift, meta)| Shortcut {
@@ -37,6 +38,15 @@ pub fn default_shortcuts() -> Vec<Shortcut> {
 
 static SHORTCUTS: OnceLock<RwLock<Vec<Shortcut>>> = OnceLock::new();
 static CAPTURE_ACTIVE: AtomicBool = AtomicBool::new(false);
+static DEVELOPER_MODE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_developer_mode(enabled: bool) {
+    DEVELOPER_MODE.store(enabled, Ordering::Release);
+}
+
+fn developer_mode_active() -> bool {
+    DEVELOPER_MODE.load(Ordering::Acquire)
+}
 
 fn shortcut_store() -> &'static RwLock<Vec<Shortcut>> {
     SHORTCUTS.get_or_init(|| RwLock::new(default_shortcuts()))
@@ -145,9 +155,9 @@ pub(crate) fn normalize_shortcut_value(value: &serde_json::Value) -> Result<serd
     Ok(value)
 }
 pub(crate) fn validate_shortcuts(shortcuts: &[Shortcut]) -> Result<(), String> {
-    let expected = ["openSettings", "rebuildCss", "openComponentCatalog", "showOnboarding", "simulateUpdate", "quitSettings", "toggleFullscreen"];
+    let expected = ["openSettings", "rebuildCss", "openComponentCatalog", "showOnboarding", "simulateUpdate", "quitSettings", "toggleFullscreen", "showRestartButton"];
     if shortcuts.len() != expected.len() {
-        return Err("All seven BlobUI keyboard shortcuts must be provided.".into());
+        return Err("All eight BlobUI keyboard shortcuts must be provided.".into());
     }
     for (index, shortcut) in shortcuts.iter().enumerate() {
         if !expected.contains(&shortcut.action.as_str())
@@ -212,9 +222,9 @@ mod tests {
     #[test]
     fn defaults_cover_every_blobui_shortcut_and_are_unique() {
         let shortcuts = default_shortcuts();
-        assert_eq!(shortcuts.len(), 7);
+        assert_eq!(shortcuts.len(), 8);
         validate_shortcuts(&shortcuts).unwrap();
-        for action in ["openSettings", "rebuildCss", "openComponentCatalog", "showOnboarding", "simulateUpdate", "quitSettings", "toggleFullscreen"] {
+        for action in ["openSettings", "rebuildCss", "openComponentCatalog", "showOnboarding", "simulateUpdate", "quitSettings", "toggleFullscreen", "showRestartButton"] {
             assert!(shortcuts.iter().any(|shortcut| shortcut.action == action));
         }
     }
@@ -249,7 +259,7 @@ mod tests {
         value[0]["futureShortcutField"] = serde_json::json!({"keep": true});
         let normalized = super::normalize_shortcut_value(&value).unwrap();
         assert_eq!(normalized[0]["futureShortcutField"], serde_json::json!({"keep": true}));
-        assert_eq!(normalized.as_array().unwrap().len(), 7);
+        assert_eq!(normalized.as_array().unwrap().len(), 8);
     }
 
     #[test]
@@ -345,7 +355,7 @@ fn start_runtime(app: tauri::AppHandle) {
 
 #[cfg(windows)]
 mod windows {
-    use super::{get_shortcuts, KeyGate, CAPTURE_ACTIVE, Ordering};
+    use super::{developer_mode_active, get_shortcuts, KeyGate, CAPTURE_ACTIVE, Ordering};
     use std::path::Path;
     use std::ptr::{null, null_mut};
     use std::sync::mpsc::{sync_channel, SyncSender};
@@ -517,7 +527,7 @@ mod windows {
                     let in_scope = match shortcut.action.as_str() {
                         "openSettings" => down && anytype_is_foreground(),
                         "rebuildCss" => down && settings_or_anytype_is_foreground(),
-                        "openComponentCatalog" => down && settings_is_foreground(),
+                        "openComponentCatalog" => down && settings_is_foreground() && developer_mode_active(),
                         _ => false,
                     };
                     let matched = modifiers_match(shortcut);

@@ -173,6 +173,7 @@ const context = {
           { action: 'openComponentCatalog', code: 'F10', ctrl: false, alt: false, shift: false, meta: false },
           { action: 'showOnboarding', code: 'F8', ctrl: false, alt: false, shift: false, meta: false },
           { action: 'simulateUpdate', code: 'F9', ctrl: false, alt: false, shift: false, meta: false },
+          { action: 'showRestartButton', code: 'F4', ctrl: false, alt: false, shift: false, meta: false },
           { action: 'quitSettings', code: 'KeyQ', ctrl: true, alt: false, shift: false, meta: false },
         ];
       }
@@ -201,7 +202,7 @@ const context = {
         apiPort: 31009, apiIp: '', hasSavedApiKey: true, startupMode: startupModeScenario || 'off',
         defaultBannerPreview: 'data:image/png;base64,default-preview',
         settings: {
-          fontFamily: 'Libron', codeFontFamily: 'Consolas', accentColor: 'Blob Pink',
+          fontFamily: 'Libron', codeFontFamily: 'Consolas', accentColor: 'Blob Pink', developerMode: true,
           bannerImage: '',
           tabHoverEffect: false, linkHoverEffect: false, objectMentionHoverEffect: false,
           codexIntegration: { objectMentions: {
@@ -291,7 +292,7 @@ const changeToggle = async (id, checked) => {
 const status = () => element('status-message').textContent;
 // DOM contracts are exercised against mounted components in markup-contract.test.cjs.
 const settingsCss = fs.readFileSync(path.join(__dirname, '../ui/styles.css'), 'utf8');
-for (const shortcut of ['openSettings', 'rebuildCss', 'openComponentCatalog', 'showOnboarding', 'simulateUpdate', 'quitSettings']) assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), new RegExp(`\\"${shortcut}\\"`));
+for (const shortcut of ['openSettings', 'rebuildCss', 'openComponentCatalog', 'showOnboarding', 'simulateUpdate', 'quitSettings', 'showRestartButton']) assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), new RegExp(`\\"${shortcut}\\"`));
 assert.match(settingsCss, /\.space-preview-row[^}]*font-family:\s*var\(--font-interface\)/);
 assert.match(settingsCss, /\.visibility-field\s*\{[^}]*width:\s*min\(54%, 420px\)/);
 assert.match(settingsCss, /\.visibility-field:hover \.visibility-toggle/);
@@ -709,12 +710,12 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   element('help-keybinds').handlers.click();
   assert.equal(element('keybinds-backdrop').hidden, false, 'Keybinds opens with its cached bindings.');
   assert.equal(element('keybind-status').textContent, '');
-  assert.equal(element('keybind-list').children.length, 7, 'Keybinds keeps its rows available while the app is open.');
+  assert.equal(element('keybind-list').children.length, 8, 'Keybinds keeps its rows available while the app is open.');
   assert.equal(element('keybind-button-openComponentCatalog').textContent, 'F10');
   assert.equal(calls.filter(name => name === 'get_keyboard_shortcuts').length, shortcutReadCount, 'Opening Keybinds does not reload a saved list.');
   assert.equal(pendingShortcutLoadResolve, null);
   deferShortcutLoad = false;
-  assert.equal(element('keybind-list').children.length, 7, 'Keybinds lists global shortcuts and the in-app reload shortcut.');
+  assert.equal(element('keybind-list').children.length, 8, 'Keybinds lists global shortcuts and the in-app reload shortcut.');
   assert.equal(element('keybind-button-openComponentCatalog').textContent, 'F10', 'The component catalog shortcut is listed.');
   assert.equal(element('keybind-status').textContent, '', 'Shortcut loading clears its status after success.');
   const shortcutButton = element('keybind-list').querySelector('[data-shortcut-action="showOnboarding"]');

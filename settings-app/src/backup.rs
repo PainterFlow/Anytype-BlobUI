@@ -595,7 +595,7 @@ mod tests {
         assert_eq!(metadata["legacySettingsV2Metadata"]["futureEnvelope"]["keep"], true);
         assert_eq!(loaded["settings"]["futureSetting"]["preserve"], "yes");
         assert_eq!(loaded["settings"]["codexIntegration"]["spaces"]["space-id"]["future"], true);
-        assert_eq!(loaded["keybinds"].as_array().unwrap().len(), 7);
+        assert_eq!(loaded["keybinds"].as_array().unwrap().len(), 8);
         assert_eq!(loaded["keybinds"][0]["futureShortcutField"]["keep"], true);
         assert_eq!(fs::read(current_app.join(SETTINGS_DIR).join("user-state.bin")).unwrap(), [0x10, 0x20]);
         assert_ne!(fs::read(current_anytype.join("custom.css")).unwrap(), b"old stylesheet");

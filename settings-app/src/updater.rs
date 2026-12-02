@@ -587,7 +587,7 @@ fn get_release_notes_from_paths(
     fetch_release_notes_for_tag(&tag, None).map(Some)
 }
 
-fn is_development_runtime(runtime: &Path) -> bool {
+pub(crate) fn is_development_runtime(runtime: &Path) -> bool {
     runtime.join(".git").exists() && !runtime.join(".blobui-install.json").exists()
 }
 

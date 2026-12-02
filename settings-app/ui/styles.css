@@ -1227,3 +1227,24 @@ html[data-reduced-motion="true"] .markdown-video-controls, html[data-reduced-mot
 @media (prefers-reduced-motion: reduce) {
   .button-text, .button-icon, .checkbox-input, .onboarding-requirement, .onboarding-choice, .onboarding-preview-slide { transition: none; }
 }
+
+.restart-button { color: var(--color-red); }
+.restart-button:hover:not(:disabled) { color: var(--color-red); }
+.restart-confirm-close { right: auto; left: 16px; }
+#restart-confirmation-dialog h2 { padding-left: 28px; }
+
+:root.credits-active .window-title,
+:root.credits-active .window-controls { visibility: hidden; }
+:root.credits-active .window-titlebar::before { display: none; }
+.credits { position: fixed; inset: 36px 0 0; z-index: 20; display: flex; background: var(--bg); animation: onboarding-fade-in 420ms ease-out both; }
+.credits.leaving { animation: credits-fade-out 260ms ease-in both; pointer-events: none; }
+@keyframes credits-fade-out { from { opacity: 1; } to { opacity: 0; } }
+.credits-scroll { flex: 1; height: 100%; overflow-y: auto; padding: 56px 32px; --page-scrollbar-color: transparent; transition: --page-scrollbar-color .15s ease; }
+.credits-scroll:focus { outline: none; }
+.credits-scroll.has-overflow.is-scrolling { --page-scrollbar-color: var(--scroll-thumb); }
+.credits-scroll::-webkit-scrollbar { width: 12px; height: 12px; }
+.credits-scroll::-webkit-scrollbar-track, .credits-scroll::-webkit-scrollbar-corner { background: transparent; }
+.credits-scroll::-webkit-scrollbar-thumb { background: var(--page-scrollbar-color); border-radius: 6px; }
+.credits-scroll::-webkit-scrollbar-button { display: none; }
+.credits-content { width: min(100%, 640px); margin: 0 auto; text-align: center; }
+.credits-status { display: grid; place-items: center; min-height: 60vh; margin: 0; color: var(--text-secondary); }

@@ -194,6 +194,8 @@ struct SettingsDraft {
     fullscreen_experiment: FullscreenExperiment,
     #[serde(default)]
     always_start_fullscreen: bool,
+    #[serde(default)]
+    developer_mode: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -1042,6 +1044,22 @@ fn simulate_update() -> Result<updater::UpdaterState, String> {
 }
 
 #[tauri::command]
+fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
+    let executable = env::current_exe().map_err(|error| error.to_string())?;
+    storage::reject_reparse_path(&executable)?;
+    // The replacement instance waits for this process to exit before it
+    // starts, so the single-instance handoff cannot swallow the relaunch.
+    std::process::Command::new(&executable)
+        .arg("--relaunch-after")
+        .arg(std::process::id().to_string())
+        .spawn()
+        .map_err(|_| "Could not start the replacement BlobUI Settings instance.".to_string())?;
+    app.exit(0);
+    #[allow(unreachable_code)]
+    Ok(())
+}
+
+#[tauri::command]
 fn uninstall_blobui(app: tauri::AppHandle) -> Result<(), String> {
     let (_save, _updater) = acquire_save_and_updater_guards()?;
     let install = resolve_install_directory(&app_data_directory())?;
@@ -1611,6 +1629,7 @@ fn load_app_state() -> Result<AppState, String> {
             .unwrap_or_default();
         has_saved_api_key = credential_exists && configured_api_state.unwrap_or(true);
         let mut settings = settings_from_data(&data);
+        hotkey::set_developer_mode(settings.developer_mode);
         themes::clear_missing_selected_theme(&settings_directory, &mut settings.theme_preset);
         (true, settings, None)
     } else {
@@ -1676,6 +1695,7 @@ fn save_settings_with_calendar_rules(
     rules: Option<calendar::Configuration>,
 ) -> Result<SaveResult, String> {
     let settings = validate_settings(settings)?;
+    hotkey::set_developer_mode(settings.developer_mode);
     let install = resolve_install_directory(&app_data_directory())?;
     let (_, data_path, css_path, credential_path) = save_paths(&install)?;
     let runtime = resolve_runtime_directory_for_install(&install)?;
@@ -2231,6 +2251,9 @@ fn apply_settings(data: &mut Value, install: &Path, settings: &SettingsDraft) {
             target.insert(name.clone(), value.clone());
         }
     }
+    if let Some(target) = data["settings"].as_object_mut() {
+        target.insert("developerMode".into(), json!(settings.developer_mode));
+    }
 }
 
 /// Preserve the old reader's precedence and keep unknown envelope metadata.
@@ -2611,6 +2634,13 @@ fn validate_font_family(value: &str, label: &str) -> Result<String, String> {
     Ok(value.to_string())
 }
 
+fn developer_mode_default() -> bool {
+    resolve_install_directory(&app_data_directory())
+        .and_then(|install| resolve_runtime_directory_for_install(&install))
+        .map(|runtime| updater::is_development_runtime(&runtime))
+        .unwrap_or(false)
+}
+
 fn settings_from_data(data: &Value) -> SettingsDraft {
     let normalized = data.get("settings").unwrap_or(&Value::Null);
     let local = data
@@ -2720,6 +2750,9 @@ fn settings_from_data(data: &Value) -> SettingsDraft {
         always_start_fullscreen: read_bool(local, "alwaysStartFullscreen")
             .or_else(|| read_bool(Some(normalized), "alwaysStartFullscreen"))
             .unwrap_or(false),
+        developer_mode: read_bool(local, "developerMode")
+            .or_else(|| read_bool(Some(normalized), "developerMode"))
+            .unwrap_or_else(developer_mode_default),
         fullscreen_experiment: match read_string(local, "fullscreenExperiment")
             .or_else(|| read_string(Some(normalized), "fullscreenExperiment"))
             .as_deref()
@@ -3188,8 +3221,51 @@ fn consume_pending_launch_request_in(directory: &Path, name: &str) -> bool {
     }
 }
 
+fn await_relaunch_parent_exit() {
+    let arguments: Vec<String> = env::args().collect();
+    let Some(position) = arguments
+        .iter()
+        .position(|argument| argument == "--relaunch-after")
+    else {
+        return;
+    };
+    let Some(pid) = arguments
+        .get(position + 1)
+        .and_then(|value| value.parse::<u32>().ok())
+    else {
+        return;
+    };
+    wait_for_relaunch_parent_exit(pid);
+}
+
+#[cfg(windows)]
+fn wait_for_relaunch_parent_exit(pid: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+    };
+    unsafe {
+        let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if !process.is_null() {
+            WaitForSingleObject(process, 5000);
+            CloseHandle(process);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn wait_for_relaunch_parent_exit(pid: u32) {
+    for _ in 0..50 {
+        if unsafe { libc::kill(pid as i32, 0) } != 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 pub fn app_main() {
     configure_webview_profile();
+    await_relaunch_parent_exit();
     SHOW_ONBOARDING.store(
         env::args().any(|argument| argument == "--onboarding" || argument == "-n"),
         Ordering::Release,
@@ -3252,6 +3328,7 @@ pub fn app_main() {
             check_for_updates,
             apply_update,
             simulate_update,
+            restart_app,
             uninstall_blobui,
             minimize_window,
             toggle_window_fullscreen,
@@ -3401,6 +3478,7 @@ impl Default for SettingsDraft {
             background_experiment: BackgroundExperiment::Disabled,
             fullscreen_experiment: FullscreenExperiment::Disabled,
             always_start_fullscreen: false,
+            developer_mode: false,
         }
     }
 }

@@ -169,6 +169,13 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       invoke("set_shortcut_capture", { active: false }).catch(() => {});
     },
   });
+  const restartConfirmationModal = createModalController({
+    backdrop: el("restart-confirmation-backdrop"),
+    dialog: el("restart-confirmation-dialog"),
+    initialFocus: el("restart-confirmation-close"),
+    fallbackFocus: el("restart-button"),
+    inertTargets: [el("settings-shell"), el("title-drag-region")],
+  });
   window.BlobUI.openDiscardConfirmation = () => {
     if (!saveBusy && !isInstallingUpdate()) discardConfirmationModal.open();
   };
@@ -200,6 +207,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     "collapsed-categories": "collapsedCategories",
     "calendar-colors-enabled": "calendarColorsEnabled",
     "always-start-fullscreen": "alwaysStartFullscreen",
+    "developer-mode": "developerMode",
   };
 
   const presentSettingsFields = view.updateSettingsFields;
@@ -270,6 +278,9 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   let pendingAutomaticUpdate = false;
   let connectionBusy = false;
   let simulationActive = false;
+  let restartBusy = false;
+  let restartRequired = false;
+  let restartManuallyVisible = false;
   let hsv = { h: 300, s: 64, v: 87 };
   let themeHsv = { h: 12, s: 7, v: 10 };
   let lastCustomAccent = null;
@@ -600,7 +611,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
         ? previewForPreset(preset) : settings.accentColor;
       return toHexColor(value) || String(value).trim().toLowerCase();
     }
-    return !!left && !!right && left.fontFamily === right.fontFamily && left.codeFontFamily === right.codeFontFamily && accentIdentity(left) === accentIdentity(right) && left.enableCustomThemes === right.enableCustomThemes && left.basedTheme === right.basedTheme && left.themePreset === right.themePreset && left.themeColor === right.themeColor && left.includeSelections === right.includeSelections && left.bannerImage === right.bannerImage && left.reducedMotion === right.reducedMotion && left.tabHoverEffect === right.tabHoverEffect && left.linkHoverEffect === right.linkHoverEffect && left.objectMentionHoverEffect === right.objectMentionHoverEffect && left.kanbanViewStyle === right.kanbanViewStyle && left.collapsedCategories === right.collapsedCategories && left.calendarColorsEnabled === right.calendarColorsEnabled && left.sidebarResizeMode === right.sidebarResizeMode && left.backgroundExperiment === right.backgroundExperiment && left.fullscreenExperiment === right.fullscreenExperiment && left.alwaysStartFullscreen === right.alwaysStartFullscreen && JSON.stringify(left.codexIntegration) === JSON.stringify(right.codexIntegration);
+    return !!left && !!right && left.fontFamily === right.fontFamily && left.codeFontFamily === right.codeFontFamily && accentIdentity(left) === accentIdentity(right) && left.enableCustomThemes === right.enableCustomThemes && left.basedTheme === right.basedTheme && left.themePreset === right.themePreset && left.themeColor === right.themeColor && left.includeSelections === right.includeSelections && left.bannerImage === right.bannerImage && left.reducedMotion === right.reducedMotion && left.tabHoverEffect === right.tabHoverEffect && left.linkHoverEffect === right.linkHoverEffect && left.objectMentionHoverEffect === right.objectMentionHoverEffect && left.kanbanViewStyle === right.kanbanViewStyle && left.collapsedCategories === right.collapsedCategories && left.calendarColorsEnabled === right.calendarColorsEnabled && left.sidebarResizeMode === right.sidebarResizeMode && left.backgroundExperiment === right.backgroundExperiment && left.fullscreenExperiment === right.fullscreenExperiment && left.alwaysStartFullscreen === right.alwaysStartFullscreen && left.developerMode === right.developerMode && JSON.stringify(left.codexIntegration) === JSON.stringify(right.codexIntegration);
   }
 
   function effectiveIncludeSelections(settings = draft) {
@@ -1157,6 +1168,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     ["openComponentCatalog", "Open component catalog"],
     ["showOnboarding", "Show setup guide"],
     ["simulateUpdate", "Preview an update"],
+    ["showRestartButton", "Show restart button"],
     ["quitSettings", "Quit BlobUI Settings"],
     ["toggleFullscreen", "Toggle full screen"],
   ];
@@ -1166,6 +1178,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     { action: "openComponentCatalog", code: "F10", ctrl: false, alt: false, shift: false, meta: false },
     { action: "showOnboarding", code: "F8", ctrl: false, alt: false, shift: false, meta: false },
     { action: "simulateUpdate", code: "F9", ctrl: false, alt: false, shift: false, meta: false },
+    { action: "showRestartButton", code: "F4", ctrl: false, alt: false, shift: false, meta: false },
     { action: "quitSettings", code: "KeyQ", ctrl: true, alt: false, shift: false, meta: false },
     { action: "toggleFullscreen", code: "F11", ctrl: false, alt: false, shift: false, meta: false },
   ];
@@ -1211,8 +1224,15 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     try { await pending; }
     finally { if (shortcutBindingsRequest === pending) shortcutBindingsRequest = null; }
   }
+  const developerShortcutActions = new Set(["openComponentCatalog", "showOnboarding", "simulateUpdate", "showRestartButton"]);
+  function developerModeEnabled() {
+    return draft?.developerMode === true;
+  }
   function renderShortcutBindings() {
-    view.update({ shortcutRows: shortcutActions.filter(([action]) => action !== "toggleFullscreen" || draft?.fullscreenExperiment === "enable-full-screen").map(([action, label, fixedBinding]) => {
+    view.update({ shortcutRows: shortcutActions.filter(([action]) =>
+      (!developerShortcutActions.has(action) || developerModeEnabled())
+      && (action !== "toggleFullscreen" || draft?.fullscreenExperiment === "enable-full-screen")
+    ).map(([action, label, fixedBinding]) => {
       const binding = fixedBinding || shortcutBindings.find(item => item.action === action);
       return { action, label, fixed: Boolean(fixedBinding), disabled: !fixedBinding && !shortcutBindingsLoaded,
         capturing: shortcutCaptureAction === action, shortcut: binding ? formatShortcut(binding) : "" };
@@ -1417,6 +1437,14 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     apiKeyRemovalModal.open();
   }
 
+  function experimentSettingsPending() {
+    return !!draft && !!initialDraft && (
+      draft.backgroundExperiment !== initialDraft.backgroundExperiment
+      || draft.fullscreenExperiment !== initialDraft.fullscreenExperiment
+      || draft.alwaysStartFullscreen !== initialDraft.alwaysStartFullscreen
+    );
+  }
+
   function updateSaveButton() {
     if (savedRefresh.queued && !savedRefresh.pending && !refreshBlocked()) queueMicrotask(requestSavedRefresh);
     const dirty = hasUnsavedChanges();
@@ -1425,7 +1453,10 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     const saveVisible = Boolean(draft && dirty && window.appReady);
     const discardDisabled = settingsLocked || bannerReadPending || !saveVisible;
     const saveDisabled = discardDisabled || (!window.appReady && !prototypeDirty);
+    const restartVisible = Boolean(draft && window.appReady && (restartManuallyVisible || restartRequired || experimentSettingsPending()));
     view.update({ saveVisible, saveDisabled, discardDisabled, saveBusy,
+      restartVisible, restartDisabled: restartBusy || settingsLocked,
+      developerModeDisabled: settingsLocked || !draft || !window.appReady,
       customThemeDisabled: settingsLocked || !draft || !window.appReady,
       startupModeDisabled: settingsLocked || !draft || !updaterSettingsLoaded || !window.appReady,
       releaseChannelDisabled: settingsLocked || !draft || !updaterSettingsLoaded || !window.appReady,
@@ -1499,6 +1530,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       backgroundExperiment: ["normal", "autostart-background"].includes(settings.backgroundExperiment) ? settings.backgroundExperiment : "disabled",
       fullscreenExperiment: ["fix-resizing", "enable-full-screen"].includes(settings.fullscreenExperiment) ? settings.fullscreenExperiment : "disabled",
       alwaysStartFullscreen: settings.alwaysStartFullscreen === true,
+      developerMode: settings.developerMode === true,
     };
   }
 
@@ -1994,6 +2026,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     const submittedCalendarRules = featureControllers.calendar?.read();
     const calendarRulesChanged = JSON.stringify(submittedCalendarRules) !== JSON.stringify(editSession.getBaseline().calendarRules);
     const settingsChanged = !settingsEqual(draft, initialDraft);
+    const experimentSettingsChanged = experimentSettingsPending();
     const submittedFormulas = featureControllers.formula.read();
     const formulasChanged = JSON.stringify(submittedFormulas) !== JSON.stringify(editSession.getBaseline().formulas);
     const updaterSettingsChanged = !!updaterDraft && !updaterSettingsEqual(updaterDraft, initialUpdaterSettings);
@@ -2124,6 +2157,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
         if (updaterPathChanged) await reloadTargetAppState();
         else mergeUpdaterState(savedUpdaterState || {});
       }
+      if (generalSettingsSaved && experimentSettingsChanged) restartRequired = true;
       if (options.forceRebuild && !formulasChanged) {
         try {
           const refreshed = await invoke("refresh_kanban_results");
@@ -2324,6 +2358,10 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       presentSettingsFields({ [id]: value });
       if (property === "reducedMotion") root.dataset.reducedMotion = String(value);
       if (property === "includeSelections" || property === "enableCustomThemes") syncIncludeSelectionsPreview();
+      if (property === "developerMode") {
+        if (!value && view.getSnapshot().advancedTab > 1) view.update({ advancedTab: 1 });
+        renderShortcutBindings();
+      }
     }
     markDirty();
   }
@@ -2595,6 +2633,40 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     apiKeyRemovalModal.close({ restoreFocus: false });
     save({ confirmKeyRemoval: true });
   });
+  async function restartNow() {
+    if (restartBusy || saveBusy || isInstallingUpdate() || blobFolderBusy || blobRestoreReloadFailed) return;
+    restartBusy = true;
+    updateSaveButton();
+    try {
+      await invoke("restart_app");
+    } catch (error) {
+      restartBusy = false;
+      updateSaveButton();
+      setStatus("BlobUI could not restart. " + (error.message || String(error)), "error", true, error);
+    }
+  }
+
+  function requestRestart() {
+    if (restartBusy || saveBusy || isInstallingUpdate() || blobFolderBusy || blobRestoreReloadFailed) return;
+    if (hasUnsavedChanges()) restartConfirmationModal.open();
+    else void restartNow();
+  }
+
+  listen(el("restart-button"), "click", requestRestart);
+  listen(el("restart-confirmation-close"), "click", () => restartConfirmationModal.close());
+  listen(el("restart-discard"), "click", () => {
+    if (saveBusy || isInstallingUpdate()) return;
+    restartConfirmationModal.close({ restoreFocus: false });
+    window.BlobUI.discardChanges();
+    void restartNow();
+  });
+  listen(el("restart-save"), "click", async () => {
+    if (saveBusy || isInstallingUpdate()) return;
+    restartConfirmationModal.close({ restoreFocus: false });
+    await save();
+    if (!hasUnsavedChanges()) void restartNow();
+  });
+
   listen(logButton, "click", () => {
     const open = !view.getSnapshot().logOpen;
     view.update({ logOpen: open });
@@ -2621,6 +2693,22 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   });
   listen(el("help-whats-new"), "click", () => { closeHelp(); showLatestReleaseNotes(); });
   listen(el("help-dev-guide"), "click", () => { closeHelp(); showDocumentation(); });
+  function showCredits() {
+    if (!onboarding.hidden) return;
+    closeLogs();
+    closeHelp();
+    creditsPreviousFocus = document.activeElement;
+    view.update({ creditsOpen: true });
+  }
+  function closeCredits(restoreFocus = true) {
+    if (!view.getSnapshot().creditsOpen) return;
+    view.update({ creditsOpen: false });
+    const focusTarget = creditsPreviousFocus || helpButton;
+    creditsPreviousFocus = null;
+    if (restoreFocus) focusTarget?.focus?.();
+  }
+  let creditsPreviousFocus = null;
+  listen(el("help-credits"), "click", showCredits);
   listen(el("help-keybinds"), "click", () => {
     closeHelp();
     el("keybind-status").textContent = shortcutBindingsLoaded ? "" : "Loading keyboard shortcuts…";
@@ -3118,6 +3206,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   listen(document, "keydown", (event) => {
     if (event.defaultPrevented) return;
     const matches = (action) => {
+      if (developerShortcutActions.has(action) && !developerModeEnabled()) return false;
       const binding = shortcutBindings.find((item) => item.action === action);
       return binding && event.code === binding.code && event.ctrlKey === binding.ctrl
         && event.altKey === binding.alt && event.shiftKey === binding.shift && event.metaKey === binding.meta;
@@ -3128,7 +3217,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       if (!event.repeat) showOnboarding();
       return;
     }
-    if (blobImportModal.isOpen() || apiKeyRemovalModal.isOpen() || discardConfirmationModal.isOpen() || keybindModal.isOpen()) return;
+    if (blobImportModal.isOpen() || apiKeyRemovalModal.isOpen() || discardConfirmationModal.isOpen() || restartConfirmationModal.isOpen() || keybindModal.isOpen()) return;
     if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && draft?.fullscreenExperiment === "enable-full-screen") {
       const zoomIn = ["Equal", "NumpadAdd"].includes(event.code) || event.key === "+";
       const zoomOut = ["Minus", "NumpadSubtract"].includes(event.code) || event.key === "-";
@@ -3157,9 +3246,22 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       if (!event.repeat) save({ forceRebuild: true });
       return;
     }
+    if (matches("showRestartButton")) {
+      event.preventDefault();
+      if (!event.repeat) {
+        restartManuallyVisible = true;
+        updateSaveButton();
+      }
+      return;
+    }
     if (matches("simulateUpdate")) {
       event.preventDefault();
       if (!event.repeat) simulateUpdate();
+      return;
+    }
+    if (event.key === "Escape" && view.getSnapshot().creditsOpen) {
+      event.preventDefault();
+      closeCredits();
       return;
     }
     if (event.key === "Escape" && !onboarding.hidden) {
@@ -3239,7 +3341,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     scrollbars.forEach(controller => controller.destroy());
     Object.values(visibilityFields).forEach(controller => controller.destroy?.());
     externalLinkController.destroy();
-    [apiKeyRemovalModal, discardConfirmationModal, documentationModal, releaseNotesModal, helpErrorModal, keybindModal, blobImportModal, uninstallModal]
+    [apiKeyRemovalModal, discardConfirmationModal, restartConfirmationModal, documentationModal, releaseNotesModal, helpErrorModal, keybindModal, blobImportModal, uninstallModal]
       .forEach(controller => controller.destroy?.());
     featureControllers.calendar?.destroy?.();
     featureControllers.formula?.destroy?.();
@@ -3313,7 +3415,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (initialUpdaterSettings && initialUpdaterSettings.automaticChecksEnabled && !simulationActive) return checkForUpdates(true);
   }, 5 * 60 * 1000);
   listen(window.matchMedia("(prefers-color-scheme: light)"), "change", refreshTheme);
-  return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, save, beginShortcutCapture,
+  return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, save, beginShortcutCapture, requestRestart,
     changeUpdaterSetting, changeInstallDirectory, selectAnytypeFolder, clearCache, checkUpdatesAction, applyUpdate, createBlobBackup, importBlobBackup, openUninstallConfirmation,
     openDiscardConfirmation: window.BlobUI.openDiscardConfirmation };
 }

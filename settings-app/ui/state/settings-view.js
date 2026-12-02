@@ -14,6 +14,7 @@ export function createSettingsView() {
     customThemes: [], themeDirectory: "", customThemeDisabled: true,
     documentationOpened: false, releaseNotesMedia: null,
     logRows: [], logSeverity: "info", copyLogsCopied: false, logOpen: false, helpOpen: false, shortcutRows: [],
+    creditsOpen: false, restartVisible: false, restartDisabled: true, developerModeDisabled: true,
     startupMode: "off", startupModeDisabled: true,
     backgroundExperiment: "disabled", backgroundExperimentDisabled: true,
     kanbanStyle: "default", kanbanStyleDisabled: true,
@@ -31,7 +32,7 @@ export function createSettingsView() {
       "enable-custom-themes": false, "based-theme": "auto", "custom-theme": "", "theme-color-value": "#191918",
       "include-selections": false, "native-accent": false, "reduced-motion": false,
       "tab-hover-effect": false, "link-hover-effect": false, "object-mention-hover-effect": false,
-      "collapsed-categories": false, "calendar-colors-enabled": true,
+      "collapsed-categories": false, "calendar-colors-enabled": true, "developer-mode": false,
     },
   };
   function update(patch) {

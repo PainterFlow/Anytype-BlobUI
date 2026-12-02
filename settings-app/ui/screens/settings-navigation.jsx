@@ -44,7 +44,7 @@ function NavigationGroup({ id, label, sections, active, expanded, onNavigate, on
   </>;
 }
 
-export function SettingsNavigation({ page, onNavigate, onSection }) {
+export function SettingsNavigation({ page, onNavigate, onSection, developerMode = false }) {
   const [expanded, setExpanded] = useState(null);
   const navigate = id => {
     setExpanded(current => current === id || id === "accessibility" ? null : id);
@@ -71,7 +71,7 @@ export function SettingsNavigation({ page, onNavigate, onSection }) {
       <svg className="nav-icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor"
         strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">{icons.Kanban}</svg>
     </NavigationGroup>
-    <NavigationGroup {...group("advanced")} label="Advanced Settings" sections={["API key", "App Settings", "Experiments"]}>
+    <NavigationGroup {...group("advanced")} label="Advanced Settings" sections={developerMode ? ["API key", "App Settings", "Experiments"] : ["API key", "App Settings"]}>
       <svg className="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /><circle cx="7" cy="5" r="2" fill="var(--sidebar)" stroke="currentColor" strokeWidth="1.5" /><circle cx="13" cy="10" r="2" fill="var(--sidebar)" stroke="currentColor" strokeWidth="1.5" /><circle cx="8" cy="15" r="2" fill="var(--sidebar)" stroke="currentColor" strokeWidth="1.5" /></svg>
     </NavigationGroup>
     <span className="nav-group-label">Integrations</span>

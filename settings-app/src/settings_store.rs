@@ -1042,7 +1042,7 @@ fn is_experiment_setting(key: &str) -> bool {
 }
 
 fn is_advanced_setting(key: &str) -> bool {
-    is_experiment_setting(key) || matches!(key, "autoUpdate" | "updateChannel")
+    is_experiment_setting(key) || matches!(key, "autoUpdate" | "updateChannel" | "developerMode")
 }
 
 fn shape_missing() -> Value {

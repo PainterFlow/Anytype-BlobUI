@@ -20,6 +20,7 @@ import { Accessibility, CalendarEvents, KanbanViews, Preferences } from "../scre
 import { Advanced } from "../screens/advanced.jsx";
 import { CalculationEditor } from "../screens/kanban-calculations.jsx";
 import { AppDialogs, Onboarding, Sidebar, Titlebar } from "../screens/shell.jsx";
+import { Credits } from "../screens/credits.jsx";
 import { SettingsNavigation } from "../screens/settings-navigation.jsx";
 import { CodexPage } from "../screens/codex-page.jsx";
 import { createCalendarController } from "../calendar-controller.js";
@@ -88,7 +89,7 @@ function useSettingsApplication() {
 function SettingsScreens() {
   useSettingsApplication();
   const { page, preferenceTab, calendarTab, kanbanTab, advancedTab, settingsFields, customThemes, themeDirectory, customThemeDisabled, saveVisible, saveDisabled, discardDisabled, saveBusy,
-    documentationOpened, releaseNotesMedia, logRows, logSeverity, copyLogsCopied, logOpen, helpOpen, shortcutRows, kanbanStyle, kanbanStyleDisabled, startupMode, startupModeDisabled, releaseChannel = "release", releaseChannelDisabled = true, backgroundExperiment, backgroundExperimentDisabled, fullscreenExperiment, fullscreenExperimentDisabled,
+    documentationOpened, releaseNotesMedia, logRows, logSeverity, copyLogsCopied, logOpen, helpOpen, shortcutRows, creditsOpen, restartVisible, restartDisabled, developerModeDisabled, kanbanStyle, kanbanStyleDisabled, startupMode, startupModeDisabled, releaseChannel = "release", releaseChannelDisabled = true, backgroundExperiment, backgroundExperimentDisabled, fullscreenExperiment, fullscreenExperimentDisabled,
     blobuiVersionLabel, anytypeVersionLabel, updateNowVisible, updateNowDisabled, updateNowTitle,
     updateVersionText, updateStatusText, updateStatusError, checkUpdatesLabel, checkUpdatesDisabled,
     updaterControlsDisabled, automaticUpdatesChecked, automaticChecksChecked, backupActionsDisabled, blobBackupStatusText, blobBackupStatusError,
@@ -114,13 +115,15 @@ function SettingsScreens() {
   return <>
     <Titlebar backgroundExperiment={backgroundExperiment} fullscreenExperiment={fullscreenExperiment} />
     <Onboarding />
+    <Credits open={creditsOpen} />
     <div className="app-shell" id="settings-shell">
       <Sidebar navigation={<SettingsNavigation page={page} onNavigate={name => app?.showSettingsPage(name)}
-        onSection={(name, index) => app?.openSection(name, index)} />}
+        onSection={(name, index) => app?.openSection(name, index)} developerMode={settingsFields["developer-mode"] === true} />}
         saveVisible={saveVisible} saveDisabled={saveDisabled} discardDisabled={discardDisabled} saveBusy={saveBusy}
         logRows={logRows} logSeverity={logSeverity} copyLogsCopied={copyLogsCopied} logOpen={logOpen} helpOpen={helpOpen}
         updateNowVisible={updateNowVisible} updateNowDisabled={updateNowDisabled} updateNowTitle={updateNowTitle}
         onUpdateNow={() => app?.applyUpdate()} blobuiVersionLabel={blobuiVersionLabel} anytypeVersionLabel={anytypeVersionLabel}
+        restartVisible={restartVisible} restartDisabled={restartDisabled} onRestart={() => app?.requestRestart()}
         onSave={() => app?.save()} onDiscard={() => app?.openDiscardConfirmation()} />
       <main className="main-content">
         <section className="page-content" aria-labelledby="page-title">
@@ -139,7 +142,8 @@ function SettingsScreens() {
                 kanbanStyle={kanbanStyle} kanbanStyleDisabled={kanbanStyleDisabled || page !== "kanban-views" || kanbanTab !== 0}
                 onKanbanStyleChange={value => app?.changeKanbanStyle(value)} formulaController={controllers.formula} />
             </div>
-            <div id="advanced-page" className="settings-page" hidden={page !== "advanced"}><Advanced startupMode={startupMode} startupModeDisabled={startupModeDisabled} onStartupModeChange={value => app?.changeStartupMode(value)} releaseChannel={releaseChannel} releaseChannelDisabled={releaseChannelDisabled} onReleaseChannelChange={value => app?.changeReleaseChannel(value)} backgroundExperiment={backgroundExperiment} backgroundExperimentDisabled={backgroundExperimentDisabled} onBackgroundExperimentChange={value => app?.changeBackgroundExperiment(value)} fullscreenExperiment={fullscreenExperiment} fullscreenExperimentDisabled={fullscreenExperimentDisabled} onFullscreenExperimentChange={value => app?.changeFullscreenExperiment(value)} alwaysStartFullscreen={settingsFields["always-start-fullscreen"] === true} alwaysStartFullscreenDisabled={fullscreenExperiment !== "enable-full-screen"} onAlwaysStartFullscreenChange={checked => app?.changeSettingField("always-start-fullscreen", checked)} selectedTab={advancedTab} onSelectTab={index => app?.selectAdvancedTab(index)}
+            <div id="advanced-page" className="settings-page" hidden={page !== "advanced"}><Advanced startupMode={startupMode} startupModeDisabled={startupModeDisabled} onStartupModeChange={value => app?.changeStartupMode(value)} releaseChannel={releaseChannel} releaseChannelDisabled={releaseChannelDisabled} onReleaseChannelChange={value => app?.changeReleaseChannel(value)} backgroundExperiment={backgroundExperiment} backgroundExperimentDisabled={backgroundExperimentDisabled} onBackgroundExperimentChange={value => app?.changeBackgroundExperiment(value)} fullscreenExperiment={fullscreenExperiment} fullscreenExperimentDisabled={fullscreenExperimentDisabled} onFullscreenExperimentChange={value => app?.changeFullscreenExperiment(value)} alwaysStartFullscreen={settingsFields["always-start-fullscreen"] === true} alwaysStartFullscreenDisabled={fullscreenExperiment !== "enable-full-screen"} onAlwaysStartFullscreenChange={checked => app?.changeSettingField("always-start-fullscreen", checked)}
+              developerMode={settingsFields["developer-mode"] === true} developerModeDisabled={developerModeDisabled} onDeveloperModeChange={checked => app?.changeSettingField("developer-mode", checked)} selectedTab={advancedTab} onSelectTab={index => app?.selectAdvancedTab(index)}
               appSettings={appSettings} appSettingsActions={appSettingsActions} /></div>
             <div id="codex-page" className="settings-page" hidden={page !== "codex"}><CodexPage /></div>
           </div>

@@ -275,6 +275,7 @@ fn native_save_compiles_css_and_preserves_unmanaged_files() {
         background_experiment: BackgroundExperiment::Disabled,
         always_start_fullscreen: false,
         fullscreen_experiment: FullscreenExperiment::Disabled,
+        developer_mode: false,
     };
     let result = save_settings_blocking(draft.clone()).expect("native Save must compile locally");
     assert_eq!(result.calendar_status, "cached");

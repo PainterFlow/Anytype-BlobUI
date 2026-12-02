@@ -227,7 +227,7 @@ pub(super) fn start(app: tauri::AppHandle) -> Result<(), String> {
                     let in_scope = match shortcut.action.as_str() {
                         "openSettings" => down && anytype_is_foreground(),
                         "rebuildCss" => down && settings_or_anytype_is_foreground(),
-                        "openComponentCatalog" => down && settings_is_foreground(),
+                        "openComponentCatalog" => down && settings_is_foreground() && super::developer_mode_active(),
                         _ => false,
                     };
                     let matched = modifiers_match(shortcut, flags);

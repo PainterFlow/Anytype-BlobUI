@@ -56,7 +56,7 @@ export function Tabs({ id, label, items, selected, onSelect, className = "advanc
       observer?.disconnect();
       window.removeEventListener("resize", resize);
     };
-  }, [selected]);
+  }, [selected, items.length]);
 
   function move(event, index) {
     const { key } = event;
