@@ -23,7 +23,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Accessibility, CalendarEvents, KanbanViews, Preferences } from "./screens/preferences-accessibility.jsx";
 import { Advanced } from "./screens/advanced.jsx";
-import { FormulaCalculatorView } from "./formula-page.jsx";
+import { CalculationEditor } from "./screens/kanban-calculations.jsx";
 import { AppDialogs, Onboarding, Sidebar, Titlebar } from "./screens/shell.jsx";
 import { SettingsNavigation } from "./screens/settings-navigation.jsx";
 import { CodexPage } from "./screens/codex-page.jsx";
@@ -105,7 +105,7 @@ function SettingsScreens() {
         </div>
       </main>
     </div>
-    <AppDialogs formulaContent={<FormulaCalculatorView controller={window.BlobUI.FormulaPage} />}
+    <AppDialogs formulaContent={<CalculationEditor controller={window.BlobUI.FormulaPage} />}
       shortcutRows={shortcutRows} onShortcutCapture={action => app?.beginShortcutCapture(action)}
       guideContent={documentationOpened ? <DeveloperGuideReader visible /> : null}
       releaseContent={<MarkdownView id="release-notes-content" className="release-notes-content markdown-content"
