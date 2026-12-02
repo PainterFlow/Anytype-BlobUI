@@ -22,6 +22,8 @@ import { Tabs } from "../shared/tabs.jsx";
 import { FilterIcon, ReloadIcon, SearchIcon } from "../shared/catalog-icons.jsx";
 import { HelpTooltip } from "../shared/help-tooltip.jsx";
 import { ListView, ListViewRow, ListViewToolbar } from "../shared/list-view.jsx";
+import { useModalController } from "../shared/use-modal-controller.js";
+import { useScrollbar } from "../shared/use-scrollbar.js";
 import { Sidebar } from "./shell.jsx";
 
 const pickerOptions = [
@@ -120,23 +122,13 @@ function CatalogModalPreview() {
   const dialog = useRef(null);
   const trigger = useRef(null);
   const closeButton = useRef(null);
-  const modal = useRef(null);
-
-  useEffect(() => {
-    if (!backdrop.current || !dialog.current) return undefined;
-    const controller = window.BlobUI?.createModalController?.({
-      backdrop: backdrop.current,
-      dialog: dialog.current,
-      initialFocus: () => closeButton.current,
-      fallbackFocus: () => trigger.current,
-      inertTargets: [document.querySelector(".component-catalog-page")].filter(Boolean),
-    });
-    modal.current = controller;
-    return () => {
-      controller?.destroy();
-      modal.current = null;
-    };
-  }, []);
+  const modal = useModalController({
+    backdrop,
+    dialog,
+    initialFocus: closeButton,
+    fallbackFocus: trigger,
+    inertTargets: () => [document.querySelector(".component-catalog-page")].filter(Boolean),
+  });
 
   const dialogContent = <div ref={backdrop} className="confirm-backdrop" hidden>
     <section ref={dialog} className="confirm-dialog component-catalog-dialog" role="dialog" aria-modal="true"
@@ -206,10 +198,7 @@ export function ComponentCatalog({ onClose }) {
     return () => visibility?.destroy();
   }, []);
 
-  useEffect(() => {
-    const scrollbar = scrollContainer.current && window.BlobUI?.Scrollbar?.attach(scrollContainer.current, ".component-catalog-content");
-    return () => scrollbar?.destroy();
-  }, []);
+  useScrollbar(scrollContainer, { contentSelector: ".component-catalog-content" });
 
   const visibleSearchExamples = searchExamples.filter(example =>
     `${example.title} ${example.description}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));

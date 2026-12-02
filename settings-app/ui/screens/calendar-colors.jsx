@@ -3,8 +3,8 @@ import { createPortal } from "react-dom";
 import { SelectPicker } from "../shared/select-picker.jsx";
 import { ListView, ListViewRow, ListViewToolbar, groupListIntoSections } from "../shared/list-view.jsx";
 import { DeleteIcon, SettingsHeading } from "../shared/settings-controls.jsx";
-
-const UI = () => window.BlobUI;
+import { useModalController } from "../shared/use-modal-controller.js";
+import { useScrollbar } from "../shared/use-scrollbar.js";
 
 
 function Toolbar({ prefix, label, records, spaceCatalog = [], onReload, locked, busy, selectedSpace, setSelectedSpace, query, setQuery, showFilter = true }) {
@@ -34,7 +34,7 @@ export function CalendarColors({ controller }) {
   const [query, setQuery] = useState("");
   const [space, setSpace] = useState("");
   const [overrideQuery, setOverrideQuery] = useState("");
-  const dialogRef = useRef(null), backdropRef = useRef(null), closeRef = useRef(null), activeRow = useRef(null), modalRef = useRef(null);
+  const dialogRef = useRef(null), backdropRef = useRef(null), closeRef = useRef(null), activeRow = useRef(null);
   const types = controller.getTypes();
   const visibleTypes = types.filter(type => `${type.name} ${type.space}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const spaceEntries = (snapshot.spaceCatalog || []).map(row => ({ id: row.id, name: row.name || "Unnamed space", icon: row.icon }));
@@ -42,30 +42,25 @@ export function CalendarColors({ controller }) {
   const visibleCalendarViews = controller.views().filter(view => `${view.name} ${view.space} ${view.source}`.toLocaleLowerCase().includes(overrideQuery.trim().toLocaleLowerCase()));
   const calendarViewSections = groupListIntoSections(visibleCalendarViews, spaceEntries, view => view.target?.spaceId);
 
-  useEffect(() => {
-    if (!backdropRef.current || !dialogRef.current) return undefined;
-    const modal = UI().createModalController({ backdrop: backdropRef.current, dialog: dialogRef.current,
-      initialFocus: () => closeRef.current,
-      fallbackFocus: () => activeRow.current?.isConnected ? activeRow.current : document.getElementById("calendar-events-tab-1"),
-      inertTargets: [document.getElementById("settings-shell"), document.getElementById("title-drag-region")].filter(Boolean),
-      onClose() {
-        if (controller.getSnapshot().screen === "calendars") { controller.setScreen("type"); modal.open(); }
-        else controller.close();
-      }
-    });
-    modalRef.current = modal;
-    return () => { modal.destroy(); modalRef.current = null; };
-  }, [controller]);
+  const modalRef = useModalController({
+    backdrop: backdropRef,
+    dialog: dialogRef,
+    initialFocus: closeRef,
+    fallbackFocus: () => activeRow.current?.isConnected ? activeRow.current : document.getElementById("calendar-events-tab-1"),
+    inertTargets: () => [document.getElementById("settings-shell"), document.getElementById("title-drag-region")].filter(Boolean),
+    onClose() {
+      if (controller.getSnapshot().screen === "calendars") { controller.setScreen("type"); modalRef.current?.open(); }
+      else controller.close();
+    },
+  });
   useEffect(() => {
     if (snapshot.modal) modalRef.current?.open();
     else if (modalRef.current?.isOpen()) modalRef.current.close();
   }, [snapshot.modal]);
-  useEffect(() => {
-    if (!snapshot.modal || !dialogRef.current) return;
-    const content = dialogRef.current.querySelector(".calendar-modal-content");
-    const scrollbar = UI().Scrollbar.attach(content);
-    return () => scrollbar.destroy();
-  }, [snapshot.modal, snapshot.screen]);
+  useScrollbar(() => dialogRef.current?.querySelector(".calendar-modal-content"), {
+    active: !!snapshot.modal,
+    deps: [snapshot.modal, snapshot.screen],
+  });
 
   const portal = createPortal(<div id="calendar-rule-backdrop" className="confirm-backdrop" hidden ref={backdropRef}>
     <section id="calendar-rule-dialog" className="confirm-dialog calendar-rule-dialog" role="dialog" aria-modal="true" aria-labelledby="calendar-rule-title" tabIndex={-1} ref={dialogRef} data-screen={snapshot.screen}>
