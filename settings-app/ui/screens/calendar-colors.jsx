@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { SelectPicker } from "../shared/select-picker.jsx";
-import { CatalogList, CatalogListRow, CatalogListToolbar, groupIntoSections } from "../shared/catalog-list.jsx";
+import { ListView, ListViewRow, ListViewToolbar, groupListIntoSections } from "../shared/list-view.jsx";
 import { DeleteIcon, SettingsHeading } from "../shared/settings-controls.jsx";
 
 const UI = () => window.BlobUI;
@@ -14,7 +14,7 @@ function Toolbar({ prefix, label, records, spaceCatalog = [], onReload, locked, 
       .sort((a,b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]));
   }, [records, spaceCatalog]);
   const filterOptions = [{ value: "", label: "All spaces" }, ...spaces.map(([value, label, icon]) => ({ value, label, icon }))];
-  return <CatalogListToolbar prefix={prefix} className={prefix === "calendar-override" ? "calendar-sticky-toolbar" : ""}
+  return <ListViewToolbar prefix={prefix} className={prefix === "calendar-override" ? "calendar-sticky-toolbar" : ""}
     searchLabel={label} query={query} onQueryChange={setQuery} reloadLabel="Reload list" onReload={onReload} locked={locked} busy={busy}
     filterLabel="Filter by space" filterOptions={filterOptions} filterValue={selectedSpace} onFilterChange={setSelectedSpace} showFilter={showFilter} />;
 }
@@ -38,9 +38,9 @@ export function CalendarColors({ controller }) {
   const types = controller.getTypes();
   const visibleTypes = types.filter(type => `${type.name} ${type.space}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   const spaceEntries = (snapshot.spaceCatalog || []).map(row => ({ id: row.id, name: row.name || "Unnamed space", icon: row.icon }));
-  const typeSections = groupIntoSections(visibleTypes, spaceEntries, type => type.spaceId);
+  const typeSections = groupListIntoSections(visibleTypes, spaceEntries, type => type.spaceId);
   const visibleCalendarViews = controller.views().filter(view => `${view.name} ${view.space} ${view.source}`.toLocaleLowerCase().includes(overrideQuery.trim().toLocaleLowerCase()));
-  const calendarViewSections = groupIntoSections(visibleCalendarViews, spaceEntries, view => view.target?.spaceId);
+  const calendarViewSections = groupListIntoSections(visibleCalendarViews, spaceEntries, view => view.target?.spaceId);
 
   useEffect(() => {
     if (!backdropRef.current || !dialogRef.current) return undefined;
@@ -81,7 +81,7 @@ export function CalendarColors({ controller }) {
           <button type="button" className="formula-button" disabled={snapshot.locked || snapshot.loading || !snapshot.discovered} onClick={() => controller.setScreen("calendars")}>Add override</button>
           {!(snapshot.active.properties || []).length && <p className="input-hint">This type has no available select or checkbox properties.</p>}
         </>}
-        {snapshot.screen === "calendars" && <div className="calendar-view-results"><CatalogList sections={calendarViewSections} emptyMessage="No more accessible calendar views in this space." renderItem={view => <CatalogListRow key={JSON.stringify(view.target)} icon={view.icon} title={view.name} meta={view.source} onClick={() => controller.addOverride(view)} />} /></div>}
+        {snapshot.screen === "calendars" && <div className="calendar-view-results"><ListView sections={calendarViewSections} emptyMessage="No more accessible calendar views in this space." renderItem={view => <ListViewRow key={JSON.stringify(view.target)} icon={view.icon} title={view.name} meta={view.source} onClick={() => controller.addOverride(view)} />} /></div>}
       </div>
     </section>
   </div>, document.body);
@@ -90,8 +90,8 @@ export function CalendarColors({ controller }) {
     <SettingsHeading title="Color by property" help="Rules use the optional Anytype Local API v2 connection. Calendar popups without a matching view use the type default or legacy Calendar Color." />
     <Toolbar prefix="calendar" label="Search object types" records={types.map(type => ({ spaceId: type.spaceId, space: type.space }))} spaceCatalog={snapshot.spaceCatalog || []} onReload={() => controller.refresh()} locked={snapshot.locked || snapshot.loading || snapshot.loadFailed} busy={snapshot.discovering} selectedSpace={space} setSelectedSpace={setSpace} query={query} setQuery={setQuery} showFilter={false} />
     <p className="field-error" id="calendar-rules-message" role="status" aria-live="polite" data-status={snapshot.status.includes("saved") ? "success" : "error"}>{snapshot.status}</p>
-    <div id="calendar-type-list"><CatalogList sections={typeSections} emptyMessage={!types.length ? snapshot.loading || snapshot.discovering ? "Loading object types…" : snapshot.loadFailed ? "Calendar rules could not be loaded." : snapshot.discoveryError ? "Could not load object types. Reload to retry." : "No accessible object types found." : "No matching results."}
-      renderItem={type => <React.Fragment key={`${type.spaceId}/${type.key}`}><CatalogListRow icon={type.icon} title={type.name} disabled={snapshot.locked || snapshot.loading}
+    <div id="calendar-type-list"><ListView sections={typeSections} emptyMessage={!types.length ? snapshot.loading || snapshot.discovering ? "Loading object types…" : snapshot.loadFailed ? "Calendar rules could not be loaded." : snapshot.discoveryError ? "Could not load object types. Reload to retry." : "No accessible object types found." : "No matching results."}
+      renderItem={type => <React.Fragment key={`${type.spaceId}/${type.key}`}><ListViewRow icon={type.icon} title={type.name} disabled={snapshot.locked || snapshot.loading}
         warning={type.unavailable ? "Saved rules are retained until you remove them." : ""}
         onClick={event => { activeRow.current = event.currentTarget; controller.open(type); }} />
         {type.unavailable && <button type="button" className="formula-button" onClick={() => controller.removeType(type)}>Remove saved rules</button>}</React.Fragment>} /></div>

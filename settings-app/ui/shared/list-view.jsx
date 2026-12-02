@@ -8,7 +8,7 @@ function flatFilterOptions(options) {
   return (Array.isArray(options) ? options : []).flatMap(option => Array.isArray(option?.options) ? option.options : [option]);
 }
 
-export function CatalogListToolbar({
+export function ListViewToolbar({
   prefix, searchLabel, query, onQueryChange, reloadLabel = "Reload list", onReload, locked = false, busy = false,
   filterOptions = [], filterValue, onFilterChange = () => {}, filterMultiple = false, filterLabel = "Filter",
   filterCloseOnSelect, showFilter = true, className = "", portalRef,
@@ -28,7 +28,7 @@ export function CatalogListToolbar({
   </div>;
 }
 
-export function CatalogList({ sections = [], renderItem, emptyMessage = "", emptyClassName = "", className = "", collapsible = true }) {
+export function ListView({ sections = [], renderItem, emptyMessage = "", emptyClassName = "", className = "", collapsible = true }) {
   const [collapsedSections, setCollapsedSections] = useState(() => new Set());
   const visible = sections.filter(section => section.items?.length);
   function toggle(id) {
@@ -56,11 +56,11 @@ export function CatalogList({ sections = [], renderItem, emptyMessage = "", empt
   </div>;
 }
 
-export function CatalogListCustomRow({ children, className = "" }) {
+export function ListViewCustomRow({ children, className = "" }) {
   return <section className={`catalog-list-row catalog-list-custom-row ${className}`.trim()}>{children}</section>;
 }
 
-export function CatalogListRow({
+export function ListViewRow({
   icon, title, description, meta, warning, accessory, children, interactive = true, disabled = false,
   active = false, onClick, className = "", titleAttributes = {}, rowRef = null,
 }) {
@@ -83,7 +83,7 @@ export function CatalogListRow({
     disabled={disabled} onClick={onClick}>{content}</button>;
 }
 
-export function groupIntoSections(items, spaces, getSpaceId) {
+export function groupListIntoSections(items, spaces, getSpaceId) {
   const icons = new Map((spaces || []).map(space => [space.id, space]));
   const sections = new Map();
   for (const item of items) {

@@ -353,7 +353,7 @@ export function BasicSelector({
   </div>;
 }
 
-export function AdvancedSelector({
+export function SearchSelectPicker({
   id, rootId, menuId, label, options = [], sections: sectionInput, value, caption, onChange,
   multiple = false, selectionLimit = Infinity, closeOnSelect, disabled = false, inactive = false,
   emptyMessage = "No matching options.", placeholder = "Search options", portalRef, limitWidth = true, rootClassName = "", menuClassName = "",

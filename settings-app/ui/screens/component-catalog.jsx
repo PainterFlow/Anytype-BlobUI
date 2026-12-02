@@ -17,11 +17,11 @@ import {
 } from "../shared/settings-controls.jsx";
 import { DisclosurePanel } from "../shared/disclosure.jsx";
 import { ExpandableSearch } from "../shared/search.jsx";
-import { AdvancedSelector, SelectPicker } from "../shared/select-picker.jsx";
+import { SearchSelectPicker, SelectPicker } from "../shared/select-picker.jsx";
 import { Tabs } from "../shared/tabs.jsx";
 import { FilterIcon, ReloadIcon, SearchIcon } from "../shared/catalog-icons.jsx";
 import { HelpTooltip } from "../shared/help-tooltip.jsx";
-import { CatalogList, CatalogListRow, CatalogListToolbar } from "../shared/catalog-list.jsx";
+import { ListView, ListViewRow, ListViewToolbar } from "../shared/list-view.jsx";
 import { Sidebar } from "./shell.jsx";
 
 const pickerOptions = [
@@ -279,7 +279,7 @@ export function ComponentCatalog({ onClose }) {
                 </div>
                 <div className="component-catalog-picker-row">
                   <span id="catalog-types-label">Filtered object types</span>
-                  <AdvancedSelector id="catalog-types" label="Filtered object types" sections={typeSections}
+                  <SearchSelectPicker id="catalog-types" label="Filtered object types" sections={typeSections}
                     portalRef={pickerSurface} value={selectedTypes} multiple closeOnSelect={false}
                     caption={selectedTypes.length ? `${selectedTypes.length} selected` : "None"}
                     placeholder="Search object types" onChange={setSelectedTypes} />
@@ -289,10 +289,10 @@ export function ComponentCatalog({ onClose }) {
           </CatalogSection>
 
           <CatalogSection title="Catalog lists" description="Grouped rows support space and item icons, secondary text, and keyboard-safe hover styling.">
-            <CatalogListToolbar prefix="catalog-list-demo" searchLabel="Search catalog rows" query={listQuery} onQueryChange={setListQuery}
+            <ListViewToolbar prefix="catalog-list-demo" searchLabel="Search catalog rows" query={listQuery} onQueryChange={setListQuery}
               reloadLabel="Reload catalog rows" onReload={() => {}} filterLabel="Filter catalog rows" filterMultiple filterCloseOnSelect={false}
               filterValue={listFilter} onFilterChange={setListFilter} filterOptions={[{ value: "icons", label: "With icons" }, { value: "no-icons", label: "Without icons" }]} />
-            <CatalogList sections={visibleListSections} emptyMessage="No catalog rows match." renderItem={item => <CatalogListRow key={item.id} icon={item.icon} title={item.title}
+            <ListView sections={visibleListSections} emptyMessage="No catalog rows match." renderItem={item => <ListViewRow key={item.id} icon={item.icon} title={item.title}
               meta={item.meta} onClick={() => setMessage(`${item.title} row selected.`)} />} />
           </CatalogSection>
 
