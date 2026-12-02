@@ -1229,6 +1229,7 @@ html[data-reduced-motion="true"] .markdown-video-controls, html[data-reduced-mot
 }
 
 .restart-button { color: var(--color-red); }
+.restart-button .action-icon { flex-basis: 24px; width: 24px; height: 24px; }
 .restart-button:hover:not(:disabled) { color: var(--color-red); }
 .restart-confirm-close { right: auto; left: 16px; }
 #restart-confirmation-dialog h2 { padding-left: 28px; }
