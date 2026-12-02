@@ -176,6 +176,13 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     fallbackFocus: el("restart-button"),
     inertTargets: [el("settings-shell"), el("title-drag-region")],
   });
+  const liquidGlassExperimentModal = createModalController({
+    backdrop: el("liquid-glass-experiment-backdrop"),
+    dialog: el("liquid-glass-experiment-dialog"),
+    initialFocus: el("liquid-glass-experiment-close"),
+    fallbackFocus: el("page-title"),
+    inertTargets: [el("settings-shell"), el("title-drag-region")],
+  });
   window.BlobUI.openDiscardConfirmation = () => {
     if (!saveBusy && !isInstallingUpdate()) discardConfirmationModal.open();
   };
@@ -611,7 +618,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
         ? previewForPreset(preset) : settings.accentColor;
       return toHexColor(value) || String(value).trim().toLowerCase();
     }
-    return !!left && !!right && left.fontFamily === right.fontFamily && left.codeFontFamily === right.codeFontFamily && accentIdentity(left) === accentIdentity(right) && left.enableCustomThemes === right.enableCustomThemes && left.basedTheme === right.basedTheme && left.themePreset === right.themePreset && left.themeColor === right.themeColor && left.includeSelections === right.includeSelections && left.bannerImage === right.bannerImage && left.reducedMotion === right.reducedMotion && left.tabHoverEffect === right.tabHoverEffect && left.linkHoverEffect === right.linkHoverEffect && left.objectMentionHoverEffect === right.objectMentionHoverEffect && left.kanbanViewStyle === right.kanbanViewStyle && left.collapsedCategories === right.collapsedCategories && left.calendarColorsEnabled === right.calendarColorsEnabled && left.sidebarResizeMode === right.sidebarResizeMode && left.backgroundExperiment === right.backgroundExperiment && left.fullscreenExperiment === right.fullscreenExperiment && left.alwaysStartFullscreen === right.alwaysStartFullscreen && left.developerMode === right.developerMode && JSON.stringify(left.codexIntegration) === JSON.stringify(right.codexIntegration);
+    return !!left && !!right && left.fontFamily === right.fontFamily && left.codeFontFamily === right.codeFontFamily && accentIdentity(left) === accentIdentity(right) && left.enableCustomThemes === right.enableCustomThemes && left.basedTheme === right.basedTheme && left.themePreset === right.themePreset && left.themeColor === right.themeColor && left.includeSelections === right.includeSelections && left.bannerImage === right.bannerImage && left.reducedMotion === right.reducedMotion && left.tabHoverEffect === right.tabHoverEffect && left.linkHoverEffect === right.linkHoverEffect && left.objectMentionHoverEffect === right.objectMentionHoverEffect && left.kanbanViewStyle === right.kanbanViewStyle && left.collapsedCategories === right.collapsedCategories && left.calendarColorsEnabled === right.calendarColorsEnabled && left.sidebarResizeMode === right.sidebarResizeMode && left.backgroundExperiment === right.backgroundExperiment && left.fullscreenExperiment === right.fullscreenExperiment && left.liquidGlassExperiment === right.liquidGlassExperiment && left.alwaysStartFullscreen === right.alwaysStartFullscreen && left.developerMode === right.developerMode && JSON.stringify(left.codexIntegration) === JSON.stringify(right.codexIntegration);
   }
 
   function effectiveIncludeSelections(settings = draft) {
@@ -1166,6 +1173,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     ["rebuildCss", "Rebuild custom.css and calculations"],
     ["refreshMetadata", "Reload BlobUI", { code: "KeyR", ctrl: true }],
     ["openComponentCatalog", "Open component catalog"],
+    ["openLiquidGlassCatalog", "Liquid Glass Component Catalog"],
     ["showOnboarding", "Show setup guide"],
     ["simulateUpdate", "Preview an update"],
     ["showRestartButton", "Show restart button"],
@@ -1176,6 +1184,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     { action: "openSettings", code: "Numpad1", ctrl: false, alt: false, shift: false, meta: false },
     { action: "rebuildCss", code: "KeyR", ctrl: false, alt: true, shift: false, meta: false },
     { action: "openComponentCatalog", code: "F10", ctrl: false, alt: false, shift: false, meta: false },
+    { action: "openLiquidGlassCatalog", code: "F1", ctrl: false, alt: false, shift: false, meta: false },
     { action: "showOnboarding", code: "F8", ctrl: false, alt: false, shift: false, meta: false },
     { action: "simulateUpdate", code: "F9", ctrl: false, alt: false, shift: false, meta: false },
     { action: "showRestartButton", code: "F4", ctrl: false, alt: false, shift: false, meta: false },
@@ -1224,7 +1233,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     try { await pending; }
     finally { if (shortcutBindingsRequest === pending) shortcutBindingsRequest = null; }
   }
-  const developerShortcutActions = new Set(["openComponentCatalog", "showOnboarding", "simulateUpdate", "showRestartButton"]);
+  const developerShortcutActions = new Set(["openComponentCatalog", "openLiquidGlassCatalog", "showOnboarding", "simulateUpdate", "showRestartButton"]);
   function developerModeEnabled() {
     return draft?.developerMode === true;
   }
@@ -1441,6 +1450,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     return !!draft && !!initialDraft && (
       draft.backgroundExperiment !== initialDraft.backgroundExperiment
       || draft.fullscreenExperiment !== initialDraft.fullscreenExperiment
+      || draft.liquidGlassExperiment !== initialDraft.liquidGlassExperiment
       || draft.alwaysStartFullscreen !== initialDraft.alwaysStartFullscreen
     );
   }
@@ -1462,6 +1472,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       releaseChannelDisabled: settingsLocked || !draft || !updaterSettingsLoaded || !window.appReady,
       backgroundExperimentDisabled: settingsLocked || !draft || !window.appReady,
       fullscreenExperimentDisabled: settingsLocked || !draft || !window.appReady,
+      liquidGlassExperimentDisabled: settingsLocked || !draft || !window.appReady,
       kanbanStyleDisabled: settingsLocked || !draft });
     const themeColorControls = [themeHueInput, themeSaturationInput, themeBrightnessInput, themeColorValue];
     document.querySelectorAll("#preferences-page input, #accessibility-page input, #calendar-events-page input, #kanban-views-page input, #advanced-page input, #onboarding input").forEach((control) => {
@@ -1529,6 +1540,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       sidebarResizeMode: "standard",
       backgroundExperiment: ["normal", "autostart-background"].includes(settings.backgroundExperiment) ? settings.backgroundExperiment : "disabled",
       fullscreenExperiment: ["fix-resizing", "enable-full-screen"].includes(settings.fullscreenExperiment) ? settings.fullscreenExperiment : "disabled",
+      liquidGlassExperiment: settings.liquidGlassExperiment === "enable-liquid-glass-ui" ? "enable-liquid-glass-ui" : "disabled",
       alwaysStartFullscreen: settings.alwaysStartFullscreen === true,
       developerMode: settings.developerMode === true,
     };
@@ -1550,7 +1562,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     root.dataset.reducedMotion = String(draft.reducedMotion);
     syncIncludeSelectionsPreview();
     syncFullscreenExperiment(previousFullscreenExperiment);
-    view.update({ kanbanStyle: draft.kanbanViewStyle, backgroundExperiment: draft.backgroundExperiment });
+    view.update({ kanbanStyle: draft.kanbanViewStyle, backgroundExperiment: draft.backgroundExperiment, liquidGlassExperiment: draft.liquidGlassExperiment });
     window.BlobUI.SidebarResize?.setMode(draft.sidebarResizeMode);
     renderPicker(true);
     renderThemePicker(true);
@@ -2078,7 +2090,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       return;
     }
 
-    const nonExperimentSettingsChanged = !settingsEqual({ ...draft, backgroundExperiment: initialDraft.backgroundExperiment, fullscreenExperiment: initialDraft.fullscreenExperiment }, initialDraft);
+    const nonExperimentSettingsChanged = !settingsEqual({ ...draft, backgroundExperiment: initialDraft.backgroundExperiment, fullscreenExperiment: initialDraft.fullscreenExperiment, liquidGlassExperiment: initialDraft.liquidGlassExperiment }, initialDraft);
     const advancedSaveWithEmptyKey = connectionChanged || (!advancedPage.hidden && nonExperimentSettingsChanged);
     const apiKeyWillBeEmpty = !keepExistingKey && !apiKey;
     if (advancedSaveWithEmptyKey && apiKeyWillBeEmpty && !options.confirmKeyRemoval) {
@@ -2431,6 +2443,13 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     markDirty();
   }
 
+  function changeLiquidGlassExperiment(value) {
+    if (!draft || saveBusy || isInstallingUpdate() || !["disabled", "enable-liquid-glass-ui"].includes(value)) return;
+    draft.liquidGlassExperiment = value;
+    view.update({ liquidGlassExperiment: value });
+    markDirty();
+  }
+
   function changeKanbanStyle(value) {
     if (!draft || saveBusy || isInstallingUpdate()) return;
     if (!["default", "balanced", "compact"].includes(value)) return;
@@ -2633,6 +2652,10 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     apiKeyRemovalModal.close({ restoreFocus: false });
     save({ confirmKeyRemoval: true });
   });
+  function openLiquidGlassExperimentHelp() {
+    liquidGlassExperimentModal.open();
+  }
+
   async function restartNow() {
     if (restartBusy || saveBusy || isInstallingUpdate() || blobFolderBusy || blobRestoreReloadFailed) return;
     restartBusy = true;
@@ -2654,6 +2677,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   listen(el("restart-button"), "click", requestRestart);
   listen(el("restart-confirmation-close"), "click", () => restartConfirmationModal.close());
+  listen(el("liquid-glass-experiment-close"), "click", () => liquidGlassExperimentModal.close());
   listen(el("restart-discard"), "click", () => {
     if (saveBusy || isInstallingUpdate()) return;
     restartConfirmationModal.close({ restoreFocus: false });
@@ -3217,7 +3241,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       if (!event.repeat) showOnboarding();
       return;
     }
-    if (blobImportModal.isOpen() || apiKeyRemovalModal.isOpen() || discardConfirmationModal.isOpen() || restartConfirmationModal.isOpen() || keybindModal.isOpen()) return;
+    if (blobImportModal.isOpen() || apiKeyRemovalModal.isOpen() || discardConfirmationModal.isOpen() || restartConfirmationModal.isOpen() || liquidGlassExperimentModal.isOpen() || keybindModal.isOpen()) return;
     if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && draft?.fullscreenExperiment === "enable-full-screen") {
       const zoomIn = ["Equal", "NumpadAdd"].includes(event.code) || event.key === "+";
       const zoomOut = ["Minus", "NumpadSubtract"].includes(event.code) || event.key === "-";
@@ -3237,6 +3261,15 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       if (!event.repeat) {
         invoke("open_component_catalog").catch((error) => {
           setStatus("Could not open the component catalog. " + (error.message || String(error)), "error", true, error);
+        });
+      }
+      return;
+    }
+    if (matches("openLiquidGlassCatalog")) {
+      event.preventDefault();
+      if (!event.repeat) {
+        invoke("open_liquid_glass_catalog").catch((error) => {
+          setStatus("Could not open the Liquid Glass component catalog. " + (error.message || String(error)), "error", true, error);
         });
       }
       return;
@@ -3341,7 +3374,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     scrollbars.forEach(controller => controller.destroy());
     Object.values(visibilityFields).forEach(controller => controller.destroy?.());
     externalLinkController.destroy();
-    [apiKeyRemovalModal, discardConfirmationModal, restartConfirmationModal, documentationModal, releaseNotesModal, helpErrorModal, keybindModal, blobImportModal, uninstallModal]
+    [apiKeyRemovalModal, discardConfirmationModal, restartConfirmationModal, liquidGlassExperimentModal, documentationModal, releaseNotesModal, helpErrorModal, keybindModal, blobImportModal, uninstallModal]
       .forEach(controller => controller.destroy?.());
     featureControllers.calendar?.destroy?.();
     featureControllers.formula?.destroy?.();
@@ -3415,7 +3448,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (initialUpdaterSettings && initialUpdaterSettings.automaticChecksEnabled && !simulationActive) return checkForUpdates(true);
   }, 5 * 60 * 1000);
   listen(window.matchMedia("(prefers-color-scheme: light)"), "change", refreshTheme);
-  return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, save, beginShortcutCapture, requestRestart,
+  return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, changeLiquidGlassExperiment, openLiquidGlassExperimentHelp, save, beginShortcutCapture, requestRestart,
     changeUpdaterSetting, changeInstallDirectory, selectAnytypeFolder, clearCache, checkUpdatesAction, applyUpdate, createBlobBackup, importBlobBackup, openUninstallConfirmation,
     openDiscardConfirmation: window.BlobUI.openDiscardConfirmation };
 }

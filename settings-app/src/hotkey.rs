@@ -26,6 +26,7 @@ pub fn default_shortcuts() -> Vec<Shortcut> {
         ("openSettings", "Numpad1", false, false, false, false),
         ("rebuildCss", "KeyR", false, true, false, false),
         ("openComponentCatalog", "F10", false, false, false, false),
+        ("openLiquidGlassCatalog", "F1", false, false, false, false),
         ("showOnboarding", "F8", false, false, false, false),
         ("simulateUpdate", "F9", false, false, false, false),
         ("showRestartButton", "F4", false, false, false, false),
@@ -155,9 +156,9 @@ pub(crate) fn normalize_shortcut_value(value: &serde_json::Value) -> Result<serd
     Ok(value)
 }
 pub(crate) fn validate_shortcuts(shortcuts: &[Shortcut]) -> Result<(), String> {
-    let expected = ["openSettings", "rebuildCss", "openComponentCatalog", "showOnboarding", "simulateUpdate", "quitSettings", "toggleFullscreen", "showRestartButton"];
+    let expected = ["openSettings", "rebuildCss", "openComponentCatalog", "openLiquidGlassCatalog", "showOnboarding", "simulateUpdate", "quitSettings", "toggleFullscreen", "showRestartButton"];
     if shortcuts.len() != expected.len() {
-        return Err("All eight BlobUI keyboard shortcuts must be provided.".into());
+        return Err("All nine BlobUI keyboard shortcuts must be provided.".into());
     }
     for (index, shortcut) in shortcuts.iter().enumerate() {
         if !expected.contains(&shortcut.action.as_str())
@@ -215,16 +216,16 @@ mod tests {
 
     fn legacy_shortcuts() -> Vec<Shortcut> {
         default_shortcuts().into_iter()
-            .filter(|shortcut| !matches!(shortcut.action.as_str(), "openComponentCatalog" | "toggleFullscreen"))
+            .filter(|shortcut| !matches!(shortcut.action.as_str(), "openComponentCatalog" | "openLiquidGlassCatalog" | "toggleFullscreen"))
             .collect()
     }
 
     #[test]
     fn defaults_cover_every_blobui_shortcut_and_are_unique() {
         let shortcuts = default_shortcuts();
-        assert_eq!(shortcuts.len(), 8);
+        assert_eq!(shortcuts.len(), 9);
         validate_shortcuts(&shortcuts).unwrap();
-        for action in ["openSettings", "rebuildCss", "openComponentCatalog", "showOnboarding", "simulateUpdate", "quitSettings", "toggleFullscreen", "showRestartButton"] {
+        for action in ["openSettings", "rebuildCss", "openComponentCatalog", "openLiquidGlassCatalog", "showOnboarding", "simulateUpdate", "quitSettings", "toggleFullscreen", "showRestartButton"] {
             assert!(shortcuts.iter().any(|shortcut| shortcut.action == action));
         }
     }
@@ -234,7 +235,7 @@ mod tests {
         let mut old = legacy_shortcuts();
         let normalized = normalize_shortcuts(old.clone()).unwrap();
         assert_eq!(&normalized[..old.len()], old.as_slice());
-        assert_eq!(normalized.len(), old.len() + 2);
+        assert_eq!(normalized.len(), old.len() + 3);
         assert_eq!(normalized.iter().find(|shortcut| shortcut.action == "openComponentCatalog").unwrap().code, "F10");
         assert_eq!(normalized.iter().find(|shortcut| shortcut.action == "toggleFullscreen").unwrap().code, "F11");
 
@@ -259,7 +260,7 @@ mod tests {
         value[0]["futureShortcutField"] = serde_json::json!({"keep": true});
         let normalized = super::normalize_shortcut_value(&value).unwrap();
         assert_eq!(normalized[0]["futureShortcutField"], serde_json::json!({"keep": true}));
-        assert_eq!(normalized.as_array().unwrap().len(), 8);
+        assert_eq!(normalized.as_array().unwrap().len(), 9);
     }
 
     #[test]
@@ -380,6 +381,7 @@ mod windows {
         static NUMPAD_GATE: std::cell::RefCell<KeyGate> = std::cell::RefCell::new(KeyGate::default());
         static REBUILD_GATE: std::cell::RefCell<KeyGate> = std::cell::RefCell::new(KeyGate::default());
         static CATALOG_GATE: std::cell::RefCell<KeyGate> = std::cell::RefCell::new(KeyGate::default());
+        static GLASS_CATALOG_GATE: std::cell::RefCell<KeyGate> = std::cell::RefCell::new(KeyGate::default());
     }
 
     #[derive(Clone, Copy)]
@@ -387,6 +389,7 @@ mod windows {
         OpenSettings,
         RebuildCustomCss,
         OpenComponentCatalog,
+        OpenLiquidGlassCatalog,
     }
 
     fn is_anytype_executable(path: &str) -> bool {
@@ -528,6 +531,7 @@ mod windows {
                         "openSettings" => down && anytype_is_foreground(),
                         "rebuildCss" => down && settings_or_anytype_is_foreground(),
                         "openComponentCatalog" => down && settings_is_foreground() && developer_mode_active(),
+                        "openLiquidGlassCatalog" => down && settings_is_foreground() && developer_mode_active(),
                         _ => false,
                     };
                     let matched = modifiers_match(shortcut);
@@ -535,6 +539,7 @@ mod windows {
                         "openSettings" => Some((ShortcutAction::OpenSettings, &NUMPAD_GATE)),
                         "rebuildCss" => Some((ShortcutAction::RebuildCustomCss, &REBUILD_GATE)),
                         "openComponentCatalog" => Some((ShortcutAction::OpenComponentCatalog, &CATALOG_GATE)),
+                        "openLiquidGlassCatalog" => Some((ShortcutAction::OpenLiquidGlassCatalog, &GLASS_CATALOG_GATE)),
                         _ => None,
                     };
                     if let Some((action, gate)) = action {
@@ -572,6 +577,16 @@ mod windows {
                             };
                             if let Err(error) = result {
                                 eprintln!("Could not toggle the component catalog: {error}");
+                            }
+                        }
+                        ShortcutAction::OpenLiquidGlassCatalog => {
+                            let result = if let Some(window) = app.get_webview_window("liquid-glass-catalog") {
+                                window.close().map_err(|error| error.to_string())
+                            } else {
+                                super::super::open_liquid_glass_catalog_window(&app)
+                            };
+                            if let Err(error) = result {
+                                eprintln!("Could not toggle the Liquid Glass component catalog: {error}");
                             }
                         }
                     }

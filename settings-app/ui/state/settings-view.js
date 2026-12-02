@@ -17,6 +17,7 @@ export function createSettingsView() {
     creditsOpen: false, restartVisible: false, restartDisabled: true, developerModeDisabled: true,
     startupMode: "off", startupModeDisabled: true,
     backgroundExperiment: "disabled", backgroundExperimentDisabled: true,
+    liquidGlassExperiment: "disabled", liquidGlassExperimentDisabled: true,
     kanbanStyle: "default", kanbanStyleDisabled: true,
     saveVisible: false, saveDisabled: true, discardDisabled: true, saveBusy: false,
     blobuiVersionLabel: "BlobUI version", anytypeVersionLabel: "Anytype version",

@@ -24,6 +24,7 @@ export function Advanced({
   releaseChannel = "release", releaseChannelDisabled = true, onReleaseChannelChange,
   backgroundExperiment = "disabled", backgroundExperimentDisabled = true, onBackgroundExperimentChange,
   fullscreenExperiment = "disabled", fullscreenExperimentDisabled = true, onFullscreenExperimentChange,
+  liquidGlassExperiment = "disabled", liquidGlassExperimentDisabled = true, onLiquidGlassExperimentChange, onLiquidGlassHelp,
   alwaysStartFullscreen = false, alwaysStartFullscreenDisabled = true, onAlwaysStartFullscreenChange,
   developerMode = false, developerModeDisabled = true, onDeveloperModeChange,
   appSettings = {}, appSettingsActions = {},
@@ -216,6 +217,15 @@ export function Advanced({
               { value: "disabled", label: "Disabled" },
               { value: "fix-resizing", label: "Fix Resizing" },
               { value: "enable-full-screen", label: "Enable Full Screen" },
+            ]} />
+        </SettingsRow>
+        <SettingsRow className="native-accent-control settings-row accessibility-row">
+          <span className="experiment-label-copy"><span>Liquid Glass Glisse UI</span><HelpTooltip label="Liquid Glass Glisse UI help" onClick={onLiquidGlassHelp} dialogId="liquid-glass-experiment-dialog" /></span>
+          <SelectPicker id="liquid-glass-experiment" label="Liquid Glass Glisse UI" value={liquidGlassExperiment}
+            disabled={liquidGlassExperimentDisabled} descriptionId="experiments-warning" onChange={onLiquidGlassExperimentChange}
+            options={[
+              { value: "disabled", label: "Disabled" },
+              { value: "enable-liquid-glass-ui", label: "Enable Liquid Glass UI" },
             ]} />
         </SettingsRow>
       </SettingsGroup>

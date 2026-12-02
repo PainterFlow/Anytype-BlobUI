@@ -6,6 +6,7 @@ const shortcuts = [
   { action: 'openSettings', code: 'Numpad1', ctrl: false, alt: false, shift: false, meta: false },
   { action: 'rebuildCss', code: 'KeyR', ctrl: false, alt: true, shift: false, meta: false },
   { action: 'openComponentCatalog', code: 'F10', ctrl: false, alt: false, shift: false, meta: false },
+  { action: 'openLiquidGlassCatalog', code: 'F1', ctrl: false, alt: false, shift: false, meta: false },
   { action: 'showOnboarding', code: 'F8', ctrl: false, alt: false, shift: false, meta: false },
   { action: 'simulateUpdate', code: 'F9', ctrl: false, alt: false, shift: false, meta: false },
   { action: 'quitSettings', code: 'KeyQ', ctrl: true, alt: false, shift: false, meta: false },
@@ -55,9 +56,11 @@ test('developer mode gates experiments and developer shortcuts', async () => {
     assert.equal(await page.locator('#advanced-experiments-tab').count(), 0, 'Experiments tab is hidden without developer mode.');
     assert.equal(await page.locator('#developer-mode').count(), 1, 'The developer mode toggle is present.');
 
-    // F4 is ignored while developer mode is off.
+    // F4 and F1 are ignored while developer mode is off.
     await page.keyboard.press('F4');
     assert.equal(await page.locator('#restart-button').isHidden(), true, 'F4 stays disabled without developer mode.');
+    await page.keyboard.press('F1');
+    assert.equal(await page.evaluate(() => window.mockCalls.some(call => call.command === 'open_liquid_glass_catalog')), false, 'F1 stays disabled without developer mode.');
 
     // Developer shortcuts do not appear in the keybinds modal.
     await page.locator('#help-button').click();
@@ -66,6 +69,7 @@ test('developer mode gates experiments and developer shortcuts', async () => {
     const rowLabels = await page.locator('.keybind-row').allTextContents();
     assert.equal(rowLabels.some(text => text.includes('Preview an update')), false, 'F9 row hidden.');
     assert.equal(rowLabels.some(text => text.includes('Show restart button')), false, 'F4 row hidden.');
+    assert.equal(rowLabels.some(text => text.includes('Liquid Glass Component Catalog')), false, 'F1 row hidden.');
     assert.equal(rowLabels.some(text => text.includes('Rebuild custom.css')), true, 'Non-developer rows remain.');
     await page.keyboard.press('Escape');
 
@@ -80,11 +84,14 @@ test('developer mode gates experiments and developer shortcuts', async () => {
     await page.waitForFunction(() => !document.getElementById('keybinds-backdrop').hidden);
     const updatedLabels = await page.locator('.keybind-row').allTextContents();
     assert.equal(updatedLabels.some(text => text.includes('Show restart button')), true, 'F4 row appears with developer mode.');
+    assert.equal(updatedLabels.some(text => text.includes('Liquid Glass Component Catalog')), true, 'F1 row appears with developer mode.');
     await page.keyboard.press('Escape');
 
-    // F4 now reveals the red restart button.
+    // F4 now reveals the red restart button, and F1 opens the Liquid Glass catalog.
     await page.keyboard.press('F4');
     assert.equal(await page.locator('#restart-button').isVisible(), true, 'F4 reveals the restart button.');
+    await page.keyboard.press('F1');
+    assert.equal(await page.evaluate(() => window.mockCalls.some(call => call.command === 'open_liquid_glass_catalog')), true, 'F1 invokes the Liquid Glass catalog with developer mode.');
   } finally { await browser.close(); }
 });
 
@@ -95,6 +102,19 @@ test('restart dialog discards or saves before restarting', async () => {
     await page.waitForFunction(() => window.appReady);
     await page.locator('#advanced-nav').click();
     await page.locator('#advanced-experiments-tab').click();
+
+    await page.getByRole('button', { name: 'Liquid Glass Glisse UI help' }).click();
+    await page.waitForFunction(() => !document.getElementById('liquid-glass-experiment-backdrop').hidden);
+    assert.equal(await page.locator('#liquid-glass-experiment-title').textContent(), 'Liquid Glass Glisse UI');
+    assert.equal(await page.locator('#liquid-glass-experiment-message').textContent(), 'Enables experimental liquid glass UI for MacOS using Glisse. Enabling this experiment will require a restart! Also be ready to expect UI glitches.');
+    assert.equal(await page.locator('#liquid-glass-experiment-message a').getAttribute('href'), 'https://glisse.kelvinzhang.com');
+    await page.locator('#liquid-glass-experiment-close').click();
+    await page.waitForFunction(() => document.getElementById('liquid-glass-experiment-backdrop').hidden);
+
+    await page.locator('#liquid-glass-experiment').click();
+    await page.getByRole('option', { name: 'Enable Liquid Glass UI', exact: true }).click();
+    assert.equal(await page.locator('#restart-button').isVisible(), true, 'The Liquid Glass experiment reveals the restart button.');
+
     await page.locator('#background-experiment').click();
     await page.getByRole('option', { name: 'Background Button', exact: true }).click();
 
@@ -132,5 +152,22 @@ test('credits open from the help menu and close with Escape', async () => {
     assert.match(content, /BlobUI Credits/, 'credits.md renders in the credits page.');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('credits'), null, { timeout: 5000 });
+  } finally { await browser.close(); }
+});
+
+test('Liquid Glass experiment saves its selected variant and requires restart', async () => {
+  const { browser, page } = await launch(true);
+  try {
+    await loadSettings(page);
+    await page.waitForFunction(() => window.appReady);
+    await page.locator('#advanced-nav').click();
+    await page.locator('#advanced-experiments-tab').click();
+    await page.locator('#liquid-glass-experiment').click();
+    await page.getByRole('option', { name: 'Enable Liquid Glass UI', exact: true }).click();
+    await page.locator('#save-button').click();
+    await page.waitForFunction(() => window.mockCalls.some(call => call.command === 'save_settings'));
+    const saved = await page.evaluate(() => window.mockCalls.find(call => call.command === 'save_settings').args.settings);
+    assert.equal(saved.liquidGlassExperiment, 'enable-liquid-glass-ui');
+    assert.equal(await page.locator('#restart-button').isVisible(), true, 'Saving the experiment leaves restart required.');
   } finally { await browser.close(); }
 });

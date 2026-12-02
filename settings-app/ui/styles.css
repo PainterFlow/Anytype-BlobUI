@@ -410,6 +410,8 @@ button.keybind-button:hover .keybind-keycap { background: #442544; }
 .confirm-dialog { position: relative; width: min(100%, 440px); padding: 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 18px 48px rgba(0, 0, 0, .36); animation: confirm-dialog-in .2s cubic-bezier(.2, .75, .25, 1) .02s both; }
 .confirm-dialog h2 { max-width: calc(100% - 24px); margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -.2px; }
 .confirm-dialog p { margin: 12px 0 24px; color: var(--text-secondary); font-size: 14px; line-height: 22px; }
+.confirm-dialog .experiment-dialog-link { color: var(--accent); text-decoration: none; }
+.confirm-dialog .experiment-dialog-link:hover { text-decoration: underline; }
 .confirm-close { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; }
 .confirm-close:hover { background: var(--active); color: var(--text); }
 .confirm-close svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; }

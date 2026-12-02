@@ -14,6 +14,7 @@ thread_local! {
     static NUMPAD_GATE: std::cell::RefCell<KeyGate> = std::cell::RefCell::new(KeyGate::default());
     static REBUILD_GATE: std::cell::RefCell<KeyGate> = std::cell::RefCell::new(KeyGate::default());
     static CATALOG_GATE: std::cell::RefCell<KeyGate> = std::cell::RefCell::new(KeyGate::default());
+    static GLASS_CATALOG_GATE: std::cell::RefCell<KeyGate> = std::cell::RefCell::new(KeyGate::default());
 }
 
 #[derive(Clone, Copy)]
@@ -21,6 +22,7 @@ enum ShortcutAction {
     OpenSettings,
     RebuildCustomCss,
     OpenComponentCatalog,
+    OpenLiquidGlassCatalog,
 }
 
 fn keycode(code: &str) -> Option<u16> {
@@ -195,6 +197,16 @@ pub(super) fn start(app: tauri::AppHandle) -> Result<(), String> {
                             eprintln!("Could not toggle the component catalog: {error}");
                         }
                     }
+                    ShortcutAction::OpenLiquidGlassCatalog => {
+                        let result = if let Some(window) = app.get_webview_window("liquid-glass-catalog") {
+                            window.close().map_err(|error| error.to_string())
+                        } else {
+                            super::super::open_liquid_glass_catalog_window(&app)
+                        };
+                        if let Err(error) = result {
+                            eprintln!("Could not toggle the Liquid Glass component catalog: {error}");
+                        }
+                    }
                 }
             }
         })
@@ -228,6 +240,7 @@ pub(super) fn start(app: tauri::AppHandle) -> Result<(), String> {
                         "openSettings" => down && anytype_is_foreground(),
                         "rebuildCss" => down && settings_or_anytype_is_foreground(),
                         "openComponentCatalog" => down && settings_is_foreground() && super::developer_mode_active(),
+                        "openLiquidGlassCatalog" => down && settings_is_foreground() && super::developer_mode_active(),
                         _ => false,
                     };
                     let matched = modifiers_match(shortcut, flags);
@@ -235,6 +248,7 @@ pub(super) fn start(app: tauri::AppHandle) -> Result<(), String> {
                         "openSettings" => Some((ShortcutAction::OpenSettings, &NUMPAD_GATE)),
                         "rebuildCss" => Some((ShortcutAction::RebuildCustomCss, &REBUILD_GATE)),
                         "openComponentCatalog" => Some((ShortcutAction::OpenComponentCatalog, &CATALOG_GATE)),
+                        "openLiquidGlassCatalog" => Some((ShortcutAction::OpenLiquidGlassCatalog, &GLASS_CATALOG_GATE)),
                         _ => None,
                     };
                     if let Some((action, gate)) = action {

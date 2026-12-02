@@ -34,6 +34,7 @@ export default defineConfig({
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash][extname]',
         manualChunks(id) {
+          if (id.includes('/node_modules/glisse/')) return 'glisse-runtime';
           if (id.includes('/node_modules/')) return 'react-runtime';
           if (id.endsWith('/vendor/marked.umd.js')) return 'markdown-parser';
         },

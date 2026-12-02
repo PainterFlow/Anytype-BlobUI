@@ -1037,7 +1037,7 @@ fn restore_codex_integration(
 fn is_experiment_setting(key: &str) -> bool {
     matches!(
         key,
-        "backgroundExperiment" | "fullscreenExperiment" | "alwaysStartFullscreen"
+        "backgroundExperiment" | "fullscreenExperiment" | "liquidGlassExperiment" | "alwaysStartFullscreen"
     ) || key.starts_with("experiment")
 }
 
@@ -1479,6 +1479,7 @@ mod tests {
                 "fontFamily": "Inter",
                 "backgroundExperiment": "normal",
                 "fullscreenExperiment": "enable-full-screen",
+                "liquidGlassExperiment": "enable-liquid-glass-ui",
                 "alwaysStartFullscreen": true,
                 "settingsV21Enabled": true,
                 "discussionFade": true,
@@ -1530,11 +1531,16 @@ mod tests {
         assert_eq!(basic["settings"]["fontFamily"], "Inter");
         assert_eq!(basic["settings"]["futureSetting"]["keep"], true);
         assert!(basic["settings"].get("fullscreenExperiment").is_none());
+        assert!(basic["settings"].get("liquidGlassExperiment").is_none());
         assert!(basic["settings"].get("alwaysStartFullscreen").is_none());
         assert_eq!(advanced["settings"]["backgroundExperiment"], "normal");
         assert_eq!(
             advanced["settings"]["fullscreenExperiment"],
             "enable-full-screen"
+        );
+        assert_eq!(
+            advanced["settings"]["liquidGlassExperiment"],
+            "enable-liquid-glass-ui"
         );
         assert_eq!(advanced["settings"]["alwaysStartFullscreen"], true);
 
@@ -1628,6 +1634,7 @@ mod tests {
         let basic_settings = basic["settings"].as_object_mut().unwrap();
         for (key, value) in [
             ("fullscreenExperiment", json!("enable-full-screen")),
+            ("liquidGlassExperiment", json!("enable-liquid-glass-ui")),
             ("alwaysStartFullscreen", json!(true)),
             ("settingsV21Enabled", json!(true)),
             ("discussionFade", json!(true)),
@@ -1704,10 +1711,15 @@ mod tests {
         let basic = read_json(&basic_path, "basic").unwrap();
         let advanced = read_json(&directory.join(ADVANCED_FILE), "advanced").unwrap();
         assert!(basic["settings"].get("fullscreenExperiment").is_none());
+        assert!(basic["settings"].get("liquidGlassExperiment").is_none());
         assert!(basic["settings"].get("alwaysStartFullscreen").is_none());
         assert_eq!(
             advanced["settings"]["fullscreenExperiment"],
             "enable-full-screen"
+        );
+        assert_eq!(
+            advanced["settings"]["liquidGlassExperiment"],
+            "enable-liquid-glass-ui"
         );
         assert_eq!(advanced["settings"]["alwaysStartFullscreen"], true);
         assert!(!directory.join(ANYBLOB_BRIDGE_FILE).exists());

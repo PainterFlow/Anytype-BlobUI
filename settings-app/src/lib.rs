@@ -193,6 +193,8 @@ struct SettingsDraft {
     #[serde(default)]
     fullscreen_experiment: FullscreenExperiment,
     #[serde(default)]
+    liquid_glass_experiment: LiquidGlassExperiment,
+    #[serde(default)]
     always_start_fullscreen: bool,
     #[serde(default)]
     developer_mode: bool,
@@ -214,6 +216,14 @@ enum FullscreenExperiment {
     Disabled,
     FixResizing,
     EnableFullScreen,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum LiquidGlassExperiment {
+    #[default]
+    Disabled,
+    EnableLiquidGlassUi,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
@@ -1523,6 +1533,44 @@ fn open_component_catalog_window(app: &tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn open_liquid_glass_catalog(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_liquid_glass_catalog_window(&app))
+        .await
+        .map_err(|_| "The Liquid Glass component catalog task stopped unexpectedly.".to_string())?
+}
+
+fn open_liquid_glass_catalog_window(app: &tauri::AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("liquid-glass-catalog") {
+        window.show().map_err(|error| error.to_string())?;
+        window.unminimize().map_err(|error| error.to_string())?;
+        window.set_focus().map_err(|error| error.to_string())?;
+        return Ok(());
+    }
+    let url = tauri::WebviewUrl::App("index.html?window=liquid-glass-catalog".into());
+    let window = tauri::WebviewWindowBuilder::new(app, "liquid-glass-catalog", url)
+        .title("Liquid Glass component catalog")
+        .inner_size(1120.0, 820.0)
+        .min_inner_size(880.0, 640.0)
+        .center()
+        .resizable(true)
+        .decorations(false)
+        .visible(false)
+        .on_navigation(handle_webview_navigation)
+        .on_new_window(|url, _features| {
+            handle_webview_new_window(&url);
+            tauri::webview::NewWindowResponse::Deny
+        })
+        .build()
+        .map_err(|error| format!("Could not open the Liquid Glass component catalog: {error}"))?;
+    window
+        .set_theme(Some(tauri::Theme::Dark))
+        .map_err(|error| error.to_string())?;
+    window.show().map_err(|error| error.to_string())?;
+    window.set_focus().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 fn hide_window(app: tauri::AppHandle) -> Result<(), String> {
     enter_background(&app)
 }
@@ -2221,6 +2269,7 @@ fn apply_settings(data: &mut Value, install: &Path, settings: &SettingsDraft) {
         "sidebarResizeMode": settings.sidebar_resize_mode,
         "backgroundExperiment": settings.background_experiment,
         "fullscreenExperiment": settings.fullscreen_experiment,
+        "liquidGlassExperiment": settings.liquid_glass_experiment,
         "alwaysStartFullscreen": settings.always_start_fullscreen,
     });
     let mut codex_values = json!(settings.codex_integration);
@@ -2274,7 +2323,8 @@ fn consolidate_legacy_settings(data: &mut serde_json::Map<String, Value>) -> boo
                 | "bannerImage"
                 | "kanbanViewStyle"
                 | "sidebarResizeMode"
-                | "backgroundExperiment" => value.is_string(),
+                | "backgroundExperiment"
+                | "liquidGlassExperiment" => value.is_string(),
                 "reducedMotion"
                 | "includeSelections"
                 | "tabHoverEffect"
@@ -2760,6 +2810,13 @@ fn settings_from_data(data: &Value) -> SettingsDraft {
             Some("fix-resizing") => FullscreenExperiment::FixResizing,
             Some("enable-full-screen") => FullscreenExperiment::EnableFullScreen,
             _ => FullscreenExperiment::Disabled,
+        },
+        liquid_glass_experiment: match read_string(local, "liquidGlassExperiment")
+            .or_else(|| read_string(Some(normalized), "liquidGlassExperiment"))
+            .as_deref()
+        {
+            Some("enable-liquid-glass-ui") => LiquidGlassExperiment::EnableLiquidGlassUi,
+            _ => LiquidGlassExperiment::Disabled,
         },
         sidebar_resize_mode: match read_string(local, "sidebarResizeMode")
             .or_else(|| read_string(Some(normalized), "sidebarResizeMode"))
@@ -3339,6 +3396,7 @@ pub fn app_main() {
             record_window_size,
             clear_cache,
             open_component_catalog,
+            open_liquid_glass_catalog,
             hide_window,
             run_in_background,
             onboarding_ready,
@@ -3352,7 +3410,7 @@ pub fn app_main() {
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "component-catalog" {
+                if matches!(window.label(), "component-catalog" | "liquid-glass-catalog") {
                     return;
                 }
                 api.prevent_close();
@@ -3477,6 +3535,7 @@ impl Default for SettingsDraft {
             sidebar_resize_mode: SidebarResizeMode::Off,
             background_experiment: BackgroundExperiment::Disabled,
             fullscreen_experiment: FullscreenExperiment::Disabled,
+            liquid_glass_experiment: LiquidGlassExperiment::Disabled,
             always_start_fullscreen: false,
             developer_mode: false,
         }
@@ -3738,6 +3797,38 @@ mod tests {
             let mut draft = serde_json::to_value(SettingsDraft::default()).unwrap();
             draft["backgroundExperiment"] = invalid;
             assert!(serde_json::from_value::<SettingsDraft>(draft).is_err());
+        }
+    }
+
+    #[test]
+    fn liquid_glass_experiment_defaults_and_round_trips() {
+        assert_eq!(
+            SettingsDraft::default().liquid_glass_experiment,
+            LiquidGlassExperiment::Disabled
+        );
+        let draft = SettingsDraft {
+            liquid_glass_experiment: LiquidGlassExperiment::EnableLiquidGlassUi,
+            ..SettingsDraft::default()
+        };
+        let mut data = json!({});
+        apply_settings(&mut data, Path::new("fixture"), &draft);
+        assert_eq!(data["settings"]["liquidGlassExperiment"], "enable-liquid-glass-ui");
+        assert_eq!(
+            settings_from_data(&data).liquid_glass_experiment,
+            LiquidGlassExperiment::EnableLiquidGlassUi
+        );
+        assert_eq!(
+            serde_json::from_value::<SettingsDraft>(serde_json::to_value(&draft).unwrap())
+                .unwrap()
+                .liquid_glass_experiment,
+            LiquidGlassExperiment::EnableLiquidGlassUi
+        );
+        for invalid in [json!("unknown"), json!(42), Value::Null] {
+            assert_eq!(
+                settings_from_data(&json!({"settings": {"liquidGlassExperiment": invalid}}))
+                    .liquid_glass_experiment,
+                LiquidGlassExperiment::Disabled
+            );
         }
     }
 
