@@ -702,7 +702,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   context.window.BlobUI.discardChanges();
   assert.equal(viewState.releaseChannel, 'dev', 'Undo restores the saved Release Channel.');
 
-  element('help-button').handlers.click();
+  context.testApp.toggleHelp();
   assert.equal(element('help-popup').hidden, false, 'The Help button opens its mini-menu.');
   assert.equal(element('help-button').attributes['aria-expanded'], 'true');
   assert(element('help-whats-new').focused, 'Opening Help moves focus into the menu.');
@@ -742,7 +742,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   finishRemovalTransition();
 
   deferLatestReleaseNotes = true;
-  element('help-button').handlers.click();
+  context.testApp.toggleHelp();
   element('help-whats-new').handlers.click();
   assert.equal(element('release-notes-backdrop').hidden, false, 'What’s New opens before the native changelog request finishes.');
   assert.equal(element('release-notes-status').textContent, 'Loading the latest changelog…');
@@ -1064,7 +1064,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   assert.equal(status(), 'custom.css was rebuilt, but Kanban calculations could not be refreshed. Anytype API unavailable.');
   kanbanRefreshError = null;
 
-  element('log-button').handlers.click();
+  context.testApp.toggleLogs();
   assert.equal(element('log-popup').hidden, false);
   assert.equal(element('log-button').attributes['aria-expanded'], 'true');
   assert(element('copy-logs').focused);
@@ -1081,11 +1081,11 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   assert.equal(element('log-popup').hidden, false);
   context.document.handlers.pointerdown({ target: element('font-family') });
   assert.equal(element('log-popup').hidden, true);
-  element('log-button').handlers.click();
+  context.testApp.toggleLogs();
   context.document.handlers.keydown({ key: 'Escape', preventDefault() {} });
   assert.equal(element('log-popup').hidden, true);
   assert(element('log-button').focused);
-  element('log-button').handlers.click();
+  context.testApp.toggleLogs();
   context.document.handlers.focusin({ target: element('font-family') });
   assert.equal(element('log-popup').hidden, true);
   copyError = true;

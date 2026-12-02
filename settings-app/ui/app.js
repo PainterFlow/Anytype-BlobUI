@@ -99,7 +99,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     backdrop: el("documentation-backdrop"),
     dialog: el("documentation-dialog"),
     initialFocus: el("documentation-dialog"),
-    fallbackFocus: el("help-button"),
+    fallbackFocus: () => el("help-button"),
     inertTargets: [el("settings-shell"), el("title-drag-region")],
     onClose: () => {
       documentationPreviousFocus = null;
@@ -127,7 +127,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     backdrop: el("release-notes-backdrop"),
     dialog: el("release-notes-dialog"),
     initialFocus: el("release-notes-dialog"),
-    fallbackFocus: el("help-button"),
+    fallbackFocus: () => el("help-button"),
     inertTargets: [el("settings-shell"), el("title-drag-region")],
     onClose: () => {
       releaseNotesManualRequest++;
@@ -157,12 +157,12 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   });
   const helpErrorModal = createModalController({
     backdrop: el("help-error-backdrop"), dialog: el("help-error-dialog"),
-    initialFocus: el("help-error-close"), fallbackFocus: el("help-button"),
+    initialFocus: el("help-error-close"), fallbackFocus: () => el("help-button"),
     inertTargets: [el("settings-shell"), el("title-drag-region")],
   });
   const keybindModal = createModalController({
     backdrop: el("keybinds-backdrop"), dialog: el("keybinds-dialog"),
-    initialFocus: () => el("keybind-list").querySelector("button"), fallbackFocus: el("help-button"),
+    initialFocus: () => el("keybind-list").querySelector("button"), fallbackFocus: () => el("help-button"),
     inertTargets: [el("settings-shell"), el("title-drag-region")],
     onClose: () => {
       shortcutCaptureAction = null;
@@ -173,7 +173,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     backdrop: el("restart-confirmation-backdrop"),
     dialog: el("restart-confirmation-dialog"),
     initialFocus: el("restart-confirmation-close"),
-    fallbackFocus: el("restart-button"),
+    fallbackFocus: () => el("restart-button"),
     inertTargets: [el("settings-shell"), el("title-drag-region")],
   });
   const liquidGlassExperimentModal = createModalController({
@@ -190,10 +190,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const settingsShell = el("settings-shell");
   const SAVED_KEY_MASK = "••••••••";
   const pageTitle = el("page-title");
-  const saveButton = el("save-button");
-  const discardButton = el("discard-button");
   const statusMessage = el("status-message");
-  const logButton = el("log-button");
   const logEntries = el("log-entries");
   const logStore = createLogStoreController();
   let startupThemeDiagnosticMessages = null;
@@ -261,6 +258,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   let draft = null;
   let initialDraft = null;
+  let liquidGlassRuntimeResolved = false;
+  let liquidGlassRuntimeActive = false;
   let saveBusy = false;
   let hasSavedApiKey = false;
   let advancedKeyEdited = false;
@@ -1165,7 +1164,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   function closeLogs(restoreFocus = false) {
     view.update({ logOpen: false });
-    if (restoreFocus) logButton.focus();
+    if (restoreFocus) el("log-button")?.focus();
   }
 
   const shortcutActions = [
@@ -1547,6 +1546,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   }
 
   function assignDraftToForm(settings) {
+    resolveLiquidGlassRuntime(settings);
     const previousFullscreenExperiment = draft?.fullscreenExperiment;
     draft = normalizedSettings(settings);
     featureControllers.codex?.render();
@@ -1613,6 +1613,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     let stateError = null;
     try {
       state = await invoke("get_app_state");
+      resolveLiquidGlassRuntime(state.settings || {});
       applyTheme(state.theme, state.themeCss, state.previewTheme);
       defaultBannerPreview = String(state.defaultBannerPreview || "");
       view.update({ customThemes: Array.isArray(state.customThemes) ? state.customThemes : [], themeDirectory: String(state.themeDirectory || "") });
@@ -1729,13 +1730,24 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     updateSaveButton();
   }
 
+  function resolveLiquidGlassRuntime(settings) {
+    if (liquidGlassRuntimeResolved) return;
+    liquidGlassRuntimeResolved = true;
+    liquidGlassRuntimeActive = settings?.liquidGlassExperiment === "enable-liquid-glass-ui";
+    if (liquidGlassRuntimeActive) root.dataset.liquidGlass = "enabled";
+    else delete root.dataset.liquidGlass;
+    view.update({ liquidGlassActive: liquidGlassRuntimeActive });
+  }
+
   function applyTheme(theme, themeCss = lastThemeCss, previewTheme = lastPreviewTheme) {
     lastHostTheme = theme === "light" || theme === "dark" ? theme : "system";
     if (["light", "dark", "system"].includes(previewTheme)) lastPreviewTheme = previewTheme;
     const preferred = lastPreviewTheme === "light" || lastPreviewTheme === "dark" ? lastPreviewTheme : lastHostTheme;
-    const next = preferred === "light" || preferred === "dark"
-      ? preferred
-      : (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+    const next = liquidGlassRuntimeActive ? "dark" : (
+      preferred === "light" || preferred === "dark"
+        ? preferred
+        : (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
+    );
     root.dataset.theme = next;
     root.classList.toggle("themeDark", next === "dark");
     root.style.colorScheme = next;
@@ -2675,7 +2687,6 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     else void restartNow();
   }
 
-  listen(el("restart-button"), "click", requestRestart);
   listen(el("restart-confirmation-close"), "click", () => restartConfirmationModal.close());
   listen(el("liquid-glass-experiment-close"), "click", () => liquidGlassExperimentModal.close());
   listen(el("restart-discard"), "click", () => {
@@ -2691,24 +2702,23 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (!hasUnsavedChanges()) void restartNow();
   });
 
-  listen(logButton, "click", () => {
+  function toggleLogs() {
     const open = !view.getSnapshot().logOpen;
     view.update({ logOpen: open });
     if (open) {
       updateLogsScrollbar();
       el("copy-logs").focus();
     }
-  });
-  const helpButton = el("help-button");
+  }
   function closeHelp(restoreFocus = false) {
     view.update({ helpOpen: false });
-    if (restoreFocus) helpButton.focus();
+    if (restoreFocus) el("help-button")?.focus();
   }
-  listen(helpButton, "click", () => {
+  function toggleHelp() {
     const open = !view.getSnapshot().helpOpen;
     view.update({ helpOpen: open });
     if (open) el("help-whats-new").focus();
-  });
+  }
   listen(document, "pointerdown", (event) => {
     if (!el("help-control").contains(event.target)) closeHelp();
   });
@@ -2727,7 +2737,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   function closeCredits(restoreFocus = true) {
     if (!view.getSnapshot().creditsOpen) return;
     view.update({ creditsOpen: false });
-    const focusTarget = creditsPreviousFocus || helpButton;
+    const focusTarget = creditsPreviousFocus || el("help-button");
     creditsPreviousFocus = null;
     if (restoreFocus) focusTarget?.focus?.();
   }
@@ -3448,7 +3458,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (initialUpdaterSettings && initialUpdaterSettings.automaticChecksEnabled && !simulationActive) return checkForUpdates(true);
   }, 5 * 60 * 1000);
   listen(window.matchMedia("(prefers-color-scheme: light)"), "change", refreshTheme);
-  return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, changeLiquidGlassExperiment, openLiquidGlassExperimentHelp, save, beginShortcutCapture, requestRestart,
+  return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, changeLiquidGlassExperiment, openLiquidGlassExperimentHelp, save, beginShortcutCapture, requestRestart, toggleLogs, toggleHelp,
     changeUpdaterSetting, changeInstallDirectory, selectAnytypeFolder, clearCache, checkUpdatesAction, applyUpdate, createBlobBackup, importBlobBackup, openUninstallConfirmation,
     openDiscardConfirmation: window.BlobUI.openDiscardConfirmation };
 }

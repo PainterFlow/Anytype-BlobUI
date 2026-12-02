@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { DisclosurePanel } from "../shared/disclosure.jsx";
-import { Button } from "../shared/settings-controls.jsx";
+import { AdaptiveNavigationButton } from "../shared/liquid-glass-adaptive.jsx";
 import { preferenceLabels } from "./preferences-accessibility.jsx";
 
 const icons = {
@@ -19,32 +19,32 @@ const icons = {
   Permissions: <><path d="m10 2 7 3v5c0 4-7 8-7 8s-7-4-7-8V5l7-3Z" /><path d="m6 10 3 3 5-6" /></>,
 };
 
-function NavigationGroup({ id, label, sections, active, expanded, onNavigate, onSection, children, hidden }) {
+function NavigationGroup({ id, label, sections, active, expanded, onNavigate, onSection, children, hidden, liquidGlassActive }) {
   const toggle = useRef(null);
   const panelId = id + "-section-links";
   return <>
-    <Button ref={toggle} id={id + "-nav"} className={"nav-item" + (active ? " active" : "")}
-      aria-current={active ? "page" : "false"} data-settings-page={id} hidden={hidden}
+    <AdaptiveNavigationButton ref={toggle} id={id + "-nav"} liquidGlassActive={liquidGlassActive} active={active}
+      data-settings-page={id} hidden={hidden}
       aria-controls={sections ? panelId : undefined} aria-expanded={sections ? expanded : undefined}
       data-disclosure-toggle={sections ? "" : undefined} onClick={() => onNavigate(id)}>
       {children}<span>{label}</span>
-    </Button>
+    </AdaptiveNavigationButton>
     {sections && <DisclosurePanel id={panelId} toggle={toggle} expanded={expanded}
       className="documentation-children v21-section-links">
       {sections.map((section, index) =>
-        <Button key={section} className="documentation-item documentation-child v21-section-link"
+        <AdaptiveNavigationButton key={section} sub liquidGlassActive={liquidGlassActive} className="documentation-child v21-section-link"
           onClick={() => onSection(id, index)}>
           <span className="documentation-item-icon">{section === "Colors"
             ? <span className="settings-emoji-icon" aria-hidden="true">🎨</span>
             : <svg viewBox="0 0 20 20" aria-hidden="true">{icons[section]}</svg>}</span>
           <span className="documentation-item-label">{section}</span>
-        </Button>
+        </AdaptiveNavigationButton>
       )}
     </DisclosurePanel>}
   </>;
 }
 
-export function SettingsNavigation({ page, onNavigate, onSection, developerMode = false }) {
+export function SettingsNavigation({ page, onNavigate, onSection, developerMode = false, liquidGlassActive = false }) {
   const [expanded, setExpanded] = useState(null);
   const navigate = id => {
     setExpanded(current => current === id || id === "accessibility" ? null : id);
@@ -54,7 +54,7 @@ export function SettingsNavigation({ page, onNavigate, onSection, developerMode 
     setExpanded(id);
     onSection(id, index);
   };
-  const group = id => ({ id, active: page === id, expanded: expanded === id, onNavigate: navigate, onSection: section });
+  const group = id => ({ id, active: page === id, expanded: expanded === id, onNavigate: navigate, onSection: section, liquidGlassActive });
   return <nav id="sidebar-nav" className="sidebar-nav" aria-label="Settings">
     <span className="nav-group-label">Application</span>
     <NavigationGroup {...group("preferences")} label="Preferences" sections={preferenceLabels}>

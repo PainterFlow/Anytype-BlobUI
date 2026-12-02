@@ -35,6 +35,9 @@ import { bindVisibilityField } from "../shared/visibility-field-controller.js";
 import { ControllersProvider } from "../state/controllers-context.jsx";
 import { DeveloperGuideReader, MarkdownImageViewer, MarkdownView } from "../screens/documentation.jsx";
 import { ComponentCatalog } from "../screens/component-catalog.jsx";
+import "../liquid-glass-experiment.css";
+
+const LiquidGlassExperiment = React.lazy(() => import("../liquid-glass-experiment.jsx"));
 
 const objectMentionsController = createObjectMentionsController();
 const codexController = createCodexController({ objectMentions: objectMentionsController });
@@ -89,7 +92,7 @@ function useSettingsApplication() {
 function SettingsScreens() {
   useSettingsApplication();
   const { page, preferenceTab, calendarTab, kanbanTab, advancedTab, settingsFields, customThemes, themeDirectory, customThemeDisabled, saveVisible, saveDisabled, discardDisabled, saveBusy,
-    documentationOpened, releaseNotesMedia, logRows, logSeverity, copyLogsCopied, logOpen, helpOpen, shortcutRows, creditsOpen, restartVisible, restartDisabled, developerModeDisabled, kanbanStyle, kanbanStyleDisabled, startupMode, startupModeDisabled, releaseChannel = "release", releaseChannelDisabled = true, backgroundExperiment, backgroundExperimentDisabled, fullscreenExperiment, fullscreenExperimentDisabled, liquidGlassExperiment, liquidGlassExperimentDisabled,
+    documentationOpened, releaseNotesMedia, logRows, logSeverity, copyLogsCopied, logOpen, helpOpen, shortcutRows, creditsOpen, restartVisible, restartDisabled, developerModeDisabled, kanbanStyle, kanbanStyleDisabled, startupMode, startupModeDisabled, releaseChannel = "release", releaseChannelDisabled = true, backgroundExperiment, backgroundExperimentDisabled, fullscreenExperiment, fullscreenExperimentDisabled, liquidGlassExperiment, liquidGlassExperimentDisabled, liquidGlassActive,
     blobuiVersionLabel, anytypeVersionLabel, updateNowVisible, updateNowDisabled, updateNowTitle,
     updateVersionText, updateStatusText, updateStatusError, checkUpdatesLabel, checkUpdatesDisabled,
     updaterControlsDisabled, automaticUpdatesChecked, automaticChecksChecked, backupActionsDisabled, blobBackupStatusText, blobBackupStatusError,
@@ -113,17 +116,19 @@ function SettingsScreens() {
     onUninstall: () => app?.openUninstallConfirmation(),
   };
   return <>
+    {liquidGlassActive ? <React.Suspense fallback={null}><LiquidGlassExperiment /></React.Suspense> : null}
     <Titlebar backgroundExperiment={backgroundExperiment} fullscreenExperiment={fullscreenExperiment} />
     <Onboarding />
     <Credits open={creditsOpen} />
     <div className="app-shell" id="settings-shell">
       <Sidebar navigation={<SettingsNavigation page={page} onNavigate={name => app?.showSettingsPage(name)}
-        onSection={(name, index) => app?.openSection(name, index)} developerMode={settingsFields["developer-mode"] === true} />}
+        onSection={(name, index) => app?.openSection(name, index)} developerMode={settingsFields["developer-mode"] === true} liquidGlassActive={liquidGlassActive} />}
         saveVisible={saveVisible} saveDisabled={saveDisabled} discardDisabled={discardDisabled} saveBusy={saveBusy}
         logRows={logRows} logSeverity={logSeverity} copyLogsCopied={copyLogsCopied} logOpen={logOpen} helpOpen={helpOpen}
         updateNowVisible={updateNowVisible} updateNowDisabled={updateNowDisabled} updateNowTitle={updateNowTitle}
         onUpdateNow={() => app?.applyUpdate()} blobuiVersionLabel={blobuiVersionLabel} anytypeVersionLabel={anytypeVersionLabel}
         restartVisible={restartVisible} restartDisabled={restartDisabled} onRestart={() => app?.requestRestart()}
+        onToggleLogs={() => app?.toggleLogs()} onToggleHelp={() => app?.toggleHelp()} liquidGlassActive={liquidGlassActive}
         onSave={() => app?.save()} onDiscard={() => app?.openDiscardConfirmation()} />
       <main className="main-content">
         <section className="page-content" aria-labelledby="page-title">

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Button, Checkbox, CopyIcon, CopySuccessIcon } from "../shared/settings-controls.jsx";
+import { AdaptiveSidebarActionButton } from "../shared/liquid-glass-adaptive.jsx";
 import { HelpTooltip } from "../shared/help-tooltip.jsx";
 import { loadMarkdownFile, MarkdownView } from "./documentation.jsx";
 
@@ -273,26 +274,40 @@ export function Onboarding() {
   </section>;
 }
 
+const sidebarActionIcons = {
+  save: <svg className="action-icon save-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8" /></svg>,
+  discard: <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8V3m0 5h5M4.3 7.8A7 7 0 1 1 4 12" /></svg>,
+  update: <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16h12" /></svg>,
+  restart: <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 5.5v4h-4M15.8 9.2a6 6 0 1 0-.7 4" /></svg>,
+  help: <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.25" /><circle cx="10" cy="6.4" r=".85" fill="currentColor" stroke="none" /><path d="M10 9v5" /></svg>,
+};
+
+function sidebarLogIcon(severity) {
+  return <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true">{severity === "error" || severity === "warning" ? <><path d="M10 4v8" strokeWidth="3" /><circle cx="10" cy="16" r="1.5" fill="currentColor" stroke="none" /></> : <path d="M7 5h10M7 10h10M7 15h10M3 5h.01M3 10h.01M3 15h.01" />}</svg>;
+}
+
 export function Sidebar({ navigation, saveVisible, saveDisabled, discardDisabled, saveBusy, onSave, onDiscard, logRows, logSeverity, copyLogsCopied = false, logOpen = false, helpOpen = false,
   updateNowVisible = false, updateNowDisabled = false, updateNowTitle = "Update now", onUpdateNow,
-  restartVisible = false, restartDisabled = false, onRestart,
+  restartVisible = false, restartDisabled = false, onRestart, onToggleLogs, onToggleHelp, liquidGlassActive = false,
   blobuiVersionLabel = "BlobUI version", anytypeVersionLabel = "Anytype version" }) {
   return <aside className="sidebar" aria-label="Settings navigation">
     {navigation}
     <div className="sidebar-bottom"><div id="sidebar-actions" className="sidebar-actions">
-      <Button id="save-button" className={"sidebar-action save-button" + (saveBusy ? " busy" : "")} title="Save changes" hidden={!saveVisible} disabled={saveDisabled} onClick={onSave}><svg className="action-icon save-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8" /></svg><span className="save-spinner" aria-hidden="true" /><span className="save-label sr-only">{saveBusy ? "Saving…" : "Save changes"}</span></Button>
-      <Button id="discard-button" className="sidebar-action discard-button" title="Undo changes" aria-label="Undo changes" hidden={!saveVisible} disabled={discardDisabled} onClick={onDiscard}><svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8V3m0 5h5M4.3 7.8A7 7 0 1 1 4 12" /></svg></Button>
-      <Button id="update-now-button" className="sidebar-action update-now-button" title={updateNowTitle} aria-label={updateNowTitle} hidden={!updateNowVisible} disabled={updateNowDisabled} onClick={onUpdateNow}><svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16h12" /></svg></Button>
-      <Button id="restart-button" className="sidebar-action restart-button" title="Restart BlobUI" aria-label="Restart BlobUI" hidden={!restartVisible} disabled={restartDisabled} onClick={onRestart}><svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 5.5v4h-4M15.8 9.2a6 6 0 1 0-.7 4" /></svg></Button>
+      <AdaptiveSidebarActionButton liquidGlassActive={liquidGlassActive} id="save-button" className={"sidebar-action save-button" + (saveBusy ? " busy" : "")} title="Save changes" aria-label={saveBusy ? "Saving changes" : "Save changes"} hidden={!saveVisible} disabled={saveDisabled} loading={saveBusy} onClick={onSave} icon={sidebarActionIcons.save}
+        normalContent={<>{sidebarActionIcons.save}<span className="save-spinner" aria-hidden="true" /><span className="save-label sr-only">{saveBusy ? "Saving…" : "Save changes"}</span></>} />
+      <AdaptiveSidebarActionButton liquidGlassActive={liquidGlassActive} id="discard-button" className="sidebar-action discard-button" title="Undo changes" aria-label="Undo changes" hidden={!saveVisible} disabled={discardDisabled} onClick={onDiscard} icon={sidebarActionIcons.discard} normalContent={sidebarActionIcons.discard} />
+      <AdaptiveSidebarActionButton liquidGlassActive={liquidGlassActive} id="update-now-button" className="sidebar-action update-now-button" title={updateNowTitle} aria-label={updateNowTitle} hidden={!updateNowVisible} disabled={updateNowDisabled} onClick={onUpdateNow} icon={sidebarActionIcons.update} normalContent={sidebarActionIcons.update} />
+      <AdaptiveSidebarActionButton liquidGlassActive={liquidGlassActive} id="restart-button" className="sidebar-action restart-button" title="Restart BlobUI" aria-label="Restart BlobUI" hidden={!restartVisible} disabled={restartDisabled} onClick={onRestart} icon={sidebarActionIcons.restart} normalContent={sidebarActionIcons.restart} />
       <div className="log-control" id="log-control" hidden={logRows.length === 0}>
-        <Button id="log-button" className="sidebar-action log-button" title={logSeverity === "error" ? "Logs contain errors" : logSeverity === "warning" ? "Logs contain warnings" : "Logs"} aria-expanded={String(logOpen)} aria-controls="log-popup" hidden={logRows.length === 0} data-severity={logSeverity}><svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true">{logSeverity === "error" || logSeverity === "warning" ? <><path d="M10 4v8" strokeWidth="3" /><circle cx="10" cy="16" r="1.5" fill="currentColor" stroke="none" /></> : <path d="M7 5h10M7 10h10M7 15h10M3 5h.01M3 10h.01M3 15h.01" />}</svg><span id="log-label" className="sr-only">{logSeverity === "error" ? "Errors and logs" : logSeverity === "warning" ? "Warnings and logs" : "Logs"}</span></Button>
+        <AdaptiveSidebarActionButton liquidGlassActive={liquidGlassActive} id="log-button" className="sidebar-action log-button" title={logSeverity === "error" ? "Logs contain errors" : logSeverity === "warning" ? "Logs contain warnings" : "Logs"} aria-label={logSeverity === "error" ? "Errors and logs" : logSeverity === "warning" ? "Warnings and logs" : "Logs"} aria-expanded={String(logOpen)} aria-controls="log-popup" hidden={logRows.length === 0} data-severity={logSeverity} onClick={onToggleLogs} icon={sidebarLogIcon(logSeverity)}
+          normalContent={<>{sidebarLogIcon(logSeverity)}<span id="log-label" className="sr-only">{logSeverity === "error" ? "Errors and logs" : logSeverity === "warning" ? "Warnings and logs" : "Logs"}</span></>} />
         <section id="log-popup" className="log-popup" aria-labelledby="log-title" hidden={!logOpen}>
           <div className="log-heading"><h2 id="log-title">Logs</h2><div className="log-heading-actions"><Button id="copy-logs" className="copy-logs" aria-label={copyLogsCopied ? "Logs copied" : "Copy all logs"} title={copyLogsCopied ? "Logs copied" : "Copy all logs"} data-copied={String(copyLogsCopied)}><CopyIcon /><CopySuccessIcon /></Button><Button id="clear-logs" className="clear-logs" aria-label="Clear logs"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg></Button></div></div>
           <div id="log-entries" className="log-entries" role="log" aria-live="polite">{logRows.map(({ text, level }, index) => <p key={index} className={"log-entry " + level}>{text}</p>)}</div><span id="copy-status" className="sr-only" role="status" />
         </section>
       </div>
       <div className="help-control" id="help-control">
-        <Button id="help-button" className="sidebar-action help-button" title="Help" aria-label="Help" aria-expanded={String(helpOpen)} aria-controls="help-popup"><svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.25" /><circle cx="10" cy="6.4" r=".85" fill="currentColor" stroke="none" /><path d="M10 9v5" /></svg></Button>
+        <AdaptiveSidebarActionButton liquidGlassActive={liquidGlassActive} id="help-button" className="sidebar-action help-button" title="Help" aria-label="Help" aria-expanded={String(helpOpen)} aria-controls="help-popup" onClick={onToggleHelp} icon={sidebarActionIcons.help} normalContent={sidebarActionIcons.help} />
         <section id="help-popup" className="help-popup" aria-label="Help" hidden={!helpOpen}>
           <Button id="help-whats-new" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 12 7l4.8.5-3.6 3.2 1 4.8-4.2-2.5-4.2 2.5 1-4.8-3.6-3.2L8 7z" /></svg><span>What’s New?</span></Button>
           <Button id="help-dev-guide" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.9 3.5a5.2 5.2 0 0 0-6.7 6.3l-5.8 5.8a1.6 1.6 0 0 0 2.3 2.3l5.8-5.8a5.2 5.2 0 0 0 6.3-6.7l-3.2 3.2-2.6-2.6z" /></svg><span>Dev Guide</span></Button>

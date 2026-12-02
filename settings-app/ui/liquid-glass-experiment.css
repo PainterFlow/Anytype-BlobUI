@@ -1,0 +1,71 @@
+:root[data-liquid-glass="enabled"] {
+  --liquid-glass-edge: color-mix(in srgb, var(--text) 15%, transparent);
+  --lg-fill: var(--accent);
+  --lg-foreground: var(--text);
+  --lg-muted: var(--text-secondary);
+  --lg-glass: color-mix(in srgb, var(--input-bg) 58%, transparent);
+  --lg-field-glass: color-mix(in srgb, var(--input-bg) 66%, transparent);
+  --lg-field-glass-active: color-mix(in srgb, var(--input-bg) 86%, transparent);
+  --lg-highlight: var(--active);
+  --lg-selection: var(--active);
+  --lg-edge: var(--liquid-glass-edge);
+  --lg-ring: var(--accent);
+  --lg-blur: 14px;
+  --lg-rim-shine: .18;
+  --lg-glass-depth: .12;
+  --lg-glass-dispersion: .12;
+}
+
+.liquid-glass-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.liquid-glass-sidebar-material {
+  position: absolute;
+  top: 36px;
+  bottom: 0;
+  left: 0;
+  display: block;
+  width: var(--sidebar-width);
+  border-radius: 0;
+}
+
+:root[data-liquid-glass="enabled"] .app-shell,
+:root[data-liquid-glass="enabled"] .sidebar {
+  background: transparent;
+}
+
+:root[data-liquid-glass="enabled"] .app-shell {
+  position: relative;
+  z-index: 1;
+}
+
+:root[data-liquid-glass="enabled"] .liquid-glass-nav-button {
+  transition: background-color .14s ease;
+}
+
+:root[data-liquid-glass="enabled"] .liquid-glass-nav-button:hover {
+  background: var(--lg-highlight);
+}
+
+:root[data-liquid-glass="enabled"] .liquid-glass-nav-button.active {
+  background: var(--lg-selection);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button {
+  flex: none;
+  background-color: var(--lg-glass);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button::before {
+  content: none;
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button[aria-expanded="true"] {
+  background-color: var(--lg-glass-active);
+}
