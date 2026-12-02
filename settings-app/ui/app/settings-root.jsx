@@ -16,8 +16,8 @@ import "../reload-controller.js";
 import "../space-catalog.js";
 import "../low-level-settings.js";
 import "../formula-page.js";
-import "../object-mentions.js";
-import "../codex-page.js";
+import { createObjectMentionsController } from "../object-mentions.js";
+import { createCodexController } from "../codex-page.js";
 import React, { useLayoutEffect, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -35,14 +35,18 @@ import { ControllersProvider } from "../state/controllers-context.jsx";
 import { DeveloperGuideReader, MarkdownImageViewer, MarkdownView } from "../screens/documentation.jsx";
 import { ComponentCatalog } from "../screens/component-catalog.jsx";
 
+const objectMentionsController = createObjectMentionsController();
+const codexController = createCodexController({ objectMentions: objectMentionsController });
 const controllers = {
   anyblobDraft: createAnyblobDraft(),
   calendar: null,
   formula: window.BlobUI.FormulaPage,
-  codex: window.BlobUI.CodexPage,
-  objectMentions: window.BlobUI.ObjectMentions,
+  codex: codexController,
+  objectMentions: objectMentionsController,
   appReload: null,
 };
+window.BlobUI.CodexPage = codexController;
+window.BlobUI.ObjectMentions = objectMentionsController;
 window.BlobUI.AnyblobDraft = controllers.anyblobDraft;
 window.marked = marked;
 const calendarController = createCalendarController();
