@@ -1,144 +1,14 @@
-import { createAnyblobDraft } from "./anyblob-draft.js";
-import marked from "./vendor/marked.umd.js";
-import "./visibility-field.js";
-import "./modal.js";
-import "./saved-state.js";
-import "./edit-session.js";
-import "./video-player.js";
-import "./markdown.js";
-import "./markdown-media.js";
-import "./scrollbar.js";
-import "./log-store.js";
-import "./external-links.js";
-import "./calculator-math.js";
-import "./view-catalog.js";
-import "./reload-controller.js";
-import "./space-catalog.js";
-import "./low-level-settings.js";
-import "./formula-page.js";
-import "./object-mentions.js";
-import "./codex-page.js";
-import React, { useSyncExternalStore } from "react";
+import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { Accessibility, CalendarEvents, KanbanViews, Preferences } from "./screens/preferences-accessibility.jsx";
-import { Advanced } from "./screens/advanced.jsx";
-import { CalculationEditor } from "./screens/kanban-calculations.jsx";
-import { AppDialogs, Onboarding, Sidebar, Titlebar } from "./screens/shell.jsx";
-import { SettingsNavigation } from "./screens/settings-navigation.jsx";
-import { CodexPage } from "./screens/codex-page.jsx";
-import { createCalendarController } from "./calendar-controller.js";
-import { createSettingsView, pageTitles } from "./state/settings-view.js";
-import { startSettingsApp } from "./app.js";
-import { createNativeService } from "./native-service.js";
-import { ControllersProvider } from "./state/controllers-context.jsx";
-import { DeveloperGuideReader, MarkdownImageViewer, MarkdownView } from "./screens/documentation.jsx";
+import { SettingsRoot } from "./app/settings-root.jsx";
 import { ComponentCatalog } from "./screens/component-catalog.jsx";
-
-const controllers = {
-  anyblobDraft: createAnyblobDraft(),
-  calendar: null,
-  formula: window.BlobUI.FormulaPage,
-  codex: window.BlobUI.CodexPage,
-  objectMentions: window.BlobUI.ObjectMentions,
-  appReload: null,
-};
-window.BlobUI.AnyblobDraft = controllers.anyblobDraft;
-window.marked = marked;
-const calendarController = createCalendarController();
-controllers.calendar = calendarController;
-window.BlobUI.CalendarPage = calendarController;
-const view = createSettingsView();
-const updateView = patch => flushSync(() => view.update(patch));
-let app;
-
-function SettingsScreens() {
-  const { page, preferenceTab, calendarTab, kanbanTab, advancedTab, settingsFields, customThemes, themeDirectory, customThemeDisabled, saveVisible, saveDisabled, discardDisabled, saveBusy,
-    documentationOpened, releaseNotesMedia, logRows, logSeverity, copyLogsCopied, shortcutRows, kanbanStyle, kanbanStyleDisabled, startupMode, startupModeDisabled, releaseChannel = "release", releaseChannelDisabled = true, backgroundExperiment, backgroundExperimentDisabled, fullscreenExperiment, fullscreenExperimentDisabled,
-    blobuiVersionLabel, anytypeVersionLabel, updateNowVisible, updateNowDisabled, updateNowTitle,
-    updateVersionText, updateStatusText, updateStatusError, checkUpdatesLabel, checkUpdatesDisabled,
-    updaterControlsDisabled, automaticUpdatesChecked, automaticChecksChecked, backupActionsDisabled, blobBackupStatusText, blobBackupStatusError,
-    installDirectoryValue, installDirectoryDisabled, installDirectoryInvalid, installDirectoryBusy, clearCacheDisabled, uninstallDisabled, updaterSettingsError } =
-    useSyncExternalStore(view.subscribe, view.getSnapshot);
-  const settingsProps = { values: settingsFields, onChange: (id, value) => app?.changeSettingField(id, value) };
-  const appSettings = {
-    updateVersionText, updateStatusText, updateStatusError, checkUpdatesLabel, checkUpdatesDisabled,
-    updaterControlsDisabled, automaticUpdatesChecked, automaticChecksChecked, backupActionsDisabled, blobBackupStatusText, blobBackupStatusError,
-    installDirectoryValue, installDirectoryDisabled, installDirectoryInvalid, installDirectoryBusy, clearCacheDisabled, uninstallDisabled, updaterSettingsError,
-  };
-  const appSettingsActions = {
-    onCheckUpdates: () => app?.checkUpdatesAction(),
-    onAutomaticUpdatesChange: checked => app?.changeUpdaterSetting("automaticUpdatesEnabled", checked),
-    onAutomaticChecksChange: checked => app?.changeUpdaterSetting("automaticChecksEnabled", checked),
-    onCreateBlobBackup: () => app?.createBlobBackup(),
-    onImportBlobBackup: () => app?.importBlobBackup(),
-    onSelectAnytypeFolder: () => app?.selectAnytypeFolder(),
-    onInstallDirectoryInput: value => app?.changeInstallDirectory(value),
-    onClearCache: () => app?.clearCache(),
-    onUninstall: () => app?.openUninstallConfirmation(),
-  };
-  return <>
-    <Titlebar backgroundExperiment={backgroundExperiment} fullscreenExperiment={fullscreenExperiment} />
-    <Onboarding />
-    <div className="app-shell" id="settings-shell">
-      <Sidebar navigation={<SettingsNavigation page={page} onNavigate={name => app?.showSettingsPage(name)}
-        onSection={(name, index) => app?.openSection(name, index)} />}
-        saveVisible={saveVisible} saveDisabled={saveDisabled} discardDisabled={discardDisabled} saveBusy={saveBusy}
-        logRows={logRows} logSeverity={logSeverity} copyLogsCopied={copyLogsCopied}
-        updateNowVisible={updateNowVisible} updateNowDisabled={updateNowDisabled} updateNowTitle={updateNowTitle}
-        onUpdateNow={() => app?.applyUpdate()} blobuiVersionLabel={blobuiVersionLabel} anytypeVersionLabel={anytypeVersionLabel}
-        onSave={() => app?.save()} onDiscard={() => app?.openDiscardConfirmation()} />
-      <main className="main-content">
-        <section className="page-content" aria-labelledby="page-title">
-          <div className="settings-content">
-            <header className="page-heading"><h1 id="page-title" tabIndex="-1">{pageTitles[page]}</h1></header>
-            <div id="preferences-page" className="settings-page" hidden={page !== "preferences"}>
-              <Preferences {...settingsProps} customThemes={customThemes} themeDirectory={themeDirectory} customThemeDisabled={customThemeDisabled}
-                selectedTab={preferenceTab} onSelectTab={index => view.update({ preferenceTab: index })} />
-            </div>
-            <div id="accessibility-page" className="settings-page" hidden={page !== "accessibility"}><Accessibility {...settingsProps} /></div>
-            <div id="calendar-events-page" className="settings-page" hidden={page !== "calendar-events"}>
-              <CalendarEvents {...settingsProps} selectedTab={calendarTab} onSelectTab={index => app?.selectCalendarTab(index)} controller={calendarController} />
-            </div>
-            <div id="kanban-views-page" className="settings-page" hidden={page !== "kanban-views"}>
-              <KanbanViews {...settingsProps} selectedTab={kanbanTab} onSelectTab={index => app?.selectKanbanTab(index)}
-                kanbanStyle={kanbanStyle} kanbanStyleDisabled={kanbanStyleDisabled || page !== "kanban-views" || kanbanTab !== 0}
-                onKanbanStyleChange={value => app?.changeKanbanStyle(value)} formulaController={controllers.formula} />
-            </div>
-            <div id="advanced-page" className="settings-page" hidden={page !== "advanced"}><Advanced startupMode={startupMode} startupModeDisabled={startupModeDisabled} onStartupModeChange={value => app?.changeStartupMode(value)} releaseChannel={releaseChannel} releaseChannelDisabled={releaseChannelDisabled} onReleaseChannelChange={value => app?.changeReleaseChannel(value)} backgroundExperiment={backgroundExperiment} backgroundExperimentDisabled={backgroundExperimentDisabled} onBackgroundExperimentChange={value => app?.changeBackgroundExperiment(value)} fullscreenExperiment={fullscreenExperiment} fullscreenExperimentDisabled={fullscreenExperimentDisabled} onFullscreenExperimentChange={value => app?.changeFullscreenExperiment(value)} alwaysStartFullscreen={settingsFields["always-start-fullscreen"] === true} alwaysStartFullscreenDisabled={fullscreenExperiment !== "enable-full-screen"} onAlwaysStartFullscreenChange={checked => app?.changeSettingField("always-start-fullscreen", checked)} selectedTab={advancedTab} onSelectTab={index => app?.selectAdvancedTab(index)}
-              appSettings={appSettings} appSettingsActions={appSettingsActions} /></div>
-            <div id="codex-page" className="settings-page" hidden={page !== "codex"}><CodexPage /></div>
-          </div>
-        </section>
-        <div className="sr-only" id="save-status" role="status" aria-live="polite">
-          <span id="status-message">Loading your current settings…</span>
-        </div>
-      </main>
-    </div>
-    <AppDialogs formulaContent={<CalculationEditor controller={controllers.formula} />}
-      shortcutRows={shortcutRows} onShortcutCapture={action => app?.beginShortcutCapture(action)}
-      guideContent={documentationOpened ? <DeveloperGuideReader visible /> : null}
-      releaseContent={<MarkdownView id="release-notes-content" className="release-notes-content markdown-content"
-        role="region" aria-label="Release notes" tabIndex={0} {...releaseNotesMedia} />} />
-    <MarkdownImageViewer />
-  </>;
-}
 
 const root = createRoot(document.getElementById("settings-react-root"));
 const requestedWindow = new URLSearchParams(window.location.search).get("window");
 if (requestedWindow === "component-catalog") {
   flushSync(() => root.render(<ComponentCatalog />));
-  window.addEventListener("unload", () => root.unmount(), { once: true });
 } else {
-  flushSync(() => root.render(<ControllersProvider controllers={controllers}><SettingsScreens /></ControllersProvider>));
-  await import("./sidebar-resize.js");
-  app = startSettingsApp({ createNativeService, controllers, view: {
-    getSnapshot: view.getSnapshot,
-    update: updateView,
-    updateSettingsFields: patch => flushSync(() => view.updateSettingsFields(patch)),
-  } });
-  window.addEventListener("unload", () => {
-    app.dispose();
-    root.unmount();
-  }, { once: true });
+  flushSync(() => root.render(<SettingsRoot />));
 }
+window.addEventListener("unload", () => root.unmount(), { once: true });
