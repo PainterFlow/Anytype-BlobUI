@@ -1,58 +1,34 @@
-# BlobUI v1.6.0 - What's new?
+# BlobUI v1.7.0 - What's new?
 
-BlobUI v1.6.0 is finally introducing the long awaited MacOS support.
-In addition to that I have remade big parts of the UI with windowed mode being experimental right now.
+*insert random ah text*
 
 ## General
 
-- BlobUI, Anyblob and BlobUI CLI now all support MacOS. (User#pxlarified & User#PainterFlow)
+- Added Credits button in the info menu in the bottom right.
 
-### UI & Documentation Improvements
+## Introducing BlobUI Pages (Anytype browser extension) (v1.0.0)
 
-- Added documentation for kanban view calculations in the kanban view calculation child tab.
-- The onboarding experience and UI have now been remade.
-- Massive parts of the UI have been remade.
+- Supports Chromium based browsers and firefox based browsers.
+- Fixes things with Anytype pages and adds qol changes for Anytype pages.
+    - Change the font in Anytype pages.
+    - Switch between light and dark mode.
+    - Fixed some random UI bugs.
+- Sync bookmarks with Anytype.
 
-## Anyblob (v1.3.0 -> v1.4.0)
+## New Experiment: Liquid Glass UI
 
-- Now supports MacOS. (User#pxlarified & User#PainterFlow)
+- Uses [Glisse](https://glisse.kelvinzhang.com/) for accurate Liquid Glass UI.
 
-## BlobUI Headless CLI (v1.1.0)
-
-- Now supports MacOS. (User#pxlarified & User#PainterFlow)
+*Developers Note: This new UI is not intended to replace the current one, I just kinda want to try out Liquid Glass UI.*
 
 ## Developer Changelogs
 
-- Added MacOS versions of all scripts & test scripts.
-- Added dev docs for making your own custom theme in the section for custom themes under the preferences tab.
-- You can now clear the cache in Advanced Settings -> App Settings.
-
-### UI Improvements
-
-- Added re-usable checkmark type.
-- Added new button style that has no button shape until hovered, with the disabled variant just having darker text/icons.
-- Added new re-usable preview card UI element that is only used in onboarding right now.
-- List views are now generalized and detached from kanban views.
-- List views have a lot more capabilities.
-- Selections have been remade in the backend.
-- Added Icons to a variety of elements.
-- New Advanced Selector UI element.  
-- Moved more UI to ReactJS.
-- Improved tab navigation in some places.
-- Remade App Settings tab UI and brought it in line with the rest of the UI.
-- Experimental Settings now show warnings and explanations.
-
-### Experimental: Re-introduce Fullscreen
-
-- Variant 1: Fixes resizing bugs with the UI.
-- Variant 2: Adds the fullscreen button back alongside with F11 and a setting to start the app in windowed mode.
+- Moved a lot more stuff from JS to ReactJS and Rust.
 
 ## Bugfixes
 
-- N/A: `Alt+r` does not recalculate kanban calculation view results.
-- N/A: A variety of issues with settings migration have been fixed.
-- Issue#128: Agents guide restriction is not working in some cases.
-- Issue#124: Random warning in v1.5.0 changelogs.
+- Issue#131: The roundness of corners is not universal.
+- Issue#130: `Changelogs.md` is the only capitalized markdown file.
 
 ---
 *Developers Note: All changes without explicitly denoted credits are made by User#PainterFlow.*
