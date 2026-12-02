@@ -6,37 +6,26 @@ function serviceFor(tauri, onMetadataError = () => {}) {
   return createNativeService({ tauri, onMetadataError });
 }
 
-test('native service deduplicates metadata reads and tracks their promises', async () => {
-  let resolveRead;
+test('native service tracks concurrent metadata reads without duplicating backend cache policy', async () => {
+  const resolves = [];
   let calls = 0;
-  const service = serviceFor({ core: { invoke() { calls++; return new Promise(resolve => { resolveRead = resolve; }); } } });
+  const service = serviceFor({ core: { invoke() { calls++; return new Promise(resolve => { resolves.push(resolve); }); } } });
   const first = service.invoke('discover_kanban_views', { spaceId: 'full-space-id' });
-  const duplicate = service.invoke('discover_kanban_views', { spaceId: 'full-space-id' });
-  assert.equal(first, duplicate);
+  const second = service.invoke('discover_kanban_views', { spaceId: 'full-space-id' });
+  assert.notEqual(first, second);
   await Promise.resolve();
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
   assert.equal(service.metadataPending.has(first), true);
-  resolveRead({ views: [] });
+  assert.equal(service.metadataPending.has(second), true);
+  resolves[0]({ views: [] });
   assert.deepEqual(await first, { views: [] });
   await Promise.resolve();
+  assert.equal(service.metadataPending.has(first), false);
+  assert.equal(service.metadataPending.has(second), true);
+  resolves[1]({ views: ['current'] });
+  assert.deepEqual(await second, { views: ['current'] });
+  await Promise.resolve();
   assert.equal(service.metadataPending.size, 0);
-});
-
-test('connection changes invalidate in-flight metadata and allow a new request', async () => {
-  const resolves = [];
-  const service = serviceFor({ core: { invoke(name) {
-    if (name === 'discover_codex_spaces') return new Promise(resolve => resolves.push(resolve));
-    return Promise.resolve(null);
-  } } });
-  const stale = service.invoke('discover_codex_spaces');
-  await Promise.resolve();
-  await service.invoke('configure_connection', { connection: { enabled: true } });
-  const current = service.invoke('discover_codex_spaces');
-  await Promise.resolve();
-  resolves[0]([]);
-  await assert.rejects(stale, /saved Anytype connection changed/);
-  resolves[1](['space']);
-  assert.deepEqual(await current, ['space']);
 });
 
 test('native events are injectable and metadata errors reach the caller', async () => {

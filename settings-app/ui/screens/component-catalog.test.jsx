@@ -127,4 +127,26 @@ describe("Component catalog", () => {
     expect(screen.getByRole("dialog", { name: "Apply sample change?" })).toBeTruthy();
     expect(page.inert).toBe(true);
   });
+
+  it("owns disclosure visibility and focus safety in React with reduced motion", () => {
+    setMotionApis(true);
+    document.documentElement.dataset.reducedMotion = "true";
+    render(<ComponentCatalog onClose={() => {}} />);
+    const toggle = screen.getByRole("button", { name: "Reusable panel content" });
+    const panel = document.getElementById("catalog-disclosure-panel");
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hidden).toBe(false);
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.hidden).toBe(true);
+    expect(panel.hasAttribute("inert")).toBe(true);
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hidden).toBe(false);
+    expect(panel.hasAttribute("inert")).toBe(false);
+    expect(panel.dataset.disclosureState).toBe("open");
+  });
 });

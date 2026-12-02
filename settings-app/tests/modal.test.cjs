@@ -1,7 +1,5 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const { closeOpenModals, createModalController } = require('../ui/shared/modal-controller.js');
 
 function createModalHarness() {
   const keydownHandlers = [];
@@ -12,6 +10,11 @@ function createModalHarness() {
     documentElement: { dataset: {} },
     addEventListener(name, handler) {
       if (name === 'keydown') keydownHandlers.push(handler);
+    },
+    removeEventListener(name, handler) {
+      if (name !== 'keydown') return;
+      const index = keydownHandlers.indexOf(handler);
+      if (index >= 0) keydownHandlers.splice(index, 1);
     },
   };
   const window = {
@@ -40,6 +43,7 @@ function createModalHarness() {
       };
     }
     addEventListener(name, handler) { this.handlers[name] = handler; }
+    removeEventListener(name) { delete this.handlers[name]; }
     getAttribute(name) { return this.attributes[name] ?? null; }
     setAttribute(name, value) { this.attributes[name] = value; }
     closest(selector) {
@@ -60,8 +64,8 @@ function createModalHarness() {
     pending.forEach((handler) => handler());
   }
 
+  window.document = document;
   const context = { document, window, TypeError };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/modal.js'), 'utf8'), context);
 
   function createController({ target, initialFocus, fallbackFocus, inertTargets = [] } = {}) {
     const backdrop = new FakeElement();
@@ -70,12 +74,13 @@ function createModalHarness() {
     dialog.attributes.tabindex = '-1';
     const controls = [new FakeElement(dialog), new FakeElement(dialog), new FakeElement(dialog)];
     dialog.focusable = controls;
-    const controller = context.window.BlobUI.createModalController({
+    const controller = createModalController({
       backdrop,
       dialog,
       initialFocus: initialFocus === undefined ? controls[0] : initialFocus(controls),
       fallbackFocus,
       inertTargets,
+      environment: window,
     });
     if (target) document.activeElement = target;
     return { backdrop, dialog, controls, controller };
@@ -166,6 +171,9 @@ backdropHarness.controller.open();
 backdropHarness.backdrop.handlers.pointerdown({ target: backdropHarness.backdrop });
 assert.equal(backdropHarness.backdrop.classList.contains('is-closing'), true, 'Backdrop click dismisses the modal.');
 
+[controller, fallbackHarness.controller, reducedHarness.controller, backdropHarness.controller]
+  .forEach(modal => modal.destroy());
+
 const closeAllHarness = createModalHarness();
 const sharedShell = new closeAllHarness.FakeElement();
 const firstModal = closeAllHarness.createController({ inertTargets: [sharedShell] });
@@ -173,11 +181,11 @@ const secondModal = closeAllHarness.createController({ inertTargets: [sharedShel
 firstModal.controller.open();
 secondModal.controller.open();
 assert.equal(sharedShell.inert, true);
-assert.equal(closeAllHarness.context.window.BlobUI.closeOpenModals({ restoreFocus: false }), true);
+assert.equal(closeOpenModals({ restoreFocus: false }), true);
 closeAllHarness.flushTimers();
 assert.equal(firstModal.backdrop.hidden, true, 'The shared close control closes the first modal.');
 assert.equal(secondModal.backdrop.hidden, true, 'The shared close control closes the nested modal.');
 assert.equal(sharedShell.inert, false, 'Nested modals close in reverse order and restore the shell.');
-assert.equal(closeAllHarness.context.window.BlobUI.closeOpenModals({ restoreFocus: false }), false, 'No modal remains open after the shared close.');
+assert.equal(closeOpenModals({ restoreFocus: false }), false, 'No modal remains open after the shared close.');
 
 console.log('modal lifecycle tests passed');
