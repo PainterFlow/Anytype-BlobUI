@@ -1,8 +1,7 @@
 import React, { useState, useSyncExternalStore } from "react";
-import { PermissionPicker } from "../shared/permission-picker.jsx";
 import { Switch } from "../shared/settings-controls.jsx";
 import { ListView, ListViewCustomRow, ListViewToolbar } from "../shared/list-view.jsx";
-import { SelectorOptionIcon } from "../shared/select-picker.jsx";
+import { SelectPicker, SelectorOptionIcon } from "../shared/select-picker.jsx";
 
 const UI=()=>window.BlobUI;
 const access=[{value:"none",label:"No Access"},{value:"read",label:"Read Only"},{value:"readWrite",label:"Read-Write"},{value:"createDelete",label:"Create-Delete"}];
@@ -16,8 +15,8 @@ function SpaceRow({space,permission,disabled,onChange}) {
     <div className="codex-space-bottom">
       <label className="codex-files-label" htmlFor={`codex-files-${space.id}`}>Upload/delete files</label>
       <Switch id={`codex-files-${space.id}`} label="Upload/delete files" className="native-accent-control settings-row codex-files-switch" inputAttributes={{"aria-label":`Upload/delete files for ${description}`}} checked={value.filesEnabled} disabled={disabled} onChange={checked=>onChange({...value,filesEnabled:checked})} />
-      <PermissionPicker id={description} label="Access" options={access} value={value.access} disabled={disabled} onChange= {next=>onChange({...value,access:next})} />
-      <PermissionPicker id={description} label="Approval" options={approval} value={value.approval} disabled={disabled} onChange={next=>onChange({...value,approval:next})} />
+      <SelectPicker label={`Access for ${description}`} options={access} value={value.access} disabled={disabled} onChange={next=>onChange({...value,access:next})} rootClassName="permission-picker" menuClassName="permission-picker-menu" fixed />
+      <SelectPicker label={`Approval for ${description}`} options={approval} value={value.approval} disabled={disabled} onChange={next=>onChange({...value,approval:next})} rootClassName="permission-picker" menuClassName="permission-picker-menu" fixed />
     </div>
   </ListViewCustomRow>;
 }

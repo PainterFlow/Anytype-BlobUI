@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { FormulaPageView } from "../formula-page.jsx";
+import { KanbanCalculationsScreen } from "./kanban-calculations.jsx";
 import { SelectPicker } from "../shared/select-picker.jsx";
 import {
   Button,
@@ -283,7 +283,7 @@ export function KanbanViews({ values = {}, onChange, selectedTab, onSelectTab, k
     <SettingsSection className="settings-group kanban-calculations-page" aria-label="Kanban Calculations">
       <SettingsHeading title="Kanban calculations" helpDialogId="kanban-calc-guide-dialog"
         onHelpClick={() => { setGuideError(false); setGuideOpen(true); }} />
-      <FormulaPageView controller={formulaController} />
+      <KanbanCalculationsScreen controller={formulaController} />
       <SettingsDialog id="kanban-calc-guide-dialog" title="Kanban calculation guide" open={guideOpen}
         onClose={() => setGuideOpen(false)} className="release-notes-dialog">
         {guide ? <MarkdownView {...guide} className="release-notes-content markdown-content" />
