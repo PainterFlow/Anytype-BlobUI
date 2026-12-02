@@ -3,6 +3,9 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const closeOpenModals = ui.closeOpenModals || window.BlobUI?.closeOpenModals;
   const attachScrollbar = ui.attachScrollbar || window.BlobUI?.Scrollbar?.attach;
   const bindVisibilityFieldController = ui.bindVisibilityField || window.VisibilityField?.bind;
+  const createEditSessionController = ui.createEditSession || window.BlobUI?.createEditSession;
+  const createLogStoreController = ui.createLogStore || window.BlobUI?.LogStore?.create;
+  const isConnectionFailure = ui.isConnectionFailure || window.BlobUI?.LogStore?.isConnectionFailure;
   const removeListeners = [];
   let disposed = false;
   let appReload = null;
@@ -177,9 +180,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const discardButton = el("discard-button");
   const statusMessage = el("status-message");
   const logButton = el("log-button");
-  const logPopup = el("log-popup");
   const logEntries = el("log-entries");
-  const logStore = window.BlobUI.LogStore.create();
+  const logStore = createLogStoreController();
   let startupThemeDiagnosticMessages = null;
   let copyConfirmationTimer = null;
   let startupRefreshTimer = null;
@@ -278,7 +280,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   let defaultBannerPreview = "";
   let bannerReadGeneration = 0;
   let bannerReadPending = false;
-  const editSession = window.BlobUI.createEditSession({
+  const editSession = createEditSessionController({
     read: readEditSnapshot,
     restore: restoreEditSnapshot,
     equals: editSnapshotsEqual,
@@ -1118,7 +1120,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   function addLog(message, kind, occurrence) {
     if (disposed) return;
-    if (!hasSavedApiKey && window.BlobUI.LogStore.isConnectionFailure(message)) return;
+    if (!hasSavedApiKey && isConnectionFailure(message)) return;
     if (logStore.add(message, kind, occurrence)) updateLogView();
   }
 
@@ -1144,8 +1146,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   }
 
   function closeLogs(restoreFocus = false) {
-    logPopup.hidden = true;
-    logButton.setAttribute("aria-expanded", "false");
+    view.update({ logOpen: false });
     if (restoreFocus) logButton.focus();
   }
 
@@ -2595,24 +2596,22 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     save({ confirmKeyRemoval: true });
   });
   listen(logButton, "click", () => {
-    logPopup.hidden = !logPopup.hidden;
-    logButton.setAttribute("aria-expanded", String(!logPopup.hidden));
-    if (!logPopup.hidden) {
+    const open = !view.getSnapshot().logOpen;
+    view.update({ logOpen: open });
+    if (open) {
       updateLogsScrollbar();
       el("copy-logs").focus();
     }
   });
   const helpButton = el("help-button");
-  const helpPopup = el("help-popup");
   function closeHelp(restoreFocus = false) {
-    helpPopup.hidden = true;
-    helpButton.setAttribute("aria-expanded", "false");
+    view.update({ helpOpen: false });
     if (restoreFocus) helpButton.focus();
   }
   listen(helpButton, "click", () => {
-    helpPopup.hidden = !helpPopup.hidden;
-    helpButton.setAttribute("aria-expanded", String(!helpPopup.hidden));
-    if (!helpPopup.hidden) el("help-whats-new").focus();
+    const open = !view.getSnapshot().helpOpen;
+    view.update({ helpOpen: open });
+    if (open) el("help-whats-new").focus();
   });
   listen(document, "pointerdown", (event) => {
     if (!el("help-control").contains(event.target)) closeHelp();
@@ -3168,7 +3167,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       cancelOnboarding();
       return;
     }
-    if (event.key === "Escape" && !logPopup.hidden) {
+    if (event.key === "Escape" && view.getSnapshot().logOpen) {
       event.preventDefault();
       closeLogs(true);
     }
@@ -3289,7 +3288,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   featureControllers.codex.init({ invoke, listen: nativeService.listen, navigate: showSettingsPage, read: () => draft?.codexIntegration, readSaved: () => editSession.getBaseline()?.settings?.codexIntegration, onChange(value) { if (!draft) return; draft.codexIntegration = value; markDirty(); } });
   featureControllers.calendar?.init({ registerReload: appReload.register,
     onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error) });
-  featureControllers.formula.init({ onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error), onBusyChange(value) { saveBusy = value; updateSaveButton(); } });
+  featureControllers.formula.init({ createModalController, onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error), onBusyChange(value) { saveBusy = value; updateSaveButton(); } });
   window.appReady = false;
   listen(window, "focus", requestSavedRefresh);
   listen(window, "resize", () => { scheduleWindowSizeSave(); applyUiScale(); });

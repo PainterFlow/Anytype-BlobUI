@@ -315,7 +315,8 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   context.window.BlobUI = context.window.BlobUI || {};
   context.window.BlobUI.createModalController = options => modalController.createModalController({ ...options, environment: context.window });
   context.window.BlobUI.closeOpenModals = modalController.closeOpenModals;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/edit-session.js'), 'utf8'), context);
+  const { createEditSession } = require('../ui/state/edit-session.js');
+  context.window.BlobUI.createEditSession = createEditSession;
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/anyblob-draft.js'), 'utf8')
     .replace(/^export function /, 'function ') + '\nwindow.BlobUI.AnyblobDraft = createAnyblobDraft();', context);
   if (releaseNotesScenario) {
@@ -371,7 +372,8 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   context.window.BlobUI.Scrollbar = { attach: (container, contentSelector) => attachScrollbar(container, contentSelector, context.window) };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/reload-controller.js'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/saved-state.js'), 'utf8'), context);
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/log-store.js'), 'utf8'), context);
+  const logStoreModule = require('../ui/state/log-store.js');
+  context.window.BlobUI.LogStore = { create: logStoreModule.createLogStore, isConnectionFailure: logStoreModule.isConnectionFailure };
   context.createNativeService = require('../ui/native-service.js').createNativeService;
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/external-links.js'), 'utf8'), context);
   let viewState = { page: 'preferences', calendarTab: 0, kanbanTab: 0, releaseChannel: 'release', releaseChannelDisabled: true };
@@ -401,6 +403,14 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
       }
       if ('backgroundExperiment' in patch) { element('background-experiment').value = patch.backgroundExperiment; element('window-background').hidden = patch.backgroundExperiment === 'disabled'; }
       if ('copyLogsCopied' in patch) element('copy-logs').dataset.copied = String(patch.copyLogsCopied);
+      if ('logOpen' in patch) {
+        element('log-popup').hidden = !patch.logOpen;
+        element('log-button').setAttribute('aria-expanded', String(patch.logOpen));
+      }
+      if ('helpOpen' in patch) {
+        element('help-popup').hidden = !patch.helpOpen;
+        element('help-button').setAttribute('aria-expanded', String(patch.helpOpen));
+      }
       if ('startupMode' in patch) element('startup-mode').value = patch.startupMode;
       if ('startupModeDisabled' in patch) element('startup-mode').disabled = patch.startupModeDisabled;
       if ('kanbanStyle' in patch) element('kanban-view-style').value = patch.kanbanStyle;
