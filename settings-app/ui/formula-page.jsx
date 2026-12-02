@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { SelectPicker } from "./shared/select-picker.jsx";
-import { CatalogList, CatalogListRow, CatalogListToolbar, groupIntoSections } from "./shared/catalog-list.jsx";
+import { ListView, ListViewRow, ListViewToolbar, groupListIntoSections } from "./shared/list-view.jsx";
 
 /** React view for the saved Kanban view catalog. The controller owns discovery and persistence. */
 export function FormulaPageView({
@@ -26,18 +26,18 @@ export function FormulaPageView({
   const kindOf = view => view.kind === "Query" ? "query" : view.kind === "Collection" ? "collection" : "objectType";
   const matching = data.views.filter(view => (!kindFilters.length || kindFilters.includes(kindOf(view)))
     && [view.name, view.space, view.source, view.kind].filter(Boolean).join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  const sections = useMemo(() => groupIntoSections(matching, spaceEntries, view => view.target?.spaceId), [matching, spaceEntries]);
+  const sections = useMemo(() => groupListIntoSections(matching, spaceEntries, view => view.target?.spaceId), [matching, spaceEntries]);
 
   return <>
-    <CatalogListToolbar prefix="formula" searchLabel="Search Kanban views" query={query} onQueryChange={setQuery}
+    <ListViewToolbar prefix="formula" searchLabel="Search Kanban views" query={query} onQueryChange={setQuery}
       reloadLabel="Reload available views" onReload={reloadViews} locked={data.locked} busy={data.discovering}
       filterLabel="Filter by view type" filterMultiple filterCloseOnSelect={false} filterValue={kindFilters} onFilterChange={setKindFilters}
       filterOptions={[{ value: "objectType", label: "Object type" }, { value: "query", label: "Query" }, { value: "collection", label: "Collection" }]} />
     <p id="formula-storage-message" className="field-error" role="status" aria-live="polite" data-status={data.success ? "success" : "error"}>{data.message}</p>
     <fieldset id="formula-fields" aria-label="Kanban formulas" disabled={data.locked}>
       <div id="formula-contents">
-        <CatalogList sections={sections} emptyClassName="formula-empty-message" emptyMessage={query || kindFilters.length ? "No matching Kanban views." : data.loading || data.discovering ? "Loading Kanban views…" : "No accessible Kanban views found."}
-          renderItem={(view, index) => <CatalogListRow key={JSON.stringify(view.target || index)} icon={view.icon} title={view.name} meta={view.source}
+        <ListView sections={sections} emptyClassName="formula-empty-message" emptyMessage={query || kindFilters.length ? "No matching Kanban views." : data.loading || data.discovering ? "Loading Kanban views…" : "No accessible Kanban views found."}
+          renderItem={(view, index) => <ListViewRow key={JSON.stringify(view.target || index)} icon={view.icon} title={view.name} meta={view.source}
             warning={view.unsupported} active={!!view.active} onClick={event => selectView(view, event.currentTarget)} />} />
       </div>
     </fieldset>

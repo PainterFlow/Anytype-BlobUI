@@ -1,5 +1,5 @@
 import React, { useSyncExternalStore } from "react";
-import { AdvancedSelector } from "../shared/select-picker.jsx";
+import { SearchSelectPicker } from "../shared/select-picker.jsx";
 import { Switch } from "../shared/settings-controls.jsx";
 
 const UI=()=>window.BlobUI;
@@ -10,7 +10,7 @@ function FilteredTypesPicker({controller,state}) {
   const selectedLabels=state.sections.flatMap(section=>section.options).filter(option=>value.includes(option.value)).map(option=>option.label);
   const joined=selectedLabels.join(", ");
   const caption=selection.types.all&&selection.spaces.all?"All":joined.length<=44?joined||"None":`${selectedLabels.length} selected`;
-  return <AdvancedSelector label="Filtered Types" sections={state.sections} value={value} caption={caption}
+  return <SearchSelectPicker label="Filtered Types" sections={state.sections} value={value} caption={caption}
     rootClassName="mention-picker" menuClassName="mention-picker-menu" multiple closeOnSelect={false}
     placeholder="Search object types" emptyMessage="No object types match the search."
     onChange={values => controller.change(values)} />;
