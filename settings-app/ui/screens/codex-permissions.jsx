@@ -2,8 +2,8 @@ import React, { useState, useSyncExternalStore } from "react";
 import { Switch } from "../shared/settings-controls.jsx";
 import { ListView, ListViewCustomRow, ListViewToolbar } from "../shared/list-view.jsx";
 import { SelectPicker, SelectorOptionIcon } from "../shared/select-picker.jsx";
+import { useControllers } from "../state/controllers-context.jsx";
 
-const UI=()=>window.BlobUI;
 const access=[{value:"none",label:"No Access"},{value:"read",label:"Read Only"},{value:"readWrite",label:"Read-Write"},{value:"createDelete",label:"Create-Delete"}];
 const approval=[{value:"alwaysAsk",label:"Always Ask"},{value:"approveForMe",label:"Approve for me"},{value:"fullAccess",label:"Never Ask"}];
 
@@ -22,7 +22,7 @@ function SpaceRow({space,permission,disabled,onChange}) {
 }
 
 export function CodexPermissions() {
-  const controller=UI().CodexPage;
+  const controller=useControllers().codex;
   const state=useSyncExternalStore(controller.subscribePermissions,controller.getPermissionsSnapshot,controller.getPermissionsSnapshot);
   const api=controller.getSnapshot();
   const [query,setQuery]=useState("");

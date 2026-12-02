@@ -1,6 +1,7 @@
-export function startSettingsApp({ view, createNativeService, tauri = window.__TAURI__ }) {
+export function startSettingsApp({ view, createNativeService, controllers = null, tauri = window.__TAURI__ }) {
   const removeListeners = [];
   let disposed = false;
+  let appReload = null;
   function listen(target, type, handler, options) {
     if (!target) return;
     target.addEventListener(type, handler, options);
@@ -1429,7 +1430,7 @@ export function startSettingsApp({ view, createNativeService, tauri = window.__T
     window.BlobUI.CodexPage?.setLocked(settingsLocked || !draft);
     window.BlobUI.AnyblobDraft.setLocked(settingsLocked || !draft);
     window.BlobUI.CalendarPage?.setLocked(settingsLocked || !draft);
-    window.BlobUI.AppReload?.setLocked(settingsLocked || !draft);
+    appReload?.setLocked(settingsLocked || !draft);
     calendarColorsEnabled.disabled = settingsLocked || !draft || !window.appReady || calendarApiAvailability !== "available";
     if ((settingsLocked || !draft) && document.activeElement === kanbanViewStyle) el("page-title").focus();
     bannerImageInput.disabled = settingsLocked || bannerReadPending || !draft || !window.appReady;
@@ -1624,9 +1625,9 @@ export function startSettingsApp({ view, createNativeService, tauri = window.__T
       if (startupDelay) {
         startupRefreshTimer = window.setTimeout(() => {
           startupRefreshTimer = null;
-          if (!disposed) void window.BlobUI.AppReload.run({ checkUpdates: false, startup: true });
+          if (!disposed) void appReload.run({ checkUpdates: false, startup: true });
         }, startupDelay);
-      } else void window.BlobUI.AppReload.run({ checkUpdates: false, startup: true });
+      } else void appReload.run({ checkUpdates: false, startup: true });
     }
     if (state.ready && !onboardingCompletionPending) void showReleaseNotesOrContinue();
   }
@@ -2072,7 +2073,7 @@ export function startSettingsApp({ view, createNativeService, tauri = window.__T
       if (submittedConnection) {
         result = await invoke("configure_connection", { connection: submittedConnection });
         connectionSaved = true;
-        void window.BlobUI.AppReload.run();
+        void appReload.run();
         acceptAdvancedConnectionDraft(submittedConnection);
         editSession.commit({ connection: readConnectionBaseline() });
         window.BlobUI.FormulaPage.reload();
@@ -3233,10 +3234,10 @@ export function startSettingsApp({ view, createNativeService, tauri = window.__T
     window.BlobUI.CalendarPage?.destroy?.();
     window.BlobUI.FormulaPage?.destroy?.();
     window.BlobUI.CodexPage?.destroy?.();
-    window.BlobUI.AppReload?.destroy?.();
+    appReload?.destroy?.();
   }
 
-  window.BlobUI.AppReload = window.BlobUI.ReloadController.create({
+  appReload = window.BlobUI.ReloadController.create({
     onReload: ({ startup = false } = {}) => {
       if (!startup && startupRefreshTimer !== null) {
         window.clearTimeout(startupRefreshTimer);
@@ -3252,8 +3253,10 @@ export function startSettingsApp({ view, createNativeService, tauri = window.__T
     },
     onError: error => setStatus(String(error.message || error), "error", true, error),
   });
-  window.BlobUI.AppReload.register(({ checkUpdates }) => checkUpdates ? checkForUpdates(false) : undefined);
-  window.BlobUI.AppReload.register(async () => {
+  window.BlobUI.AppReload = appReload;
+  if (controllers) controllers.appReload = appReload;
+  appReload.register(({ checkUpdates }) => checkUpdates ? checkForUpdates(false) : undefined);
+  appReload.register(async () => {
     const result = await invoke("reload_custom_themes");
     const state = result?.state;
     if (!state) throw new Error("Custom themes could not be reloaded.");
@@ -3266,14 +3269,14 @@ export function startSettingsApp({ view, createNativeService, tauri = window.__T
     });
     if (result.cssRebuilt === false) setStatus("Custom theme CSS could not be rebuilt. Check Logs.", "error", false);
   });
-  window.BlobUI.AppReload.register(async () => {
+  appReload.register(async () => {
     const availability = await refreshCalendarApiAvailability(true);
     if (disposed || availability !== "available") return;
     await window.BlobUI.FormulaPage?.refreshResults?.(invoke);
   });
   window.BlobUI.AnyblobDraft.init({ invoke, onChange: updateSaveButton });
   window.BlobUI.CodexPage.init({ invoke, listen: nativeService.listen, navigate: showSettingsPage, read: () => draft?.codexIntegration, readSaved: () => editSession.getBaseline()?.settings?.codexIntegration, onChange(value) { if (!draft) return; draft.codexIntegration = value; markDirty(); } });
-  window.BlobUI.CalendarPage?.init({ registerReload: window.BlobUI.AppReload.register,
+  window.BlobUI.CalendarPage?.init({ registerReload: appReload.register,
     onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error) });
   window.BlobUI.FormulaPage.init({ onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error), onBusyChange(value) { saveBusy = value; updateSaveButton(); } });
   window.appReady = false;

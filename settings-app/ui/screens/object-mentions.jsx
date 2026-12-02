@@ -1,8 +1,8 @@
 import React, { useSyncExternalStore } from "react";
 import { SearchSelectPicker } from "../shared/select-picker.jsx";
 import { Switch } from "../shared/settings-controls.jsx";
+import { useControllers } from "../state/controllers-context.jsx";
 
-const UI=()=>window.BlobUI;
 
 function FilteredTypesPicker({controller,state}) {
   const selection=state.selections;
@@ -17,7 +17,7 @@ function FilteredTypesPicker({controller,state}) {
 }
 
 export function ObjectMentions() {
-  const controller=UI().ObjectMentions;
+  const controller=useControllers().objectMentions;
   const state=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
   return <section id="object-mentions-section" className="settings-group">
     <div className="section-heading"><h2>Object Mentions</h2></div>
