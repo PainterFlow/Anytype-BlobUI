@@ -4,15 +4,16 @@ import { HelpTooltip } from "../shared/help-tooltip.jsx";
 import { SettingsHeading, Switch } from "../shared/settings-controls.jsx";
 import { SettingsDialog } from "../shared/settings-dialog.jsx";
 import { loadMarkdownFile, MarkdownView } from "./documentation.jsx";
+import { useControllers } from "../state/controllers-context.jsx";
 import "./codex-integration.css";
 
-const UI = () => window.BlobUI;
 const AGENTS_GUIDE_TOOLTIP = 'For each space, you can create an object of any type(unless it is a collection/query) called "agents guide" the agent will always read all objects with that name before using Anyblob and will follow that objects guidelines like AGENTS.md.';
 
 export function CodexIntegration() {
-  const page = UI().CodexPage;
+  const controllers = useControllers();
+  const page = controllers.codex;
+  const draftController = controllers.anyblobDraft;
   const api = useSyncExternalStore(page.subscribe, page.getSnapshot, page.getSnapshot);
-  const draftController = UI().AnyblobDraft;
   const draft = useSyncExternalStore(draftController.subscribe, draftController.getSnapshot, draftController.getSnapshot);
   const { enabled } = draft;
   const [status, setStatus] = useState("");
@@ -47,7 +48,7 @@ export function CodexIntegration() {
     return () => { refreshEpoch.current++; };
   }, [api]);
 
-  useEffect(() => UI().AppReload?.register(refresh), [api]);
+  useEffect(() => controllers.appReload?.register(refresh), [api]);
 
   useEffect(() => {
     const listener = () => { void refresh(); };
@@ -77,7 +78,7 @@ export function CodexIntegration() {
 }
 
 export function AnyblobAdvancedSettings() {
-  const draftController = UI().AnyblobDraft;
+  const { anyblobDraft: draftController } = useControllers();
   const draft = useSyncExternalStore(draftController.subscribe, draftController.getSnapshot, draftController.getSnapshot);
   const { enabled, agentsGuide } = draft;
   return <>

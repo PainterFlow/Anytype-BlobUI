@@ -3,13 +3,14 @@ import { ObjectMentions } from "./object-mentions.jsx";
 import { AnyblobAdvancedSettings, CodexIntegration } from "./codex-integration.jsx";
 import { CodexPermissions } from "./codex-permissions.jsx";
 import { Tabs } from "../shared/tabs.jsx";
+import { useControllers } from "../state/controllers-context.jsx";
 
 export function CodexPage() {
   const root = useRef(null);
-  const controller=window.BlobUI.CodexPage;
+  const controller=useControllers().codex;
   const selected=useSyncExternalStore(controller.subscribeTabs,controller.getTabSnapshot,controller.getTabSnapshot);
   useLayoutEffect(() => {
-    window.BlobUI.CodexPage.attach({ root: root.current });
+    controller.attach({ root: root.current });
   }, []);
   return <div className="codex-react-page" ref={root}>
     <Tabs id="codex-tabs" label="Anyblob" selected={selected} onSelect={index=>controller.select(index)} useChildPanels items={[

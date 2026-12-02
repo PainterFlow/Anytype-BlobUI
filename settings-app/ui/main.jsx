@@ -31,12 +31,22 @@ import { createCalendarController } from "./calendar-controller.js";
 import { createSettingsView, pageTitles } from "./state/settings-view.js";
 import { startSettingsApp } from "./app.js";
 import { createNativeService } from "./native-service.js";
+import { ControllersProvider } from "./state/controllers-context.jsx";
 import { DeveloperGuideReader, MarkdownImageViewer, MarkdownView } from "./screens/documentation.jsx";
 import { ComponentCatalog } from "./screens/component-catalog.jsx";
 
-window.BlobUI.AnyblobDraft = createAnyblobDraft();
+const controllers = {
+  anyblobDraft: createAnyblobDraft(),
+  calendar: null,
+  formula: window.BlobUI.FormulaPage,
+  codex: window.BlobUI.CodexPage,
+  objectMentions: window.BlobUI.ObjectMentions,
+  appReload: null,
+};
+window.BlobUI.AnyblobDraft = controllers.anyblobDraft;
 window.marked = marked;
 const calendarController = createCalendarController();
+controllers.calendar = calendarController;
 window.BlobUI.CalendarPage = calendarController;
 const view = createSettingsView();
 const updateView = patch => flushSync(() => view.update(patch));
@@ -93,7 +103,7 @@ function SettingsScreens() {
             <div id="kanban-views-page" className="settings-page" hidden={page !== "kanban-views"}>
               <KanbanViews {...settingsProps} selectedTab={kanbanTab} onSelectTab={index => app?.selectKanbanTab(index)}
                 kanbanStyle={kanbanStyle} kanbanStyleDisabled={kanbanStyleDisabled || page !== "kanban-views" || kanbanTab !== 0}
-                onKanbanStyleChange={value => app?.changeKanbanStyle(value)} formulaController={window.BlobUI.FormulaPage} />
+                onKanbanStyleChange={value => app?.changeKanbanStyle(value)} formulaController={controllers.formula} />
             </div>
             <div id="advanced-page" className="settings-page" hidden={page !== "advanced"}><Advanced startupMode={startupMode} startupModeDisabled={startupModeDisabled} onStartupModeChange={value => app?.changeStartupMode(value)} releaseChannel={releaseChannel} releaseChannelDisabled={releaseChannelDisabled} onReleaseChannelChange={value => app?.changeReleaseChannel(value)} backgroundExperiment={backgroundExperiment} backgroundExperimentDisabled={backgroundExperimentDisabled} onBackgroundExperimentChange={value => app?.changeBackgroundExperiment(value)} fullscreenExperiment={fullscreenExperiment} fullscreenExperimentDisabled={fullscreenExperimentDisabled} onFullscreenExperimentChange={value => app?.changeFullscreenExperiment(value)} alwaysStartFullscreen={settingsFields["always-start-fullscreen"] === true} alwaysStartFullscreenDisabled={fullscreenExperiment !== "enable-full-screen"} onAlwaysStartFullscreenChange={checked => app?.changeSettingField("always-start-fullscreen", checked)} selectedTab={advancedTab} onSelectTab={index => app?.selectAdvancedTab(index)}
               appSettings={appSettings} appSettingsActions={appSettingsActions} /></div>
@@ -105,7 +115,7 @@ function SettingsScreens() {
         </div>
       </main>
     </div>
-    <AppDialogs formulaContent={<CalculationEditor controller={window.BlobUI.FormulaPage} />}
+    <AppDialogs formulaContent={<CalculationEditor controller={controllers.formula} />}
       shortcutRows={shortcutRows} onShortcutCapture={action => app?.beginShortcutCapture(action)}
       guideContent={documentationOpened ? <DeveloperGuideReader visible /> : null}
       releaseContent={<MarkdownView id="release-notes-content" className="release-notes-content markdown-content"
@@ -120,9 +130,9 @@ if (requestedWindow === "component-catalog") {
   flushSync(() => root.render(<ComponentCatalog />));
   window.addEventListener("unload", () => root.unmount(), { once: true });
 } else {
-  flushSync(() => root.render(<SettingsScreens />));
+  flushSync(() => root.render(<ControllersProvider controllers={controllers}><SettingsScreens /></ControllersProvider>));
   await import("./sidebar-resize.js");
-  app = startSettingsApp({ createNativeService, view: {
+  app = startSettingsApp({ createNativeService, controllers, view: {
     getSnapshot: view.getSnapshot,
     update: updateView,
     updateSettingsFields: patch => flushSync(() => view.updateSettingsFields(patch)),
