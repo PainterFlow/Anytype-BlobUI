@@ -11,6 +11,7 @@ import {
   TextField,
 } from "../shared/settings-controls.jsx";
 import { Tabs } from "../shared/tabs.jsx";
+import { AdaptiveSliderControl } from "../shared/liquid-glass-adaptive.jsx";
 import { SettingsDialog } from "../shared/settings-dialog.jsx";
 import { CalendarColors } from "./calendar-colors.jsx";
 import { loadMarkdownFile, MarkdownView } from "./documentation.jsx";
@@ -31,7 +32,7 @@ function hasValue(values, key) {
   return Object.prototype.hasOwnProperty.call(values, key);
 }
 
-function settingSwitch(values, onChange, id, label, className, description, inputAttributes) {
+function settingSwitch(values, onChange, id, label, className, description, inputAttributes, disabled = false) {
   const props = {
     id,
     label,
@@ -49,6 +50,7 @@ function settingSwitch(values, onChange, id, label, className, description, inpu
     else props.inputAttributes = { ...inputAttributes, defaultChecked: values[id] };
   }
   if (inputAttributes && "disabled" in inputAttributes) props.disabled = Boolean(inputAttributes.disabled);
+  if (disabled) props.disabled = true;
   return <Switch {...props} />;
 }
 
@@ -116,7 +118,7 @@ function CustomThemes({ values, onChange, themes = [], disabled = false }) {
           <ColorPlane id="theme-color-plane" cursorId="theme-color-cursor" saturationId="theme-color-saturation" brightnessId="theme-color-brightness" label="Theme color saturation and brightness" disabled={themeControlsDisabled} />
           <div className="color-controls">
             <label className="hue-field" htmlFor="theme-color-hue">Hue</label>
-            <input id="theme-color-hue" className="hue-slider" type="range" min="0" max="359" defaultValue="12" aria-label="Theme color hue" />
+            <AdaptiveSliderControl id="theme-color-hue" className="hue-slider" min="0" max="359" defaultValue="12" aria-label="Theme color hue" />
             <label className="color-value-label" htmlFor="theme-color-value">Hex color</label>
             <div className="color-value-row">
               <span id="theme-color-swatch" className="accent-swatch" aria-hidden="true" />
@@ -164,7 +166,7 @@ function SpaceBannerPreview() {
   </div>;
 }
 
-export function Preferences({ values = {}, onChange, selectedTab, onSelectTab, customThemes = [], customThemeDisabled = false }) {
+export function Preferences({ values = {}, onChange, selectedTab, onSelectTab, customThemes = [], customThemeDisabled = false, settingsControlsDisabled = false }) {
   const inputValue = (id, fallbackProps) => {
     if (!hasValue(values, id)) return fallbackProps;
     if (onChange) return { ...fallbackProps, value: values[id], onChange: event => onChange(id, event.currentTarget.value, event) };
@@ -179,13 +181,13 @@ export function Preferences({ values = {}, onChange, selectedTab, onSelectTab, c
         {settingSwitch(values, onChange, "include-selections", "Include selections", undefined, {
           id: "include-selections-help",
           text: "Use the accent color for text, table and block selections, selected choices, and focus indicators.",
-        })}
-        {settingSwitch(values, onChange, "native-accent", "Anytype Accent Color")}
+        }, undefined, settingsControlsDisabled)}
+        {settingSwitch(values, onChange, "native-accent", "Anytype Accent Color", undefined, undefined, undefined, settingsControlsDisabled)}
         <div className="color-editor" id="color-editor">
           <ColorPlane />
           <div className="color-controls">
             <label className="hue-field" htmlFor="accent-hue">Hue</label>
-            <input id="accent-hue" className="hue-slider" type="range" min="0" max="359" defaultValue="300" aria-label="Color hue" />
+            <AdaptiveSliderControl id="accent-hue" className="hue-slider" min="0" max="359" defaultValue="300" aria-label="Color hue" />
             <label className="color-value-label" htmlFor="accent-value">Hex or CSS color</label>
             <div className="color-value-row">
               <span id="accent-swatch" className="accent-swatch" aria-hidden="true" />
@@ -223,15 +225,15 @@ export function Preferences({ values = {}, onChange, selectedTab, onSelectTab, c
   </Tabs>;
 }
 
-export function CalendarEvents({ values = {}, onChange, selectedTab, onSelectTab, controller }) {
+export function CalendarEvents({ values = {}, onChange, selectedTab, onSelectTab, controller, settingsControlsDisabled = false, calendarColorsDisabled = true }) {
   return <Tabs label="Calendar Events" className="advanced-tabs" items={calendarTabs}
     selected={selectedTab} onSelect={onSelectTab} useChildPanels>
     <SettingsSection aria-labelledby="calendar-general-heading">
       <SettingsHeading id="calendar-general-heading" title="General" />
       <SettingsGroup>
         {settingSwitch(values, onChange, "calendar-colors-enabled", "Calendar Colors", undefined, undefined, {
-          defaultChecked: true, disabled: true, "aria-describedby": "calendar-colors-help",
-        })}
+          defaultChecked: true, "aria-describedby": "calendar-colors-help",
+        }, calendarColorsDisabled)}
       </SettingsGroup>
       <p id="calendar-colors-help" className="kanban-collapse-help" role="status" aria-live="polite" hidden />
     </SettingsSection>
@@ -242,7 +244,7 @@ export function CalendarEvents({ values = {}, onChange, selectedTab, onSelectTab
 }
 
 export function KanbanViews({ values = {}, onChange, selectedTab, onSelectTab, kanbanStyle = "default",
-  onKanbanStyleChange, kanbanStyleDisabled, formulaController,
+  onKanbanStyleChange, kanbanStyleDisabled, formulaController, settingsControlsDisabled = false,
 }) {
   const [formula, setFormula] = useState(() => formulaController?.getSnapshot());
   const [guideOpen, setGuideOpen] = useState(false);
@@ -276,7 +278,7 @@ export function KanbanViews({ values = {}, onChange, selectedTab, onSelectTab, k
             options={formulaLayouts} value={formula?.display ?? "balanced"} disabled={formula?.locked}
             onChange={value => formulaController?.setDisplay(value)} />
         </div>
-        {settingSwitch(values, onChange, "collapsed-categories", "Collapsed Categories", "native-accent-control settings-row kanban-setting-row", undefined, { "aria-describedby": "kanban-collapse-help" })}
+        {settingSwitch(values, onChange, "collapsed-categories", "Collapsed Categories", "native-accent-control settings-row kanban-setting-row", undefined, { "aria-describedby": "kanban-collapse-help" }, settingsControlsDisabled)}
       </SettingsGroup>
       <p id="kanban-collapse-help" className="kanban-collapse-help">Show category headers; cards appear on hover or keyboard focus. Touch devices keep cards visible.</p>
     </SettingsSection>
@@ -293,20 +295,20 @@ export function KanbanViews({ values = {}, onChange, selectedTab, onSelectTab, k
   </Tabs>;
 }
 
-export function Accessibility({ values = {}, onChange }) {
+export function Accessibility({ values = {}, onChange, settingsControlsDisabled = false }) {
   return <>
     <SettingsSection aria-labelledby="reduced-motion-heading">
       <SettingsHeading id="reduced-motion-heading" title="Reduced Motion" description="Stops BlobUI’s animated text effects to reduce motion." />
       <SettingsGroup>
-        {settingSwitch(values, onChange, "reduced-motion", "Reduced Motion", "native-accent-control settings-row accessibility-row")}
+        {settingSwitch(values, onChange, "reduced-motion", "Reduced Motion", "native-accent-control settings-row accessibility-row", undefined, undefined, settingsControlsDisabled)}
       </SettingsGroup>
     </SettingsSection>
     <SettingsSection aria-labelledby="hover-effects-heading">
       <SettingsHeading id="hover-effects-heading" title="Hover Effects" description="Choose which hover previews appear in Anytype." />
       <SettingsGroup>
-        {settingSwitch(values, onChange, "tab-hover-effect", "Tab hover effect", "native-accent-control settings-row accessibility-row")}
-        {settingSwitch(values, onChange, "link-hover-effect", "Links hover effect", "native-accent-control settings-row accessibility-row")}
-        {settingSwitch(values, onChange, "object-mention-hover-effect", "Object mention hover effect", "native-accent-control settings-row accessibility-row")}
+        {settingSwitch(values, onChange, "tab-hover-effect", "Tab hover effect", "native-accent-control settings-row accessibility-row", undefined, undefined, settingsControlsDisabled)}
+        {settingSwitch(values, onChange, "link-hover-effect", "Links hover effect", "native-accent-control settings-row accessibility-row", undefined, undefined, settingsControlsDisabled)}
+        {settingSwitch(values, onChange, "object-mention-hover-effect", "Object mention hover effect", "native-accent-control settings-row accessibility-row", undefined, undefined, settingsControlsDisabled)}
       </SettingsGroup>
       <p className="accessibility-note">BlobUI’s <code>blob://</code> links never show hover previews.</p>
     </SettingsSection>

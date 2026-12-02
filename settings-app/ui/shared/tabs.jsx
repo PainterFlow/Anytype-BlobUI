@@ -1,13 +1,43 @@
 import React, { cloneElement, useLayoutEffect, useRef } from "react";
 import { Button } from "./settings-controls.jsx";
+import { LiquidGlassSegmentedControl, liquidGlassControlsEnabled } from "./liquid-glass-adaptive.jsx";
 
 export function Tabs({ id, label, items, selected, onSelect, className = "advanced-tabs", useChildPanels = false, children }) {
   const strip = useRef(null);
+  const glassStrip = useRef(null);
   const buttons = useRef([]);
   const panels = useRef([]);
   const previous = useRef(selected);
+  const liquidGlass = liquidGlassControlsEnabled();
+
+  function syncGlassTabs() {
+    const glassTabs = [...(glassStrip.current?.querySelectorAll(".lg-tab") || [])];
+    glassTabs.forEach((tab, index) => {
+      if (!items[index]) return;
+      tab.id = items[index].tabId;
+      tab.setAttribute("aria-controls", items[index].panelId);
+    });
+  }
+
+  function setGlassStrip(node) {
+    glassStrip.current = node;
+    if (node) syncGlassTabs();
+  }
 
   useLayoutEffect(() => {
+    if (liquidGlass) {
+      syncGlassTabs();
+      const oldIndex = previous.current;
+      previous.current = selected;
+      if (oldIndex === selected) return undefined;
+      const page = glassStrip.current?.closest(".page-content");
+      if (page) page.scrollTop = 0;
+      if (panels.current[oldIndex]?.contains(document.activeElement)) {
+        glassStrip.current?.querySelector(".lg-tab[data-selected]")?.focus({ preventScroll: true });
+      }
+      return undefined;
+    }
+
     const container = strip.current;
     const button = buttons.current[selected];
     const oldIndex = previous.current;
@@ -56,7 +86,7 @@ export function Tabs({ id, label, items, selected, onSelect, className = "advanc
       observer?.disconnect();
       window.removeEventListener("resize", resize);
     };
-  }, [selected, items.length]);
+  }, [selected, items.length, liquidGlass]);
 
   function move(event, index) {
     const { key } = event;
@@ -65,19 +95,34 @@ export function Tabs({ id, label, items, selected, onSelect, className = "advanc
     const count = items.length;
     const next = key === "Home" ? 0 : key === "End" ? count - 1
       : (index + (key === "ArrowRight" ? 1 : -1) + count) % count;
-    buttons.current[next]?.focus({ preventScroll: true });
+    const nextButton = liquidGlass
+      ? glassStrip.current?.querySelectorAll(".lg-tab")[next]
+      : buttons.current[next];
+    nextButton?.focus({ preventScroll: true });
     onSelect(next);
   }
 
+  function glassMove(event) {
+    const glassTabs = [...(glassStrip.current?.querySelectorAll(".lg-tab") || [])];
+    const index = glassTabs.indexOf(event.target.closest?.(".lg-tab"));
+    if (index >= 0) move(event, index);
+  }
+
+  const normalStrip = <div id={id} className={className} role="tablist" aria-label={label} ref={strip}>
+    {items.map(({ tabId, panelId, title }, index) =>
+      <Button key={tabId} ref={node => { buttons.current[index] = node; }}
+        id={tabId} role="tab" aria-selected={index === selected} aria-controls={panelId}
+        tabIndex={index === selected ? 0 : -1} onClick={() => onSelect(index)}
+        onKeyDown={event => move(event, index)}>{title}</Button>
+    )}
+  </div>;
+
   return <>
-    <div id={id} className={className} role="tablist" aria-label={label} ref={strip}>
-      {items.map(({ tabId, panelId, title }, index) =>
-        <Button key={tabId} ref={node => { buttons.current[index] = node; }}
-          id={tabId} role="tab" aria-selected={index === selected} aria-controls={panelId}
-          tabIndex={index === selected ? 0 : -1} onClick={() => onSelect(index)}
-          onKeyDown={event => move(event, index)}>{title}</Button>
-      )}
-    </div>
+    {liquidGlass ? <React.Suspense fallback={normalStrip}>
+      <LiquidGlassSegmentedControl ref={setGlassStrip} id={id} className={className} aria-label={label}
+        items={items.map(({ title }, index) => ({ value: String(index), label: title }))}
+        value={String(selected)} onValueChange={value => onSelect(Number(value))} onKeyDown={glassMove} />
+    </React.Suspense> : normalStrip}
     {items.map(({ tabId, panelId, panelClassName }, index) => {
       const props = {
         id: panelId, role: "tabpanel", "aria-labelledby": tabId, hidden: index !== selected,

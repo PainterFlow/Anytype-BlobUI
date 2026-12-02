@@ -3,6 +3,7 @@ import { SelectPicker, SelectorOptionIcon } from "./select-picker.jsx";
 import { ExpandableSearch } from "./search.jsx";
 import { FilterIcon, ReloadIcon } from "./catalog-icons.jsx";
 import { IconButton } from "./settings-controls.jsx";
+import { AdaptiveButton, AdaptiveGlassSurface } from "./liquid-glass-adaptive.jsx";
 
 function flatFilterOptions(options) {
   return (Array.isArray(options) ? options : []).flatMap(option => Array.isArray(option?.options) ? option.options : [option]);
@@ -57,7 +58,7 @@ export function ListView({ sections = [], renderItem, emptyMessage = "", emptyCl
 }
 
 export function ListViewCustomRow({ children, className = "" }) {
-  return <section className={`catalog-list-row catalog-list-custom-row ${className}`.trim()}>{children}</section>;
+  return <AdaptiveGlassSurface as="section" className={`catalog-list-row catalog-list-custom-row ${className}`.trim()}>{children}</AdaptiveGlassSurface>;
 }
 
 export function ListViewRow({
@@ -77,10 +78,10 @@ export function ListViewRow({
   </>;
   const classes = `catalog-list-row formula-view formula-view-row ${className}`.trim();
   if (!interactive) {
-    return <div ref={rowRef} className={classes} data-active={String(active)}>{content}</div>;
+    return <AdaptiveGlassSurface ref={rowRef} className={classes} data-active={String(active)}>{content}</AdaptiveGlassSurface>;
   }
-  return <button ref={rowRef} type="button" className={classes} data-active={String(active)} aria-pressed={active || undefined}
-    disabled={disabled} onClick={onClick}>{content}</button>;
+  return <AdaptiveButton ref={rowRef} type="button" className={classes} data-active={String(active)} aria-pressed={active || undefined}
+    disabled={disabled} onClick={onClick}>{content}</AdaptiveButton>;
 }
 
 export function groupListIntoSections(items, spaces, getSpaceId) {

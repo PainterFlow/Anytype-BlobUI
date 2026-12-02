@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useRef } from "react";
 import { HelpTooltip } from "./help-tooltip.jsx";
+import { AdaptiveSwitchControl, liquidGlassControlsEnabled } from "./liquid-glass-adaptive.jsx";
 
 export function Button({ type = "button", variant, className, children, ...attributes }) {
   const classes = [variant && `button-${variant}`, className].filter(Boolean).join(" ");
@@ -64,12 +65,18 @@ export function SettingsRow({ className = "settings-row", label, description, de
 }
 
 export function Switch({ id, label, description, className = "native-accent-control settings-row", inputAttributes, checked, disabled, onChange }) {
-  return <label className={className} htmlFor={id}>
+  const liquidGlass = liquidGlassControlsEnabled();
+  const control = useRef(null);
+  function activateFromRow(event) {
+    if (!liquidGlass || disabled || event.target.closest("button, input")) return;
+    event.preventDefault();
+    control.current?.click();
+  }
+  return <label className={className} htmlFor={id} onClick={activateFromRow}>
     <span>{label}</span>
-    <input id={id} type="checkbox" role="switch" aria-describedby={description?.id}
-      {...inputAttributes} checked={checked} disabled={disabled}
-      onChange={onChange && (event => onChange(event.currentTarget.checked, event))} />
-    <span className="switch-track" aria-hidden="true" />
+    <AdaptiveSwitchControl ref={control} id={id} aria-describedby={description?.id}
+      {...inputAttributes} checked={checked} disabled={disabled} onChange={onChange} />
+    {!liquidGlass && <span className="switch-track" aria-hidden="true" />}
     {description && <span className="sr-only" id={description.id}>{description.text}</span>}
   </label>;
 }

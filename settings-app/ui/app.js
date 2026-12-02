@@ -39,12 +39,15 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   ];
 
   const el = (id) => document.getElementById(id);
+  function setRangeControlValue(input, value) {
+    if (!input) return;
+    input.value = String(value);
+    if (input.closest?.(".lg-slider")) input.dispatchEvent(new CustomEvent("liquid-glass-value-sync"));
+  }
   const plane = el("color-plane");
-  const hueInput = el("accent-hue");
   const saturationInput = el("accent-saturation");
   const brightnessInput = el("accent-brightness");
   const themePlane = el("theme-color-plane");
-  const themeHueInput = el("theme-color-hue");
   const themeSaturationInput = el("theme-color-saturation");
   const themeBrightnessInput = el("theme-color-brightness");
   const themeColorSwatch = el("theme-color-swatch");
@@ -470,8 +473,9 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     const value = native ? "#377aff" : draft.accentMode === "preset"
       ? previewForPreset(legacyAccents.find((item) => item.key === draft.accentPreset)) : draft.accentColor;
     if (syncColor) hsv = hexToHsv(colorPickerValue(value));
-    hueInput.value = String(Math.round(hsv.h) % 360);
-    hueInput.setAttribute("aria-valuetext", hueInput.value + " degrees");
+    const currentHueInput = el("accent-hue");
+    setRangeControlValue(currentHueInput, Math.round(hsv.h) % 360);
+    currentHueInput?.setAttribute("aria-valuetext", currentHueInput.value + " degrees");
     saturationInput.value = String(Math.round(hsv.s));
     brightnessInput.value = String(Math.round(hsv.v));
     plane.style.setProperty("--picker-hue", hsvToHex(hsv.h, 100, 100));
@@ -487,8 +491,9 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (!draft) return;
     const color = toHexColor(draft.themeColor) || "#191918";
     if (syncColor) themeHsv = hexToHsv(color);
-    themeHueInput.value = String(Math.round(themeHsv.h) % 360);
-    themeHueInput.setAttribute("aria-valuetext", themeHueInput.value + " degrees");
+    const currentThemeHueInput = el("theme-color-hue");
+    setRangeControlValue(currentThemeHueInput, Math.round(themeHsv.h) % 360);
+    currentThemeHueInput?.setAttribute("aria-valuetext", currentThemeHueInput.value + " degrees");
     themeSaturationInput.value = String(Math.round(themeHsv.s));
     themeBrightnessInput.value = String(Math.round(themeHsv.v));
     themePlane.style.setProperty("--picker-hue", hsvToHex(themeHsv.h, 100, 100));
@@ -1472,12 +1477,14 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       backgroundExperimentDisabled: settingsLocked || !draft || !window.appReady,
       fullscreenExperimentDisabled: settingsLocked || !draft || !window.appReady,
       liquidGlassExperimentDisabled: settingsLocked || !draft || !window.appReady,
-      kanbanStyleDisabled: settingsLocked || !draft });
-    const themeColorControls = [themeHueInput, themeSaturationInput, themeBrightnessInput, themeColorValue];
+      kanbanStyleDisabled: settingsLocked || !draft, settingsControlsDisabled: settingsLocked || !draft,
+      calendarColorsDisabled: settingsLocked || !draft || !window.appReady || calendarApiAvailability !== "available" });
+    const themeColorControlIds = new Set(["theme-color-hue", "theme-color-saturation", "theme-color-brightness", "theme-color-value"]);
+    const accentColorControlIds = new Set(["accent-hue", "accent-saturation", "accent-brightness", "accent-value"]);
     document.querySelectorAll("#preferences-page input, #accessibility-page input, #calendar-events-page input, #kanban-views-page input, #advanced-page input, #onboarding input").forEach((control) => {
       if (["start-on-login", "install-directory", "automatic-updates-enabled", "automatic-checks-enabled"].includes(control.id)) return;
-      control.disabled = settingsLocked || !draft || (!!draft && draft.accentMode === "native" && [hueInput, saturationInput, brightnessInput, accentValue].includes(control))
-        || (themeColorControls.includes(control) && !draft.enableCustomThemes);
+      control.disabled = settingsLocked || !draft || (!!draft && draft.accentMode === "native" && accentColorControlIds.has(control.id))
+        || (themeColorControlIds.has(control.id) && !draft.enableCustomThemes);
     });
     featureControllers.formula.setLocked(settingsLocked || !draft, dirty);
     featureControllers.codex?.setLocked(settingsLocked || !draft);
@@ -2229,15 +2236,24 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     }
   }
 
-  listen(hueInput, "input", () => {
-    if (isInstallingUpdate()) return;
-    hsv.h = Number(hueInput.value);
-    chooseCustomColor();
+  listen(window, "liquid-glass-slider-ready", () => {
+    const accentHue = el("accent-hue");
+    if (accentHue?.closest?.(".lg-slider")) setRangeControlValue(accentHue, Math.round(hsv.h) % 360);
+    const themeHue = el("theme-color-hue");
+    if (themeHue?.closest?.(".lg-slider")) setRangeControlValue(themeHue, Math.round(themeHsv.h) % 360);
   });
-  listen(themeHueInput, "input", () => {
-    if (!draft?.enableCustomThemes || isInstallingUpdate()) return;
-    themeHsv.h = Number(themeHueInput.value);
-    chooseThemeColor();
+  listen(document, "input", event => {
+    const target = event.target;
+    if (target?.id === "accent-hue") {
+      if (isInstallingUpdate()) return;
+      hsv.h = Number(target.value);
+      chooseCustomColor();
+    }
+    if (target?.id === "theme-color-hue") {
+      if (!draft?.enableCustomThemes || isInstallingUpdate()) return;
+      themeHsv.h = Number(target.value);
+      chooseThemeColor();
+    }
   });
   listen(themeSaturationInput, "input", () => {
     if (!draft?.enableCustomThemes || isInstallingUpdate()) return;
@@ -2300,14 +2316,14 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     chooseCustomColor();
   }
   listen(plane, "pointerdown", (event) => {
-    if (!draft || saveBusy || isInstallingUpdate() || nativeAccent.checked || event.button !== 0) return;
+    if (!draft || saveBusy || isInstallingUpdate() || draft.accentMode === "native" || event.button !== 0) return;
     event.preventDefault();
     plane.setPointerCapture(event.pointerId);
     saturationInput.focus({ preventScroll: true });
     pickAtPointer(event);
   });
   listen(plane, "pointermove", (event) => {
-    if (plane.hasPointerCapture(event.pointerId) && !saveBusy && !isInstallingUpdate() && !nativeAccent.checked) pickAtPointer(event);
+    if (plane.hasPointerCapture(event.pointerId) && !saveBusy && !isInstallingUpdate() && !(draft?.accentMode === "native")) pickAtPointer(event);
   });
   listen(plane, "pointerup", (event) => {
     if (plane.hasPointerCapture(event.pointerId)) plane.releasePointerCapture(event.pointerId);

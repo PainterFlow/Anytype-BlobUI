@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Button, Checkbox, CopyIcon, CopySuccessIcon } from "../shared/settings-controls.jsx";
-import { AdaptiveSidebarActionButton } from "../shared/liquid-glass-adaptive.jsx";
+import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveSidebarActionButton } from "../shared/liquid-glass-adaptive.jsx";
 import { HelpTooltip } from "../shared/help-tooltip.jsx";
 import { loadMarkdownFile, MarkdownView } from "./documentation.jsx";
 
@@ -301,22 +301,22 @@ export function Sidebar({ navigation, saveVisible, saveDisabled, discardDisabled
       <div className="log-control" id="log-control" hidden={logRows.length === 0}>
         <AdaptiveSidebarActionButton liquidGlassActive={liquidGlassActive} id="log-button" className="sidebar-action log-button" title={logSeverity === "error" ? "Logs contain errors" : logSeverity === "warning" ? "Logs contain warnings" : "Logs"} aria-label={logSeverity === "error" ? "Errors and logs" : logSeverity === "warning" ? "Warnings and logs" : "Logs"} aria-expanded={String(logOpen)} aria-controls="log-popup" hidden={logRows.length === 0} data-severity={logSeverity} onClick={onToggleLogs} icon={sidebarLogIcon(logSeverity)}
           normalContent={<>{sidebarLogIcon(logSeverity)}<span id="log-label" className="sr-only">{logSeverity === "error" ? "Errors and logs" : logSeverity === "warning" ? "Warnings and logs" : "Logs"}</span></>} />
-        <section id="log-popup" className="log-popup" aria-labelledby="log-title" hidden={!logOpen}>
-          <div className="log-heading"><h2 id="log-title">Logs</h2><div className="log-heading-actions"><Button id="copy-logs" className="copy-logs" aria-label={copyLogsCopied ? "Logs copied" : "Copy all logs"} title={copyLogsCopied ? "Logs copied" : "Copy all logs"} data-copied={String(copyLogsCopied)}><CopyIcon /><CopySuccessIcon /></Button><Button id="clear-logs" className="clear-logs" aria-label="Clear logs"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg></Button></div></div>
+        <AdaptiveGlassSurface as="section" id="log-popup" className="log-popup" aria-labelledby="log-title" hidden={!logOpen}>
+          <div className="log-heading"><h2 id="log-title">Logs</h2><div className="log-heading-actions"><AdaptiveButton id="copy-logs" className="copy-logs" aria-label={copyLogsCopied ? "Logs copied" : "Copy all logs"} title={copyLogsCopied ? "Logs copied" : "Copy all logs"} data-copied={String(copyLogsCopied)}><CopyIcon /><CopySuccessIcon /></AdaptiveButton><AdaptiveButton id="clear-logs" className="clear-logs" aria-label="Clear logs"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg></AdaptiveButton></div></div>
           <div id="log-entries" className="log-entries" role="log" aria-live="polite">{logRows.map(({ text, level }, index) => <p key={index} className={"log-entry " + level}>{text}</p>)}</div><span id="copy-status" className="sr-only" role="status" />
-        </section>
+        </AdaptiveGlassSurface>
       </div>
       <div className="help-control" id="help-control">
         <AdaptiveSidebarActionButton liquidGlassActive={liquidGlassActive} id="help-button" className="sidebar-action help-button" title="Help" aria-label="Help" aria-expanded={String(helpOpen)} aria-controls="help-popup" onClick={onToggleHelp} icon={sidebarActionIcons.help} normalContent={sidebarActionIcons.help} />
-        <section id="help-popup" className="help-popup" aria-label="Help" hidden={!helpOpen}>
-          <Button id="help-whats-new" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 12 7l4.8.5-3.6 3.2 1 4.8-4.2-2.5-4.2 2.5 1-4.8-3.6-3.2L8 7z" /></svg><span>What’s New?</span></Button>
-          <Button id="help-dev-guide" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.9 3.5a5.2 5.2 0 0 0-6.7 6.3l-5.8 5.8a1.6 1.6 0 0 0 2.3 2.3l5.8-5.8a5.2 5.2 0 0 0 6.3-6.7l-3.2 3.2-2.6-2.6z" /></svg><span>Dev Guide</span></Button>
-          <Button id="help-keybinds" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2" /><path d="M5 8h.01M8 8h.01M11 8h.01M14 8h.01M5 11h.01M8 11h4M14 11h.01M6 14h8" /></svg><span>Keybinds</span></Button>
-          <Button id="help-credits" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="8" r="4.5" /><path d="M7.2 11.4 5.8 17l4.2-2 4.2 2-1.4-5.6" /></svg><span>Credits</span></Button>
+        <AdaptiveGlassSurface as="section" id="help-popup" className="help-popup" aria-label="Help" hidden={!helpOpen}>
+          <AdaptiveButton id="help-whats-new" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 12 7l4.8.5-3.6 3.2 1 4.8-4.2-2.5-4.2 2.5 1-4.8-3.6-3.2L8 7z" /></svg><span>What’s New?</span></AdaptiveButton>
+          <AdaptiveButton id="help-dev-guide" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.9 3.5a5.2 5.2 0 0 0-6.7 6.3l-5.8 5.8a1.6 1.6 0 0 0 2.3 2.3l5.8-5.8a5.2 5.2 0 0 0 6.3-6.7l-3.2 3.2-2.6-2.6z" /></svg><span>Dev Guide</span></AdaptiveButton>
+          <AdaptiveButton id="help-keybinds" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2" /><path d="M5 8h.01M8 8h.01M11 8h.01M14 8h.01M5 11h.01M8 11h4M14 11h.01M6 14h8" /></svg><span>Keybinds</span></AdaptiveButton>
+          <AdaptiveButton id="help-credits" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="8" r="4.5" /><path d="M7.2 11.4 5.8 17l4.2-2 4.2 2-1.4-5.6" /></svg><span>Credits</span></AdaptiveButton>
           <div className="help-divider" aria-hidden="true" /><div className="help-meta"><span id="blobui-version">{blobuiVersionLabel}</span><span id="anytype-version">{anytypeVersionLabel}</span></div>
-          <Button id="open-author" className="help-credit" aria-label="Made by @PainterFlow11" title="https://github.com/PainterFlow/Anytype-BlobUI">Made by @PainterFlow11</Button>
-          <Button id="open-repository" className="help-credit" aria-label="Licensed under GPL V3" title="https://github.com/PainterFlow/Anytype-BlobUI">Licensed under GPL V3</Button>
-        </section>
+          <AdaptiveButton id="open-author" className="help-credit" aria-label="Made by @PainterFlow11" title="https://github.com/PainterFlow/Anytype-BlobUI">Made by @PainterFlow11</AdaptiveButton>
+          <AdaptiveButton id="open-repository" className="help-credit" aria-label="Licensed under GPL V3" title="https://github.com/PainterFlow/Anytype-BlobUI">Licensed under GPL V3</AdaptiveButton>
+        </AdaptiveGlassSurface>
       </div>
     </div></div>
   </aside>;

@@ -19,7 +19,7 @@ export function createSettingsView() {
     backgroundExperiment: "disabled", backgroundExperimentDisabled: true,
     liquidGlassExperiment: "disabled", liquidGlassExperimentDisabled: true, liquidGlassActive: false,
     kanbanStyle: "default", kanbanStyleDisabled: true,
-    saveVisible: false, saveDisabled: true, discardDisabled: true, saveBusy: false,
+    saveVisible: false, saveDisabled: true, discardDisabled: true, saveBusy: false, settingsControlsDisabled: true, calendarColorsDisabled: true,
     blobuiVersionLabel: "BlobUI version", anytypeVersionLabel: "Anytype version",
     updateVersionText: "", updateStatusText: "Loading update settings…", updateStatusError: false,
     checkUpdatesLabel: "Check for updates", checkUpdatesDisabled: true,

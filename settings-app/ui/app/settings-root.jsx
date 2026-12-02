@@ -37,7 +37,6 @@ import { DeveloperGuideReader, MarkdownImageViewer, MarkdownView } from "../scre
 import { ComponentCatalog } from "../screens/component-catalog.jsx";
 import "../liquid-glass-experiment.css";
 
-const LiquidGlassExperiment = React.lazy(() => import("../liquid-glass-experiment.jsx"));
 
 const objectMentionsController = createObjectMentionsController();
 const codexController = createCodexController({ objectMentions: objectMentionsController });
@@ -92,13 +91,13 @@ function useSettingsApplication() {
 function SettingsScreens() {
   useSettingsApplication();
   const { page, preferenceTab, calendarTab, kanbanTab, advancedTab, settingsFields, customThemes, themeDirectory, customThemeDisabled, saveVisible, saveDisabled, discardDisabled, saveBusy,
-    documentationOpened, releaseNotesMedia, logRows, logSeverity, copyLogsCopied, logOpen, helpOpen, shortcutRows, creditsOpen, restartVisible, restartDisabled, developerModeDisabled, kanbanStyle, kanbanStyleDisabled, startupMode, startupModeDisabled, releaseChannel = "release", releaseChannelDisabled = true, backgroundExperiment, backgroundExperimentDisabled, fullscreenExperiment, fullscreenExperimentDisabled, liquidGlassExperiment, liquidGlassExperimentDisabled, liquidGlassActive,
+    documentationOpened, releaseNotesMedia, logRows, logSeverity, copyLogsCopied, logOpen, helpOpen, shortcutRows, creditsOpen, restartVisible, restartDisabled, developerModeDisabled, kanbanStyle, kanbanStyleDisabled, startupMode, startupModeDisabled, releaseChannel = "release", releaseChannelDisabled = true, backgroundExperiment, backgroundExperimentDisabled, fullscreenExperiment, fullscreenExperimentDisabled, liquidGlassExperiment, liquidGlassExperimentDisabled, liquidGlassActive, settingsControlsDisabled, calendarColorsDisabled,
     blobuiVersionLabel, anytypeVersionLabel, updateNowVisible, updateNowDisabled, updateNowTitle,
     updateVersionText, updateStatusText, updateStatusError, checkUpdatesLabel, checkUpdatesDisabled,
     updaterControlsDisabled, automaticUpdatesChecked, automaticChecksChecked, backupActionsDisabled, blobBackupStatusText, blobBackupStatusError,
     installDirectoryValue, installDirectoryDisabled, installDirectoryInvalid, installDirectoryBusy, clearCacheDisabled, uninstallDisabled, updaterSettingsError } =
     useSyncExternalStore(view.subscribe, view.getSnapshot);
-  const settingsProps = { values: settingsFields, onChange: (id, value) => app?.changeSettingField(id, value) };
+  const settingsProps = { values: settingsFields, onChange: (id, value) => app?.changeSettingField(id, value), settingsControlsDisabled };
   const appSettings = {
     updateVersionText, updateStatusText, updateStatusError, checkUpdatesLabel, checkUpdatesDisabled,
     updaterControlsDisabled, automaticUpdatesChecked, automaticChecksChecked, backupActionsDisabled, blobBackupStatusText, blobBackupStatusError,
@@ -116,13 +115,12 @@ function SettingsScreens() {
     onUninstall: () => app?.openUninstallConfirmation(),
   };
   return <>
-    {liquidGlassActive ? <React.Suspense fallback={null}><LiquidGlassExperiment /></React.Suspense> : null}
     <Titlebar backgroundExperiment={backgroundExperiment} fullscreenExperiment={fullscreenExperiment} />
     <Onboarding />
     <Credits open={creditsOpen} />
     <div className="app-shell" id="settings-shell">
       <Sidebar navigation={<SettingsNavigation page={page} onNavigate={name => app?.showSettingsPage(name)}
-        onSection={(name, index) => app?.openSection(name, index)} developerMode={settingsFields["developer-mode"] === true} liquidGlassActive={liquidGlassActive} />}
+        onSection={(name, index) => app?.openSection(name, index)} developerMode={settingsFields["developer-mode"] === true} />}
         saveVisible={saveVisible} saveDisabled={saveDisabled} discardDisabled={discardDisabled} saveBusy={saveBusy}
         logRows={logRows} logSeverity={logSeverity} copyLogsCopied={copyLogsCopied} logOpen={logOpen} helpOpen={helpOpen}
         updateNowVisible={updateNowVisible} updateNowDisabled={updateNowDisabled} updateNowTitle={updateNowTitle}
@@ -140,7 +138,7 @@ function SettingsScreens() {
             </div>
             <div id="accessibility-page" className="settings-page" hidden={page !== "accessibility"}><Accessibility {...settingsProps} /></div>
             <div id="calendar-events-page" className="settings-page" hidden={page !== "calendar-events"}>
-              <CalendarEvents {...settingsProps} selectedTab={calendarTab} onSelectTab={index => app?.selectCalendarTab(index)} controller={calendarController} />
+              <CalendarEvents {...settingsProps} calendarColorsDisabled={calendarColorsDisabled} selectedTab={calendarTab} onSelectTab={index => app?.selectCalendarTab(index)} controller={calendarController} />
             </div>
             <div id="kanban-views-page" className="settings-page" hidden={page !== "kanban-views"}>
               <KanbanViews {...settingsProps} selectedTab={kanbanTab} onSelectTab={index => app?.selectKanbanTab(index)}

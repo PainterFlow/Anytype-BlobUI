@@ -1,64 +1,38 @@
 :root[data-liquid-glass="enabled"] {
-  --liquid-glass-edge: color-mix(in srgb, var(--text) 15%, transparent);
-  --lg-fill: var(--accent);
   --lg-foreground: var(--text);
   --lg-muted: var(--text-secondary);
-  --lg-glass: color-mix(in srgb, var(--input-bg) 58%, transparent);
-  --lg-field-glass: color-mix(in srgb, var(--input-bg) 66%, transparent);
-  --lg-field-glass-active: color-mix(in srgb, var(--input-bg) 86%, transparent);
+  --lg-glass: color-mix(in srgb, var(--input-bg) 68%, transparent);
+  --lg-glass-active: color-mix(in srgb, var(--active) 82%, transparent);
+  --lg-field-glass: color-mix(in srgb, var(--input-bg) 74%, transparent);
+  --lg-field-glass-active: color-mix(in srgb, var(--active) 88%, transparent);
+  --lg-surface: color-mix(in srgb, var(--input-bg) 88%, transparent);
+  --lg-surface-edge: color-mix(in srgb, var(--text) 14%, transparent);
+  --lg-edge: color-mix(in srgb, var(--text) 12%, transparent);
+  --lg-drop: rgb(0 0 0 / .22);
   --lg-highlight: var(--active);
+  --lg-hover: var(--hover);
   --lg-selection: var(--active);
-  --lg-edge: var(--liquid-glass-edge);
+  --lg-fill: var(--accent);
+  --lg-on: var(--accent);
   --lg-ring: var(--accent);
+  --lg-track: color-mix(in srgb, var(--text-secondary) 28%, transparent);
+  --lg-rail: color-mix(in srgb, var(--text-secondary) 24%, transparent);
+  --lg-segment-thumb: color-mix(in srgb, var(--active) 88%, transparent);
+  --lg-segment-label: var(--text);
+  --lg-segment-lens: color-mix(in srgb, var(--text) 5%, transparent);
+  --lg-separator: var(--line);
+  --lg-shadow: rgb(0 0 0 / .38);
   --lg-blur: 14px;
   --lg-rim-shine: .18;
-  --lg-glass-depth: .12;
-  --lg-glass-dispersion: .12;
-}
-
-.liquid-glass-stage {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.liquid-glass-sidebar-material {
-  position: absolute;
-  top: 36px;
-  bottom: 0;
-  left: 0;
-  display: block;
-  width: var(--sidebar-width);
-  border-radius: 0;
-}
-
-:root[data-liquid-glass="enabled"] .app-shell,
-:root[data-liquid-glass="enabled"] .sidebar {
-  background: transparent;
-}
-
-:root[data-liquid-glass="enabled"] .app-shell {
-  position: relative;
-  z-index: 1;
-}
-
-:root[data-liquid-glass="enabled"] .liquid-glass-nav-button {
-  transition: background-color .14s ease;
-}
-
-:root[data-liquid-glass="enabled"] .liquid-glass-nav-button:hover {
-  background: var(--lg-highlight);
-}
-
-:root[data-liquid-glass="enabled"] .liquid-glass-nav-button.active {
-  background: var(--lg-selection);
 }
 
 :root[data-liquid-glass="enabled"] .sidebar-action.lg-button {
   flex: none;
-  background-color: var(--lg-glass);
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--text-secondary);
+  background-color: var(--lg-field-glass);
 }
 
 :root[data-liquid-glass="enabled"] .sidebar-action.lg-button::before {
@@ -67,5 +41,154 @@
 
 :root[data-liquid-glass="enabled"] .sidebar-action.lg-button:hover:not(:disabled),
 :root[data-liquid-glass="enabled"] .sidebar-action.lg-button[aria-expanded="true"] {
-  background-color: var(--lg-glass-active);
+  color: var(--text);
+  background-color: var(--lg-field-glass-active);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-liquid-glass="enabled"] .log-popup.lg-glass,
+:root[data-liquid-glass="enabled"] .help-popup.lg-glass {
+  border: 0;
+  background-color: var(--lg-surface);
+  box-shadow: inset 0 0 0 .5px var(--lg-surface-edge), 0 12px 32px var(--lg-shadow);
+}
+
+:root[data-liquid-glass="enabled"] .help-item.lg-button {
+  justify-content: flex-start;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 9px;
+  border-radius: 8px;
+  color: var(--text);
+  background-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-liquid-glass="enabled"] .help-item.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .help-item.lg-button:focus-visible {
+  background-color: var(--lg-highlight);
+}
+
+:root[data-liquid-glass="enabled"] .help-item.lg-button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-liquid-glass="enabled"] .copy-logs.lg-button,
+:root[data-liquid-glass="enabled"] .clear-logs.lg-button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+:root[data-liquid-glass="enabled"] .copy-logs.lg-button > svg,
+:root[data-liquid-glass="enabled"] .clear-logs.lg-button > svg {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-tabs.lg-tab-bar {
+  --lg-tab-width: 128px;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 28px;
+  border-bottom: 0;
+  overflow: visible;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-tabs.lg-tab-bar::after {
+  content: none;
+}
+
+:root[data-liquid-glass="enabled"] .kanban-select-trigger.lg-button {
+  min-width: 100px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 10px;
+  color: var(--text);
+  background-color: var(--lg-field-glass);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+:root[data-liquid-glass="enabled"] .kanban-select-trigger.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .kanban-select-trigger.lg-button[aria-expanded="true"] {
+  background-color: var(--lg-field-glass-active);
+}
+
+:root[data-liquid-glass="enabled"] .neutral-icon-button.lg-button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--text-secondary);
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu.lg-glass {
+  border: 0;
+  background-color: var(--lg-surface);
+  box-shadow: inset 0 0 0 .5px var(--lg-surface-edge), 0 12px 32px var(--lg-shadow);
+}
+
+:root[data-liquid-glass="enabled"] .advanced-selector-field {
+  background: transparent;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-selector-field .lg-input {
+  --lg-control-size: 48px;
+  max-width: none;
+  border-radius: 18px;
+  font-size: 16px;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-selector-field .lg-input input {
+  min-height: 48px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-selector-field > .selector-arrow {
+  z-index: 2;
+}
+
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button,
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-glass {
+  color: var(--text);
+  background-color: color-mix(in srgb, var(--input-bg) 42%, transparent);
+}
+
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button[data-active="true"] {
+  background-color: var(--lg-field-glass-active);
+}
+
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button:disabled {
+  opacity: .45;
+}
+
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider {
+  height: 28px;
+  margin: 0 0 4px;
+}
+
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider input {
+  height: 28px;
+}
+
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider .lg-slider-track {
+  inset-block-start: 14px;
+}
+
+:root[data-liquid-glass="enabled"] .native-accent-control > .lg-switch {
+  margin-left: auto;
 }
