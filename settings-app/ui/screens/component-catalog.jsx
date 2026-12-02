@@ -13,7 +13,7 @@ import {
   SettingsSection,
   Switch,
   TextField,
-  VisibilityTextField,
+  RevealableTextField,
 } from "../shared/settings-controls.jsx";
 import { DisclosurePanel } from "../shared/disclosure.jsx";
 import { ExpandableSearch } from "../shared/search.jsx";
@@ -64,7 +64,7 @@ const typeSections = [
 const searchExamples = [
   { title: "Buttons", description: "Neutral, accent, and icon actions" },
   { title: "Settings rows", description: "Labels, descriptions, and switches" },
-  { title: "Text fields and pickers", description: "Text, secret, and select controls" },
+  { title: "Text fields and pickers", description: "Text, revealable, and select controls" },
   { title: "Tabs", description: "Keyboard selection and animated indicator" },
   { title: "Help tooltips", description: "Short hover and focus explanations" },
   { title: "Sidebar", description: "Navigation, Save, Undo, and Logs" },
@@ -83,7 +83,7 @@ async function closeCatalogWindow() {
   }
 }
 
-function CatalogSection({ title, description, children, className = "" }) {
+function ComponentExample({ title, description, children, className = "" }) {
   return <SettingsSection className={`settings-group component-catalog-card ${className}`}>
     <SettingsHeading title={title} description={description} />
     {children}
@@ -219,7 +219,7 @@ export function ComponentCatalog({ onClose }) {
         </header>
 
         <div className="component-catalog-grid">
-          <CatalogSection title="Buttons and icon controls" description="Neutral and accent actions, disabled state, and toolbar icons.">
+          <ComponentExample title="Buttons and icon controls" description="Neutral and accent actions, disabled state, and toolbar icons.">
             <SettingsGroup className="settings-list component-catalog-button-list">
               <div className="component-catalog-button-row">
                 <Button className="confirm-cancel" onClick={() => setMessage("The neutral button works.")}>Neutral action</Button>
@@ -236,9 +236,9 @@ export function ComponentCatalog({ onClose }) {
               </div>
               <p className="component-catalog-feedback" role="status">{message}</p>
             </SettingsGroup>
-          </CatalogSection>
+          </ComponentExample>
 
-          <CatalogSection title="Settings rows and switches" description="Labels, descriptions, grouped rows, and toggles.">
+          <ComponentExample title="Settings rows and switches" description="Labels, descriptions, grouped rows, and toggles.">
             <SettingsGroup className="settings-list">
               <SettingsRow label="Object hover" description="Show a preview when the pointer rests on an object." />
               <Switch id="catalog-enabled" label="Enable sample setting" checked={enabled}
@@ -247,13 +247,13 @@ export function ComponentCatalog({ onClose }) {
               <Switch id="catalog-disabled" label="Unavailable setting" checked={false} disabled
                 inputAttributes={{ "aria-label": "Unavailable setting" }} />
             </SettingsGroup>
-          </CatalogSection>
+          </ComponentExample>
 
-          <CatalogSection title="Text fields and pickers" description="Editable text, secret visibility, selectors, sections, icons, and search.">
+          <ComponentExample title="Text fields and pickers" description="Editable text, secret visibility, selectors, sections, icons, and search.">
             <div ref={pickerSurface} className="component-catalog-picker-surface">
               <SettingsGroup className="settings-list component-catalog-fields">
                 <TextField label="Interface font" inputAttributes={{ id: "catalog-font", defaultValue: "Inter" }} />
-                <VisibilityTextField label="Sample secret" inputAttributes={{ id: "catalog-secret", type: "password", defaultValue: "sample-key-1234" }}
+                <RevealableTextField label="Sample secret" inputAttributes={{ id: "catalog-secret", type: "password", defaultValue: "sample-key-1234" }}
                   buttonAttributes={{ id: "catalog-secret-toggle", type: "button", className: "visibility-toggle", "aria-pressed": "false", "aria-label": "Show sample value", title: "Show sample value" }} />
                 <div className="component-catalog-picker-row">
                   <span id="catalog-style-label">Board layout</span>
@@ -275,17 +275,17 @@ export function ComponentCatalog({ onClose }) {
                 </div>
               </SettingsGroup>
             </div>
-          </CatalogSection>
+          </ComponentExample>
 
-          <CatalogSection title="Catalog lists" description="Grouped rows support space and item icons, secondary text, and keyboard-safe hover styling.">
+          <ComponentExample title="List view" description="Reusable grouped rows support space and item icons, secondary text, and keyboard-safe hover styling.">
             <ListViewToolbar prefix="catalog-list-demo" searchLabel="Search catalog rows" query={listQuery} onQueryChange={setListQuery}
               reloadLabel="Reload catalog rows" onReload={() => {}} filterLabel="Filter catalog rows" filterMultiple filterCloseOnSelect={false}
               filterValue={listFilter} onFilterChange={setListFilter} filterOptions={[{ value: "icons", label: "With icons" }, { value: "no-icons", label: "Without icons" }]} />
             <ListView sections={visibleListSections} emptyMessage="No catalog rows match." renderItem={item => <ListViewRow key={item.id} icon={item.icon} title={item.title}
               meta={item.meta} onClick={() => setMessage(`${item.title} row selected.`)} />} />
-          </CatalogSection>
+          </ComponentExample>
 
-          <CatalogSection title="Tabs" description="Keyboard navigation, selection, and the animated indicator.">
+          <ComponentExample title="Tabs" description="Keyboard navigation, selection, and the animated indicator.">
             <Tabs id="catalog-tabs" label="Component examples" selected={selectedTab} onSelect={setSelectedTab}
               items={[
                 { tabId: "catalog-tab-controls", panelId: "catalog-panel-controls", title: "Controls" },
@@ -296,9 +296,9 @@ export function ComponentCatalog({ onClose }) {
               <p>Settings rows keep their spacing and labels aligned.</p>
               <p>Transitions follow the reduced-motion preference.</p>
             </Tabs>
-          </CatalogSection>
+          </ComponentExample>
 
-          <CatalogSection title="Search and disclosure" description="Expanding search and the Docs-style disclosure panel.">
+          <ComponentExample title="Search and disclosure" description="Expanding search and the Docs-style disclosure panel.">
             <div className="component-catalog-search-row">
               <ExpandableSearch id="catalog-search" label="Search examples" value={search} onChange={setSearch} />
               <span className="component-catalog-search-result">{search ? `${visibleSearchExamples.length} matches` : "Search the examples"}</span>
@@ -320,23 +320,23 @@ export function ComponentCatalog({ onClose }) {
                 <Button className="documentation-item documentation-child" onClick={() => setMessage("The disclosure child button works.")}>Example child action</Button>
               </DisclosurePanel>
             </div>
-          </CatalogSection>
+          </ComponentExample>
 
-          <CatalogSection title="Dialogs" description="Shared confirmation styling, focus handling, Escape, and backdrop dismissal.">
+          <ComponentExample title="Dialogs" description="Shared confirmation styling, focus handling, Escape, and backdrop dismissal.">
             <div className="component-catalog-dialog-preview"><CatalogModalPreview /></div>
-          </CatalogSection>
+          </ComponentExample>
 
-          <CatalogSection title="Help tooltips" description="Short help appears on hover or keyboard focus.">
+          <ComponentExample title="Help tooltips" description="Short help appears on hover or keyboard focus.">
             <div className="component-catalog-help-preview">
               <span className="kanban-setting-title">Color by property</span>
               <HelpTooltip label="About color rules" text="Rules use the optional Anytype Local API v2 connection." />
               <HelpTooltip variant="warning" label="Experimental option warning" text="Experimental option. Expect interface bugs, but it should cause no data loss." />
             </div>
-          </CatalogSection>
+          </ComponentExample>
 
-          <CatalogSection title="Sidebar" description="The production Settings sidebar with sample navigation and actions." className="component-catalog-wide-card">
+          <ComponentExample title="Sidebar" description="The production Settings sidebar with sample navigation and actions." className="component-catalog-wide-card">
             <SidebarPreview onMessage={setMessage} />
-          </CatalogSection>
+          </ComponentExample>
         </div>
       </div>
     </div>

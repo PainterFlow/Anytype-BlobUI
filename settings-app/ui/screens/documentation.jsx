@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useScrollbar } from "../shared/use-scrollbar.js";
+import { attachMarkdownImages, attachVideoPlayer, destroyMarkdownImages, destroyVideoPlayers, loadMarkdownImage, loadMarkdownVideo, mediaAliases, parseMediaManifest, renderMarkdown } from "../services/markdown-service.js";
 const imageCache = new Map();
 let mediaManifestPromise;
 
@@ -9,7 +10,7 @@ function loadMediaManifest() {
     mediaManifestPromise = fetch("./md-images.yaml").then(response => {
       if (!response.ok) throw new Error(`Markdown media manifest request failed (${response.status}).`);
       return response.text();
-    }).then(yaml => window.BlobUI.Markdown.parseMediaManifest(yaml))
+    }).then(yaml => parseMediaManifest(yaml))
       .catch(error => {
         mediaManifestPromise = null;
         throw error;
@@ -23,7 +24,7 @@ async function imageAsset(alias, images) {
     const promise = (async () => {
       const image = images[alias];
       if (!image) return null;
-      const loaded = await window.BlobUI.MarkdownMedia.loadImage(image.src);
+      const loaded = await loadMarkdownImage(image.src);
       return loaded ? { ...loaded, alt: image.alt } : null;
     })().catch(() => null);
     imageCache.set(alias, promise);
@@ -32,12 +33,12 @@ async function imageAsset(alias, images) {
 }
 
 async function videoAsset(source) {
-  return window.BlobUI.MarkdownMedia.loadVideo(source);
+  return loadMarkdownVideo(source);
 }
 
 async function mediaForMarkdown(markdown) {
   const source = String(markdown || "");
-  const aliases = window.BlobUI.Markdown.mediaAliases(source);
+  const aliases = mediaAliases(source);
   const altByAlias = new Map([...source.matchAll(/!\[([^\]]*)\]\(@([A-Za-z0-9][A-Za-z0-9_-]{0,63})\)/g)].map(match => [match[2], match[1].trim()]));
   const manifest = await loadMediaManifest();
   const images = Object.create(null);
@@ -65,7 +66,7 @@ export async function loadMarkdownFile(url) {
 export function MarkdownView({ markdown = "", images, videos, id, className = "markdown-content", ...regionProps }) {
   const containerRef = useRef(null);
   const [videoSlots, setVideoSlots] = useState([]);
-  const html = useMemo(() => window.BlobUI.Markdown.render(markdown, { images, videos }), [markdown, images, videos]);
+  const html = useMemo(() => renderMarkdown(markdown, { images, videos }), [markdown, images, videos]);
   useLayoutEffect(() => {
     const container = containerRef.current;
     const slots = Array.from(container?.querySelectorAll("[data-blobui-video]") || []);
@@ -73,10 +74,10 @@ export function MarkdownView({ markdown = "", images, videos, id, className = "m
   }, [html]);
   useEffect(() => {
     const container = containerRef.current;
-    window.BlobUI.Markdown.attachImages(container);
+    attachMarkdownImages(container);
     return () => {
-      window.BlobUI.VideoPlayer?.destroyTree(container);
-      window.BlobUI.MarkdownImageViewer?.destroyTree(container);
+      destroyVideoPlayers(container);
+      destroyMarkdownImages(container);
     };
   }, [html]);
   return <>
@@ -139,8 +140,8 @@ function MarkdownVideo({ media, label }) {
   useEffect(() => {
     const host = hostRef.current;
     if (!media || !host) return undefined;
-    window.BlobUI.VideoPlayer.attachExisting(host, media);
-    return () => window.BlobUI.VideoPlayer.destroyTree(host);
+    attachVideoPlayer(host, media);
+    return () => destroyVideoPlayers(host);
   }, [media]);
   return <span ref={hostRef} className="markdown-video" tabIndex={0} role="group" aria-label={label || media?.alt || "Video"}>
     <video preload="metadata" muted playsInline controls={false} controlsList="nofullscreen" aria-label={label || media?.alt || "Video"} />

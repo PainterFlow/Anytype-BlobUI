@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { HelpTooltip } from "./help-tooltip.jsx";
 
 export function Button({ type = "button", variant, className, children, ...attributes }) {
@@ -91,7 +91,7 @@ export function FolderPathInput({ className = "", ...attributes }) {
     role="button" aria-haspopup="dialog" autoComplete="off" spellCheck={false} maxLength={1024} />;
 }
 
-export function VisibilityTextField({ label, inputAttributes, buttonAttributes, readOnly = false, className = "input-field advanced-row" }) {
+export function RevealableTextField({ label, inputAttributes, buttonAttributes, readOnly = false, className = "input-field advanced-row" }) {
   const fieldId = `${inputAttributes.id}-field`;
   return <div className={className}>
     <label htmlFor={inputAttributes.id}>{label}</label>
@@ -108,28 +108,3 @@ export function VisibilityTextField({ label, inputAttributes, buttonAttributes, 
   </div>;
 }
 
-export function SecretTextField({ label, inputAttributes, className, resetKey, showLabel = `Show ${label}`, hideLabel = `Hide ${label}` }) {
-  const [revealed, setRevealed] = useState(false);
-  const [lastResetKey, setLastResetKey] = useState(resetKey);
-  const visible = revealed && !inputAttributes.disabled && Object.is(lastResetKey, resetKey);
-  const actionLabel = visible ? hideLabel : showLabel;
-
-  useEffect(() => {
-    setRevealed(false);
-  }, [inputAttributes.disabled, resetKey]);
-
-  return <VisibilityTextField label={label} className={className}
-    inputAttributes={{ ...inputAttributes, type: visible ? "text" : "password" }}
-    buttonAttributes={{
-      className: "visibility-toggle",
-      disabled: inputAttributes.disabled,
-      "aria-controls": inputAttributes.id,
-      "aria-pressed": visible,
-      "aria-label": actionLabel,
-      title: actionLabel,
-      onClick: () => {
-        setLastResetKey(resetKey);
-        setRevealed(!visible);
-      },
-    }} />;
-}
