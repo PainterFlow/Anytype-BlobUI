@@ -1,6 +1,3 @@
-(function (root) {
-  'use strict';
-  const UI = root.BlobUI;
   const access = [{value:'none',label:'No Access'}, {value:'read',label:'Read Only'}, {value:'readWrite',label:'Read-Write'}, {value:'createDelete',label:'Create-Delete'}];
   const approvals = [{value:'alwaysAsk',label:'Always Ask'}, {value:'approveForMe',label:'Approve for me'}, {value:'fullAccess',label:'Never Ask'}];
   function normalize(value) {
@@ -22,6 +19,7 @@
     objectMentions.filterIncompleteTasks=filters?.filterIncompleteTasks===true;
     return {spaces, objectMentions};
   }
+export function createCodexController({ objectMentions }) {
   let api, page, loaded = false, busy = false, locked = true, records = [], attached = false, apiSnapshot=null, selectedTab=0;
   const listeners=new Set();
   const tabListeners=new Set();
@@ -29,13 +27,13 @@
   let permissionSnapshot={spaces:[],busy:false,locked:true,message:''};
   function publishPermissions(patch={}) { permissionSnapshot={...permissionSnapshot,...patch};permissionListeners.forEach(listener=>listener()); }
   function render() {
-    UI.ObjectMentions?.refresh?.();
+    objectMentions?.refresh?.();
     publishPermissions({spaces:records.slice(),locked,busy,message:permissionSnapshot.message});
   }
   async function reload(forceRefresh = false) {
     if (busy) return; busy = true;publishPermissions({busy:true,locked,message:'Loading spaces…'});
     try {
-      const spaces = await UI.SpaceCatalog.load(api.invoke,forceRefresh);
+      const spaces = await window.BlobUI.SpaceCatalog.load(api.invoke,forceRefresh);
       if (!Array.isArray(spaces)) throw new Error('Space discovery returned an invalid response.');
       records = spaces.map(space=>({...space,target:{spaceId:space.id}})); loaded = true;
       permissionSnapshot.message=spaces.length?'':'No accessible spaces found.';render();
@@ -48,14 +46,14 @@
   function initialize() {
     if (!api || !page || attached) return;
     attached = true;
-    UI.ObjectMentions.init(api,normalize);
+    objectMentions.init(api,normalize);
     publishPermissions({spaces:records,locked,busy,message:permissionSnapshot.message});
   }
   function init(options) {
     api = options;
     apiSnapshot=api;listeners.forEach(listener=>listener());
     initialize();
-    UI.AppReload?.register(() => reload(true));
+    window.BlobUI.AppReload?.register(() => reload(true));
   }
-  UI.CodexPage={normalize,subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);},getSnapshot(){return apiSnapshot;},subscribeTabs(listener){tabListeners.add(listener);return()=>tabListeners.delete(listener);},getTabSnapshot(){return selectedTab;},subscribePermissions(listener){permissionListeners.add(listener);return()=>permissionListeners.delete(listener);},getPermissionsSnapshot(){return permissionSnapshot;},getSpaces(){return records.slice();},reloadSpaces(){return reload(true);},changePermission(id,permission){if(locked)return;const next=normalize(api.read());next.spaces[id]=permission;api.onChange(next);render();},attach({root:host}){page=host;initialize();},init,render(){render();},show(value){if(!page)return;if(value){root.dispatchEvent(new Event('blobui-codex-integration-refresh'));UI.ObjectMentions.show();if(selectedTab===1&&!loaded&&!busy)void reload();}},select(index){if(!Number.isInteger(index)||index<0||index>1)return;if(selectedTab!==index){selectedTab=index;tabListeners.forEach(listener=>listener());}if(index===1&&!loaded&&!busy)void reload();},setLocked(value){if(locked===value)return;locked=value;render();},destroy(){UI.ObjectMentions.destroy?.();attached=false;page=null;}};
-})(window);
+  return {normalize,subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);},getSnapshot(){return apiSnapshot;},subscribeTabs(listener){tabListeners.add(listener);return()=>tabListeners.delete(listener);},getTabSnapshot(){return selectedTab;},subscribePermissions(listener){permissionListeners.add(listener);return()=>permissionListeners.delete(listener);},getPermissionsSnapshot(){return permissionSnapshot;},getSpaces(){return records.slice();},reloadSpaces(){return reload(true);},changePermission(id,permission){if(locked)return;const next=normalize(api.read());next.spaces[id]=permission;api.onChange(next);render();},attach({root:host}){page=host;initialize();},init,render(){render();},show(value){if(!page)return;if(value){window.dispatchEvent(new Event('blobui-codex-integration-refresh'));objectMentions.show();if(selectedTab===1&&!loaded&&!busy)void reload();}},select(index){if(!Number.isInteger(index)||index<0||index>1)return;if(selectedTab!==index){selectedTab=index;tabListeners.forEach(listener=>listener());}if(index===1&&!loaded&&!busy)void reload();},setLocked(value){if(locked===value)return;locked=value;render();},destroy(){objectMentions.destroy?.();attached=false;page=null;}};
+}

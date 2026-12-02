@@ -1,9 +1,6 @@
-(function (root) {
-  'use strict';
-  const UI=root.BlobUI;
   const typeKey=row=>JSON.stringify([row.spaceId,row.id]);
   const wildcardKey=sid=>JSON.stringify([sid,'*']);
-  function createController(){
+export function createObjectMentionsController(){
     let api,normalize,spaces=[],types=[],epoch=0,pending=false,loaded=false,status='';
     const empty={spaces:{all:true,items:[]},types:{all:true,items:[]},filterIncompleteTasks:false};
     let snapshot={sections:[],status:'',loaded:false,pending:false,selections:empty};
@@ -81,12 +78,9 @@
     }
     async function discover(forceRefresh=false){
       if(pending||!api)return;pending=true;status='Loading spaces…';publish({status,pending});
-      try{const result=await UI.SpaceCatalog.load(api.invoke,forceRefresh);if(!Array.isArray(result))throw Error('Space discovery returned an invalid response.');spaces=result;loaded=true;status='';publish({spaces,loaded,status});refresh();await discoverTypes(forceRefresh);}
+      try{const result=await window.BlobUI.SpaceCatalog.load(api.invoke,forceRefresh);if(!Array.isArray(result))throw Error('Space discovery returned an invalid response.');spaces=result;loaded=true;status='';publish({spaces,loaded,status});refresh();await discoverTypes(forceRefresh);}
       catch(error){status=String(error.message||error);publish({status});}
       finally{pending=false;publish({pending});refresh();}
     }
-    return {subscribe,getSnapshot,init(options,normalizer){api=options;normalize=normalizer;UI.AppReload?.register(()=>discover(true));refresh();},selectedValues,change,setIncomplete:setIncompleteTasks,refresh,discover(){return discover(false);},show(){refresh();if(!loaded&&!pending)void discover();},discoverTypes,destroy(){epoch++;listeners.clear();}};
+    return {subscribe,getSnapshot,init(options,normalizer){api=options;normalize=normalizer;window.BlobUI.AppReload?.register(()=>discover(true));refresh();},selectedValues,change,setIncomplete:setIncompleteTasks,refresh,discover(){return discover(false);},show(){refresh();if(!loaded&&!pending)void discover();},discoverTypes,destroy(){epoch++;listeners.clear();}};
   }
-  const controller=createController();
-  UI.ObjectMentions={...controller,createController};
-})(window);
