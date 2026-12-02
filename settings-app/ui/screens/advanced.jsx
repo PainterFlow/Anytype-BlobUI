@@ -7,7 +7,7 @@ import {
   SettingsRow,
   SettingsSection,
   Switch,
-  VisibilityTextField,
+  RevealableTextField,
 } from "../shared/settings-controls.jsx";
 import { SelectPicker } from "../shared/select-picker.jsx";
 import { Tabs } from "../shared/tabs.jsx";
@@ -45,7 +45,7 @@ export function Advanced({
     <SettingsSection>
       <SettingsHeading id="advanced-api-heading" title="API Key" description="Configure the local API connection used by BlobUI." />
       <SettingsGroup className="settings-list advanced-fields">
-        <VisibilityTextField label="Anytype API key" inputAttributes={{
+        <RevealableTextField label="Anytype API key" inputAttributes={{
           id: "advanced-api-key",
           type: "password",
           autoComplete: "new-password",
@@ -60,7 +60,7 @@ export function Advanced({
           "aria-label": "Show Anytype API key",
           title: "Show Anytype API key",
         }} />
-        <VisibilityTextField label="API key IP" inputAttributes={{
+        <RevealableTextField label="API key IP" inputAttributes={{
           id: "advanced-api-ip",
           type: "text",
           inputMode: "decimal",
@@ -77,7 +77,7 @@ export function Advanced({
           "aria-label": "Hide API key IP",
           title: "Hide API key IP",
         }} />
-        <VisibilityTextField label="API key port" inputAttributes={{
+        <RevealableTextField label="API key port" inputAttributes={{
           id: "advanced-api-port",
           type: "text",
           inputMode: "numeric",
