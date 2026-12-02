@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createModalController } from "./modal-controller.js";
 
 function resolveValue(value) {
   if (typeof value === "function") return value();
@@ -14,8 +15,8 @@ export function useModalController({ backdrop, dialog, initialFocus, fallbackFoc
   useEffect(() => {
     const backdropElement = resolveValue(backdrop);
     const dialogElement = resolveValue(dialog);
-    if (!backdropElement || !dialogElement || !window.BlobUI?.createModalController) return undefined;
-    const modal = window.BlobUI.createModalController({
+    if (!backdropElement || !dialogElement) return undefined;
+    const modal = createModalController({
       backdrop: backdropElement,
       dialog: dialogElement,
       initialFocus: () => resolveValue(options.current.initialFocus),

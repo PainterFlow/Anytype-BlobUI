@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { test, before, after } = require('node:test');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -6,12 +7,21 @@ const ui = path.resolve(__dirname, '../ui');
 let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true }); });
 after(async () => { await browser?.close(); });
+function moduleSource(name) {
+  return fs.readFileSync(path.join(ui, 'shared', name + '.js'), 'utf8').replace(/export /g, '');
+}
+
 async function fixture() {
   const page = await browser.newPage();
   await page.setContent('<!doctype html><html><body><main id="host"></main></body></html>');
-  for (const name of ['visibility-field', 'modal', 'scrollbar']) {
-    await page.addScriptTag({ path: path.join(ui, name + '.js') });
-  }
+  await page.addScriptTag({ content: [
+    moduleSource('visibility-field-controller'),
+    moduleSource('modal-controller'),
+    moduleSource('scrollbar-controller'),
+    'window.VisibilityField = { bind: bindVisibilityField };',
+    'window.VisibilityIcon = { create: createVisibilityIcon };',
+    'window.BlobUI = Object.assign(window.BlobUI || {}, { createModalController, closeOpenModals, Scrollbar: { attach: attachScrollbar } });',
+  ].join('\n') });
   return page;
 }
 

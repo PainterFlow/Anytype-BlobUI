@@ -309,8 +309,12 @@ assert(!settingsCss.includes('`n'), 'The stylesheet must contain real line break
 assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \* 60 \* 1000/);
 
 (async () => {
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/visibility-field.js'), 'utf8'), context);
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/modal.js'), 'utf8'), context);
+  const { bindVisibilityField } = require('../ui/shared/visibility-field-controller.js');
+  context.window.VisibilityField = { bind: options => bindVisibilityField({ ...options, document: context.document }) };
+  const modalController = require('../ui/shared/modal-controller.js');
+  context.window.BlobUI = context.window.BlobUI || {};
+  context.window.BlobUI.createModalController = options => modalController.createModalController({ ...options, environment: context.window });
+  context.window.BlobUI.closeOpenModals = modalController.closeOpenModals;
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/edit-session.js'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/anyblob-draft.js'), 'utf8')
     .replace(/^export function /, 'function ') + '\nwindow.BlobUI.AnyblobDraft = createAnyblobDraft();', context);
@@ -343,8 +347,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   assert.equal(helperSession.isDirty(), true, 'A partial save advances only its saved baseline section.');
   helperSession.discard();
   assert.equal(JSON.stringify(helperState), JSON.stringify({ settings: { font: 'Libron' }, connection: { port: 31010 } }), 'Undo restores unsaved sections while retaining successful partial saves.');
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/tabs.js'), 'utf8'), context);
-  // Layout is covered by the real-browser suite. Keep the shared tab controller in this form harness.
+  // Layout is covered by the real-browser suite.
   // The formula page has its own browser and storage tests. Keep this form
   // harness independent of its DOM while retaining a stable edit snapshot.
   context.window.BlobUI.CodexPage = {
@@ -364,7 +367,8 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
     element('kanban-style-options').append(option);
   }
   context.window.document = context.document;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/scrollbar.js'), 'utf8'), context);
+  const { attachScrollbar } = require('../ui/shared/scrollbar-controller.js');
+  context.window.BlobUI.Scrollbar = { attach: (container, contentSelector) => attachScrollbar(container, contentSelector, context.window) };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/reload-controller.js'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/saved-state.js'), 'utf8'), context);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/log-store.js'), 'utf8'), context);

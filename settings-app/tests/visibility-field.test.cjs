@@ -1,7 +1,5 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const { bindVisibilityField } = require('../ui/shared/visibility-field-controller.js');
 
 function makeElement() {
   return {
@@ -18,10 +16,9 @@ const button = makeElement();
 const field = makeElement();
 let activeElement = input;
 const document = { get activeElement() { return activeElement; } };
-const context = { document, window: {} };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../ui/visibility-field.js'), 'utf8'), context);
+global.document = document;
 (async () => {
-const component = context.window.VisibilityField.bind({
+const component = bindVisibilityField({
   input, button, field,
   showLabel: 'Show value', hideLabel: 'Hide value', defaultVisible: false,
 });
@@ -58,7 +55,7 @@ let revealed = false;
 const revealInput = makeElement();
 const revealButton = makeElement();
 const revealField = makeElement();
-const revealComponent = context.window.VisibilityField.bind({
+const revealComponent = bindVisibilityField({
   input: revealInput,
   button: revealButton,
   field: revealField,

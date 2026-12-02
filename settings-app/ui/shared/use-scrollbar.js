@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { attachScrollbar } from "./scrollbar-controller.js";
 
 function resolveValue(value) {
   if (typeof value === "function") return value();
@@ -9,8 +10,8 @@ function resolveValue(value) {
 export function useScrollbar(target, { active = true, contentSelector, deps = [] } = {}) {
   useEffect(() => {
     const container = resolveValue(target);
-    if (!active || !container || !window.BlobUI?.Scrollbar) return undefined;
-    const scrollbar = window.BlobUI.Scrollbar.attach(container, contentSelector);
+    if (!active || !container) return undefined;
+    const scrollbar = attachScrollbar(container, contentSelector);
     return () => scrollbar.destroy();
   }, [active, contentSelector, ...deps]);
 }

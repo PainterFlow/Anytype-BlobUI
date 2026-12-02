@@ -1,4 +1,8 @@
-export function startSettingsApp({ view, createNativeService, controllers = null, tauri = window.__TAURI__ }) {
+export function startSettingsApp({ view, createNativeService, controllers = null, ui = {}, tauri = window.__TAURI__ }) {
+  const createModalController = ui.createModalController || window.BlobUI?.createModalController;
+  const closeOpenModals = ui.closeOpenModals || window.BlobUI?.closeOpenModals;
+  const attachScrollbar = ui.attachScrollbar || window.BlobUI?.Scrollbar?.attach;
+  const bindVisibilityFieldController = ui.bindVisibilityField || window.VisibilityField?.bind;
   const removeListeners = [];
   let disposed = false;
   let appReload = null;
@@ -73,14 +77,14 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const apiKeyRemovalClose = el("api-key-removal-close");
   const apiKeyRemovalUndo = el("api-key-removal-undo");
   const apiKeyRemovalSave = el("api-key-removal-save");
-  const apiKeyRemovalModal = window.BlobUI.createModalController({
+  const apiKeyRemovalModal = createModalController({
     backdrop: apiKeyRemovalBackdrop,
     dialog: el("api-key-removal-dialog"),
     initialFocus: apiKeyRemovalClose,
     fallbackFocus: el("page-title"),
     inertTargets: [el("settings-shell"), el("title-drag-region")],
   });
-  const discardConfirmationModal = window.BlobUI.createModalController({
+  const discardConfirmationModal = createModalController({
     backdrop: el("discard-confirmation-backdrop"),
     dialog: el("discard-confirmation-dialog"),
     initialFocus: el("discard-confirmation-close"),
@@ -88,7 +92,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     inertTargets: [el("settings-shell"), el("title-drag-region")],
   });
   let documentationPreviousFocus = null;
-  const documentationModal = window.BlobUI.createModalController({
+  const documentationModal = createModalController({
     backdrop: el("documentation-backdrop"),
     dialog: el("documentation-dialog"),
     initialFocus: el("documentation-dialog"),
@@ -116,7 +120,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   let releaseNotesFailed = false;
   let releaseNotesManualRequest = 0;
   let releaseNotesMediaRequest = 0;
-  const releaseNotesModal = window.BlobUI.createModalController({
+  const releaseNotesModal = createModalController({
     backdrop: el("release-notes-backdrop"),
     dialog: el("release-notes-dialog"),
     initialFocus: el("release-notes-dialog"),
@@ -148,12 +152,12 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       });
     },
   });
-  const helpErrorModal = window.BlobUI.createModalController({
+  const helpErrorModal = createModalController({
     backdrop: el("help-error-backdrop"), dialog: el("help-error-dialog"),
     initialFocus: el("help-error-close"), fallbackFocus: el("help-button"),
     inertTargets: [el("settings-shell"), el("title-drag-region")],
   });
-  const keybindModal = window.BlobUI.createModalController({
+  const keybindModal = createModalController({
     backdrop: el("keybinds-backdrop"), dialog: el("keybinds-dialog"),
     initialFocus: () => el("keybind-list").querySelector("button"), fallbackFocus: el("help-button"),
     inertTargets: [el("settings-shell"), el("title-drag-region")],
@@ -212,7 +216,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   }
 
   function bindVisibilityField(inputId, buttonId, fieldId, showLabel, hideLabel, defaultVisible, hooks = {}) {
-    visibilityFields[inputId] = window.VisibilityField.bind({
+    visibilityFields[inputId] = bindVisibilityFieldController({
       input: el(inputId),
       button: el(buttonId),
       field: el(fieldId),
@@ -351,7 +355,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   const scrollbars = [];
   function setupScrollbar(container, contentSelector) {
-    const controller = window.BlobUI.Scrollbar.attach(container, contentSelector);
+    const controller = attachScrollbar(container, contentSelector);
     scrollbars.push(controller);
     return controller.update;
   }
@@ -2462,13 +2466,13 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       setStatus("Could not open the link in your default browser. " + (error.message || String(error)), "error", true, error);
     },
   });
-  const blobImportModal = window.BlobUI.createModalController({
+  const blobImportModal = createModalController({
     backdrop: el("blob-import-backdrop"), dialog: el("blob-import-dialog"),
     initialFocus: el("blob-import-cancel"), fallbackFocus: el("import-blob-backup-button"),
     inertTargets: [el("settings-shell"), el("title-drag-region")],
     onClose: () => { selectedBlobBackupDirectory = null; },
   });
-  const uninstallModal = window.BlobUI.createModalController({
+  const uninstallModal = createModalController({
     backdrop: el("uninstall-backdrop"), dialog: el("uninstall-dialog"),
     initialFocus: el("uninstall-cancel"), fallbackFocus: el("uninstall-button"),
     inertTargets: [el("settings-shell"), el("title-drag-region")],
@@ -2849,7 +2853,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   }
 
   function closeModalsForOnboarding() {
-    return window.BlobUI.closeOpenModals?.({ restoreFocus: false }) === true;
+    return closeOpenModals({ restoreFocus: false });
   }
 
   function showOnboarding(previousFocus = null) {

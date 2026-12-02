@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import "../modal.js";
-import "../scrollbar.js";
-import "../visibility-field.js";
+import { bindVisibilityField } from "../shared/visibility-field-controller.js";
 import {
   Button,
   DeleteIcon,
@@ -187,7 +185,7 @@ export function ComponentCatalog({ onClose }) {
   }, [requestClose]);
 
   useEffect(() => {
-    const visibility = window.VisibilityField?.bind({
+    const visibility = bindVisibilityField({
       input: document.getElementById("catalog-secret"),
       button: document.getElementById("catalog-secret-toggle"),
       field: document.getElementById("catalog-secret-field"),

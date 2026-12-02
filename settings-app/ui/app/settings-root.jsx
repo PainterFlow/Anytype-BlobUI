@@ -1,13 +1,10 @@
 import { createAnyblobDraft } from "../anyblob-draft.js";
 import marked from "../vendor/marked.umd.js";
-import "../visibility-field.js";
-import "../modal.js";
 import "../saved-state.js";
 import "../edit-session.js";
 import "../video-player.js";
 import "../markdown.js";
 import "../markdown-media.js";
-import "../scrollbar.js";
 import "../log-store.js";
 import "../external-links.js";
 import "../calculator-math.js";
@@ -31,6 +28,9 @@ import { createCalendarController } from "../calendar-controller.js";
 import { createSettingsView, pageTitles } from "../state/settings-view.js";
 import { startSettingsApp } from "../app.js";
 import { createNativeService } from "../native-service.js";
+import { closeOpenModals, createModalController } from "../shared/modal-controller.js";
+import { attachScrollbar } from "../shared/scrollbar-controller.js";
+import { bindVisibilityField } from "../shared/visibility-field-controller.js";
 import { ControllersProvider } from "../state/controllers-context.jsx";
 import { DeveloperGuideReader, MarkdownImageViewer, MarkdownView } from "../screens/documentation.jsx";
 import { ComponentCatalog } from "../screens/component-catalog.jsx";
@@ -62,7 +62,12 @@ function useSettingsApplication() {
     let instance = null;
     void import("../sidebar-resize.js").then(() => {
       if (cancelled) return;
-      instance = startSettingsApp({ createNativeService, controllers, view: {
+      instance = startSettingsApp({ createNativeService, controllers, ui: {
+        createModalController,
+        closeOpenModals,
+        attachScrollbar,
+        bindVisibilityField,
+      }, view: {
         getSnapshot: view.getSnapshot,
         update: updateView,
         updateSettingsFields: patch => flushSync(() => view.updateSettingsFields(patch)),

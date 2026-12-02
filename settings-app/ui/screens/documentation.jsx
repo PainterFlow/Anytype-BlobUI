@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useScrollbar } from "../shared/use-scrollbar.js";
+import { createModalController } from "../shared/modal-controller.js";
 import { attachMarkdownImages, attachVideoPlayer, destroyMarkdownImages, destroyVideoPlayers, loadMarkdownImage, loadMarkdownVideo, mediaAliases, parseMediaManifest, renderMarkdown } from "../services/markdown-service.js";
 const imageCache = new Map();
 let mediaManifestPromise;
@@ -187,6 +188,7 @@ let activeImageViewer = null;
 function destroyImageViewerTree(container) {
   if (activeImageViewer?.sourceImage && container?.contains?.(activeImageViewer.sourceImage)) activeImageViewer.modal.close({ restoreFocus: false });
 }
+window.BlobUI = window.BlobUI || {};
 window.BlobUI.MarkdownImageViewer = Object.freeze({ mount: markMarkdownImages, destroyTree: destroyImageViewerTree, isOpen: () => Boolean(activeImageViewer?.modal.isOpen()) });
 
 /** A shared fullscreen image preview. Render once beside the application's dialogs. */
@@ -205,7 +207,7 @@ export function MarkdownImageViewer() {
     const layer = layerRef.current;
     const backdrop = backdropRef.current;
     const dialog = dialogRef.current;
-    const modal = window.BlobUI.createModalController({ backdrop, dialog, initialFocus: () => previewRef.current,
+    const modal = createModalController({ backdrop, dialog, initialFocus: () => previewRef.current,
       fallbackFocus: () => document.querySelector("#documentation-backdrop:not([hidden]) #documentation-content")
         || document.querySelector("#release-notes-backdrop:not([hidden]) #release-notes-content")
         || document.getElementById("help-button"),
