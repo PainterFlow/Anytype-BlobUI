@@ -573,8 +573,8 @@
     }
   }
   function configureModal() {
-    if (!modalBackdrop || !modalDialog || !modalContent || !UI.createModalController) return;
-    calculatorModal = UI.createModalController({
+    if (!modalBackdrop || !modalDialog || !modalContent || typeof api?.createModalController !== "function") return;
+    calculatorModal = api.createModalController({
       backdrop: modalBackdrop,
       dialog: modalDialog,
       initialFocus: () => activeRecord && activeRecord.display ? activeRecord.display : modalClose,

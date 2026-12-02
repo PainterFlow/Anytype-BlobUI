@@ -13,7 +13,7 @@ export function createSettingsView() {
     page: "preferences", preferenceTab: 0, calendarTab: 0, kanbanTab: 0, advancedTab: 0,
     customThemes: [], themeDirectory: "", customThemeDisabled: true,
     documentationOpened: false, releaseNotesMedia: null,
-    logRows: [], logSeverity: "info", copyLogsCopied: false, shortcutRows: [],
+    logRows: [], logSeverity: "info", copyLogsCopied: false, logOpen: false, helpOpen: false, shortcutRows: [],
     startupMode: "off", startupModeDisabled: true,
     backgroundExperiment: "disabled", backgroundExperimentDisabled: true,
     kanbanStyle: "default", kanbanStyleDisabled: true,

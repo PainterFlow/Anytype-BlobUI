@@ -1,11 +1,9 @@
 import { createAnyblobDraft } from "../anyblob-draft.js";
 import marked from "../vendor/marked.umd.js";
 import "../saved-state.js";
-import "../edit-session.js";
 import "../video-player.js";
 import "../markdown.js";
 import "../markdown-media.js";
-import "../log-store.js";
 import "../external-links.js";
 import "../calculator-math.js";
 import "../view-catalog.js";
@@ -28,6 +26,8 @@ import { createCalendarController } from "../calendar-controller.js";
 import { createSettingsView, pageTitles } from "../state/settings-view.js";
 import { startSettingsApp } from "../app.js";
 import { createNativeService } from "../native-service.js";
+import { createEditSession } from "../state/edit-session.js";
+import { createLogStore, isConnectionFailure } from "../state/log-store.js";
 import { closeOpenModals, createModalController } from "../shared/modal-controller.js";
 import { attachScrollbar } from "../shared/scrollbar-controller.js";
 import { bindVisibilityField } from "../shared/visibility-field-controller.js";
@@ -67,6 +67,9 @@ function useSettingsApplication() {
         closeOpenModals,
         attachScrollbar,
         bindVisibilityField,
+        createEditSession,
+        createLogStore,
+        isConnectionFailure,
       }, view: {
         getSnapshot: view.getSnapshot,
         update: updateView,
@@ -85,7 +88,7 @@ function useSettingsApplication() {
 function SettingsScreens() {
   useSettingsApplication();
   const { page, preferenceTab, calendarTab, kanbanTab, advancedTab, settingsFields, customThemes, themeDirectory, customThemeDisabled, saveVisible, saveDisabled, discardDisabled, saveBusy,
-    documentationOpened, releaseNotesMedia, logRows, logSeverity, copyLogsCopied, shortcutRows, kanbanStyle, kanbanStyleDisabled, startupMode, startupModeDisabled, releaseChannel = "release", releaseChannelDisabled = true, backgroundExperiment, backgroundExperimentDisabled, fullscreenExperiment, fullscreenExperimentDisabled,
+    documentationOpened, releaseNotesMedia, logRows, logSeverity, copyLogsCopied, logOpen, helpOpen, shortcutRows, kanbanStyle, kanbanStyleDisabled, startupMode, startupModeDisabled, releaseChannel = "release", releaseChannelDisabled = true, backgroundExperiment, backgroundExperimentDisabled, fullscreenExperiment, fullscreenExperimentDisabled,
     blobuiVersionLabel, anytypeVersionLabel, updateNowVisible, updateNowDisabled, updateNowTitle,
     updateVersionText, updateStatusText, updateStatusError, checkUpdatesLabel, checkUpdatesDisabled,
     updaterControlsDisabled, automaticUpdatesChecked, automaticChecksChecked, backupActionsDisabled, blobBackupStatusText, blobBackupStatusError,
@@ -115,7 +118,7 @@ function SettingsScreens() {
       <Sidebar navigation={<SettingsNavigation page={page} onNavigate={name => app?.showSettingsPage(name)}
         onSection={(name, index) => app?.openSection(name, index)} />}
         saveVisible={saveVisible} saveDisabled={saveDisabled} discardDisabled={discardDisabled} saveBusy={saveBusy}
-        logRows={logRows} logSeverity={logSeverity} copyLogsCopied={copyLogsCopied}
+        logRows={logRows} logSeverity={logSeverity} copyLogsCopied={copyLogsCopied} logOpen={logOpen} helpOpen={helpOpen}
         updateNowVisible={updateNowVisible} updateNowDisabled={updateNowDisabled} updateNowTitle={updateNowTitle}
         onUpdateNow={() => app?.applyUpdate()} blobuiVersionLabel={blobuiVersionLabel} anytypeVersionLabel={anytypeVersionLabel}
         onSave={() => app?.save()} onDiscard={() => app?.openDiscardConfirmation()} />
