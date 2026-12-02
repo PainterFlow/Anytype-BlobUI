@@ -2,6 +2,13 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const removeListeners = [];
   let disposed = false;
   let appReload = null;
+  const featureControllers = {
+    anyblobDraft: controllers?.anyblobDraft || window.BlobUI.AnyblobDraft,
+    calendar: controllers?.calendar || window.BlobUI.CalendarPage,
+    formula: controllers?.formula || window.BlobUI.FormulaPage,
+    codex: controllers?.codex || window.BlobUI.CodexPage,
+    objectMentions: controllers?.objectMentions || window.BlobUI.ObjectMentions,
+  };
   function listen(target, type, handler, options) {
     if (!target) return;
     target.addEventListener(type, handler, options);
@@ -272,7 +279,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     restore: restoreEditSnapshot,
     equals: editSnapshotsEqual,
   });
-  const hasUnsavedChanges = () => editSession.isDirty() || window.BlobUI.AnyblobDraft.isDirty();
+  const hasUnsavedChanges = () => editSession.isDirty() || featureControllers.anyblobDraft.isDirty();
   let savedRefreshEpoch = 0;
   let appStateLoadGeneration = 0;
   const refreshBlocked = () => saveBusy || blobFolderBusy || blobRestoreReloadFailed || bannerReadPending || isInstallingUpdate();
@@ -292,8 +299,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       if (!isCurrent() || generation !== savedRefresh.generation || epoch !== savedRefreshEpoch || directory !== initialUpdaterSettings?.installDirectory) { void savedRefresh.request(); return; }
       if (refreshBlocked()) { void savedRefresh.request(); return; }
       if (!app?.settings) throw Error("Saved settings could not be read.");
-      window.BlobUI.FormulaPage.validateSaved(formulas);
-      window.BlobUI.CalendarPage.validateSaved(calendar);
+      featureControllers.formula.validateSaved(formulas);
+      featureControllers.calendar.validateSaved(calendar);
       const UI = window.BlobUI, base = editSession.getBaseline(), local = readEditSnapshot();
       const warnings = new Set(), warn = path => warnings.add(path);
       const connection = {
@@ -338,7 +345,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   window.BlobUI.discardChanges = function discardChanges() {
     if (saveBusy || isInstallingUpdate() || !draft) return;
-    window.BlobUI.AnyblobDraft.discard();
+    featureControllers.anyblobDraft.discard();
     editSession.discard();
   };
 
@@ -1285,8 +1292,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   function readEditSnapshot() {
     return {
-      formulas: window.BlobUI.FormulaPage.read(),
-      calendarRules: window.BlobUI.CalendarPage?.read(),
+      formulas: featureControllers.formula.read(),
+      calendarRules: featureControllers.calendar?.read(),
       settings: draft ? { ...draft } : null,
       updaterSettings: updaterDraft ? { ...updaterDraft } : null,
       connection: {
@@ -1340,8 +1347,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   function restoreEditSnapshot(snapshot) {
     if (!snapshot || !snapshot.settings || !snapshot.connection) return;
-    window.BlobUI.FormulaPage.restore(snapshot.formulas);
-    window.BlobUI.CalendarPage?.restore(snapshot.calendarRules);
+    featureControllers.formula.restore(snapshot.formulas);
+    featureControllers.calendar?.restore(snapshot.calendarRules);
 
     invalidateBannerRead();
     assignDraftToForm(snapshot.settings);
@@ -1408,7 +1415,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   function updateSaveButton() {
     if (savedRefresh.queued && !savedRefresh.pending && !refreshBlocked()) queueMicrotask(requestSavedRefresh);
     const dirty = hasUnsavedChanges();
-    const prototypeDirty = JSON.stringify(window.BlobUI.FormulaPage.read()) !== JSON.stringify(editSession.getBaseline().formulas);
+    const prototypeDirty = JSON.stringify(featureControllers.formula.read()) !== JSON.stringify(editSession.getBaseline().formulas);
     const settingsLocked = saveBusy || isInstallingUpdate() || blobFolderBusy || blobRestoreReloadFailed;
     const saveVisible = Boolean(draft && dirty && window.appReady);
     const discardDisabled = settingsLocked || bannerReadPending || !saveVisible;
@@ -1426,10 +1433,10 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       control.disabled = settingsLocked || !draft || (!!draft && draft.accentMode === "native" && [hueInput, saturationInput, brightnessInput, accentValue].includes(control))
         || (themeColorControls.includes(control) && !draft.enableCustomThemes);
     });
-    window.BlobUI.FormulaPage.setLocked(settingsLocked || !draft, dirty);
-    window.BlobUI.CodexPage?.setLocked(settingsLocked || !draft);
-    window.BlobUI.AnyblobDraft.setLocked(settingsLocked || !draft);
-    window.BlobUI.CalendarPage?.setLocked(settingsLocked || !draft);
+    featureControllers.formula.setLocked(settingsLocked || !draft, dirty);
+    featureControllers.codex?.setLocked(settingsLocked || !draft);
+    featureControllers.anyblobDraft.setLocked(settingsLocked || !draft);
+    featureControllers.calendar?.setLocked(settingsLocked || !draft);
     appReload?.setLocked(settingsLocked || !draft);
     calendarColorsEnabled.disabled = settingsLocked || !draft || !window.appReady || calendarApiAvailability !== "available";
     if ((settingsLocked || !draft) && document.activeElement === kanbanViewStyle) el("page-title").focus();
@@ -1464,7 +1471,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   function normalizedSettings(settings) {
     const accent = normalizeForUi(settings);
     return {
-      codexIntegration: window.BlobUI.CodexPage.normalize(settings.codexIntegration),
+      codexIntegration: featureControllers.codex.normalize(settings.codexIntegration),
       fontFamily: String(settings.fontFamily || "Inter"),
       codeFontFamily: String(settings.codeFontFamily || "Consolas"),
       accentColor: accent.accentColor,
@@ -1493,7 +1500,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   function assignDraftToForm(settings) {
     const previousFullscreenExperiment = draft?.fullscreenExperiment;
     draft = normalizedSettings(settings);
-    window.BlobUI.CodexPage?.render();
+    featureControllers.codex?.render();
     presentSettingsFields({
       "font-family": draft.fontFamily,
       "code-font-family": draft.codeFontFamily,
@@ -1582,17 +1589,17 @@ export function startSettingsApp({ view, createNativeService, controllers = null
           .filter(Boolean))
         : null;
     }
-    const formulaLoad = window.BlobUI.FormulaPage.load(invoke, { discover: !refreshOnStart });
+    const formulaLoad = featureControllers.formula.load(invoke, { discover: !refreshOnStart });
     void Promise.resolve(formulaLoad).then((loaded) => {
       if (loaded && !stateError && loadGeneration === appStateLoadGeneration) {
-        editSession.commit({ formulas: window.BlobUI.FormulaPage.read() });
+        editSession.commit({ formulas: featureControllers.formula.read() });
         updateSaveButton();
       }
     });
-    const calendarLoad = window.BlobUI.CalendarPage?.load(invoke);
+    const calendarLoad = featureControllers.calendar?.load(invoke);
     if (calendarLoad) void Promise.resolve(calendarLoad).then((loaded) => {
       if (loaded && !stateError && loadGeneration === appStateLoadGeneration) {
-        editSession.commit({ calendarRules: window.BlobUI.CalendarPage.read() });
+        editSession.commit({ calendarRules: featureControllers.calendar.read() });
         updateSaveButton();
       }
     });
@@ -1654,13 +1661,13 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (state.apiPort) el("connection-port").value = state.apiPort === 31009 ? "" : String(state.apiPort);
     resetVisibilityField("connection-port");
     await loadUpdaterState();
-    if (window.BlobUI.CalendarPage && !await window.BlobUI.CalendarPage.load(invoke)) {
+    if (featureControllers.calendar && !await featureControllers.calendar.load(invoke)) {
       blobRestoreReloadFailed = true;
       updateSaveButton();
       throw new Error("The imported calendar rules could not be reloaded. Settings are locked to protect the restored folder.");
     }
     if (reloadFormulas) {
-      const loaded = await window.BlobUI.FormulaPage.load(invoke, { discover: false });
+      const loaded = await featureControllers.formula.load(invoke, { discover: false });
       if (!loaded) {
         blobRestoreReloadFailed = true;
         updateSaveButton();
@@ -1788,12 +1795,12 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   function selectCalendarTab(index) {
     view.update({ calendarTab: index });
-    window.BlobUI.CalendarPage?.show?.(view.getSnapshot().page === "calendar-events" && index === 1);
+    featureControllers.calendar?.show?.(view.getSnapshot().page === "calendar-events" && index === 1);
   }
 
   function selectKanbanTab(index) {
     view.update({ kanbanTab: index });
-    if (view.getSnapshot().page === "kanban-views" && index === 1) window.BlobUI.FormulaPage.refresh();
+    if (view.getSnapshot().page === "kanban-views" && index === 1) featureControllers.formula.refresh();
   }
 
   function showSettingsPage(page) {
@@ -1806,11 +1813,11 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       resetVisibilityField("advanced-api-key");
     }
     view.update({ page });
-    window.BlobUI.CodexPage?.show(isCodex);
+    featureControllers.codex?.show(isCodex);
     pageContent.scrollTop = 0;
     updatePageScrollbar();
-    window.BlobUI.CalendarPage?.show?.(page === "calendar-events" && currentView.calendarTab === 1);
-    if (page === "kanban-views" && currentView.kanbanTab === 1) window.requestAnimationFrame(() => window.BlobUI.FormulaPage.refresh());
+    featureControllers.calendar?.show?.(page === "calendar-events" && currentView.calendarTab === 1);
+    if (page === "kanban-views" && currentView.kanbanTab === 1) window.requestAnimationFrame(() => featureControllers.formula.refresh());
   }
 
   showSettingsPage("preferences");
@@ -1828,7 +1835,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     } else if (page === "kanban-views") {
       panelId = "kanban-views-panel-" + index;
     } else if (page === "codex") {
-      window.BlobUI.CodexPage.select(index);
+      featureControllers.codex.select(index);
       panelId = "codex-panel-" + index;
     } else {
       selectAdvancedTab(index);
@@ -1924,12 +1931,12 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (!draft || saveBusy || isInstallingUpdate() || blobFolderBusy || blobRestoreReloadFailed) return;
     // Let the formula page report missing connection/setup requirements inline.
     if (!window.appReady) {
-      const formulas = window.BlobUI.FormulaPage.read();
+      const formulas = featureControllers.formula.read();
       if (JSON.stringify(formulas) === JSON.stringify(editSession.getBaseline().formulas)) return;
       saveBusy = true;
       updateSaveButton();
       try {
-        await window.BlobUI.FormulaPage.save(invoke, formulas);
+        await featureControllers.formula.save(invoke, formulas);
         editSession.commit({ formulas });
         setStatus("Formulas saved. Press Ctrl+R in Anytype to apply.", "info", false);
       } catch (_) {
@@ -1979,10 +1986,10 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       : "";
     invalid = invalid || !themeColor || !validBasedTheme || !validThemePreset;
 
-    const submittedCalendarRules = window.BlobUI.CalendarPage?.read();
+    const submittedCalendarRules = featureControllers.calendar?.read();
     const calendarRulesChanged = JSON.stringify(submittedCalendarRules) !== JSON.stringify(editSession.getBaseline().calendarRules);
     const settingsChanged = !settingsEqual(draft, initialDraft);
-    const submittedFormulas = window.BlobUI.FormulaPage.read();
+    const submittedFormulas = featureControllers.formula.read();
     const formulasChanged = JSON.stringify(submittedFormulas) !== JSON.stringify(editSession.getBaseline().formulas);
     const updaterSettingsChanged = !!updaterDraft && !updaterSettingsEqual(updaterDraft, initialUpdaterSettings);
     if (updaterSettingsChanged) {
@@ -2041,7 +2048,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       return;
     }
 
-    if (!settingsChanged && !updaterSettingsChanged && !connectionChanged && !formulasChanged && !calendarRulesChanged && !window.BlobUI.AnyblobDraft.isDirty() && !options.forceRebuild) return;
+    if (!settingsChanged && !updaterSettingsChanged && !connectionChanged && !formulasChanged && !calendarRulesChanged && !featureControllers.anyblobDraft.isDirty() && !options.forceRebuild) return;
 
     const submittedSettings = { ...draft };
     const submittedUpdaterSettings = updaterSettingsChanged ? { ...updaterDraft } : null;
@@ -2069,23 +2076,23 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     let kanbanRefreshError = null;
     try {
       let result = null;
-      await window.BlobUI.AnyblobDraft.save();
+      await featureControllers.anyblobDraft.save();
       if (submittedConnection) {
         result = await invoke("configure_connection", { connection: submittedConnection });
         connectionSaved = true;
         void appReload.run();
         acceptAdvancedConnectionDraft(submittedConnection);
         editSession.commit({ connection: readConnectionBaseline() });
-        window.BlobUI.FormulaPage.reload();
-        window.BlobUI.CalendarPage?.reload();
+        featureControllers.formula.reload();
+        featureControllers.calendar?.reload();
       }
       if (formulasChanged) {
-        await window.BlobUI.FormulaPage.save(invoke, submittedFormulas);
+        await featureControllers.formula.save(invoke, submittedFormulas);
         editSession.commit({ formulas: submittedFormulas });
         formulasSaved = true;
       }
       if (calendarRulesChanged) {
-        result = await window.BlobUI.CalendarPage.save(invoke, submittedCalendarRules, submittedSettings);
+        result = await featureControllers.calendar.save(invoke, submittedCalendarRules, submittedSettings);
         editSession.commit({ calendarRules: submittedCalendarRules });
         calendarRulesSaved = true;
         if (settingsChanged) {
@@ -2115,7 +2122,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       if (options.forceRebuild && !formulasChanged) {
         try {
           const refreshed = await invoke("refresh_kanban_results");
-          window.BlobUI.FormulaPage.acceptRefresh?.(refreshed);
+          featureControllers.formula.acceptRefresh?.(refreshed);
         } catch (error) {
           kanbanRefreshError = error;
         }
@@ -2433,7 +2440,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     try {
       await invoke("clear_cache");
       window.BlobUI.SpaceCatalog?.invalidate();
-      window.BlobUI.ObjectMentions?.discoverTypes?.(true).catch(() => {});
+      featureControllers.objectMentions?.discoverTypes?.(true).catch(() => {});
       addLog("Cache cleared.", "info");
       setStatus("Cache cleared.", "info", false);
     } catch (error) {
@@ -2951,7 +2958,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       next.kanbanViewStyle = "balanced";
     }
     if (onboardingSelections.codex) {
-      next.codexIntegration = window.BlobUI.CodexPage.normalize(next.codexIntegration);
+      next.codexIntegration = featureControllers.codex.normalize(next.codexIntegration);
       const mentions = next.codexIntegration.objectMentions;
       const selectionEnabled = selection => selection?.all === true || (Array.isArray(selection?.items) && selection.items.length > 0);
       if (!selectionEnabled(mentions.spaces)) mentions.spaces = { all: true, items: [] };
@@ -3042,15 +3049,15 @@ export function startSettingsApp({ view, createNativeService, controllers = null
         await invoke("configure_connection", { connection });
         window.appReady = true;
         acceptOnboardingConnection(connection);
-        window.BlobUI.FormulaPage.reload();
-        window.BlobUI.CalendarPage?.reload();
+        featureControllers.formula.reload();
+        featureControllers.calendar?.reload();
       }
       if (settingsChanged) result = await invoke("save_settings", { settings: savedSettings });
       if (onboardingSelections.codex) {
         const anyblob = await invoke("anyblob_status");
         if (anyblob?.enabled !== true) await invoke("configure_anyblob", { enabled: true });
         if (anyblob?.agentsGuide !== true) await invoke("configure_anyblob_agents_guide", { agentsGuide: true });
-        window.BlobUI.AnyblobDraft.commit({ enabled: true, agentsGuide: true });
+        featureControllers.anyblobDraft.commit({ enabled: true, agentsGuide: true });
       }
       await markOnboardingComplete();
       applyOnboardingSettingsResult(savedSettings, localSettings, result);
@@ -3231,9 +3238,9 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     externalLinkController.destroy();
     [apiKeyRemovalModal, discardConfirmationModal, documentationModal, releaseNotesModal, helpErrorModal, keybindModal, blobImportModal, uninstallModal]
       .forEach(controller => controller.destroy?.());
-    window.BlobUI.CalendarPage?.destroy?.();
-    window.BlobUI.FormulaPage?.destroy?.();
-    window.BlobUI.CodexPage?.destroy?.();
+    featureControllers.calendar?.destroy?.();
+    featureControllers.formula?.destroy?.();
+    featureControllers.codex?.destroy?.();
     appReload?.destroy?.();
   }
 
@@ -3272,13 +3279,13 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   appReload.register(async () => {
     const availability = await refreshCalendarApiAvailability(true);
     if (disposed || availability !== "available") return;
-    await window.BlobUI.FormulaPage?.refreshResults?.(invoke);
+    await featureControllers.formula?.refreshResults?.(invoke);
   });
-  window.BlobUI.AnyblobDraft.init({ invoke, onChange: updateSaveButton });
-  window.BlobUI.CodexPage.init({ invoke, listen: nativeService.listen, navigate: showSettingsPage, read: () => draft?.codexIntegration, readSaved: () => editSession.getBaseline()?.settings?.codexIntegration, onChange(value) { if (!draft) return; draft.codexIntegration = value; markDirty(); } });
-  window.BlobUI.CalendarPage?.init({ registerReload: appReload.register,
+  featureControllers.anyblobDraft.init({ invoke, onChange: updateSaveButton });
+  featureControllers.codex.init({ invoke, listen: nativeService.listen, navigate: showSettingsPage, read: () => draft?.codexIntegration, readSaved: () => editSession.getBaseline()?.settings?.codexIntegration, onChange(value) { if (!draft) return; draft.codexIntegration = value; markDirty(); } });
+  featureControllers.calendar?.init({ registerReload: appReload.register,
     onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error) });
-  window.BlobUI.FormulaPage.init({ onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error), onBusyChange(value) { saveBusy = value; updateSaveButton(); } });
+  featureControllers.formula.init({ onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error), onBusyChange(value) { saveBusy = value; updateSaveButton(); } });
   window.appReady = false;
   listen(window, "focus", requestSavedRefresh);
   listen(window, "resize", () => { scheduleWindowSizeSave(); applyUiScale(); });
