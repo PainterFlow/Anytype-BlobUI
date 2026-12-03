@@ -966,13 +966,6 @@
   gap: 6px;
   min-width: 0;
 }
-:root[data-liquid-glass="enabled"] .liquid-combobox-check {
-  display: inline-block;
-  width: 14px;
-  flex: none;
-  color: var(--text);
-  font-size: 12px;
-}
 :root[data-liquid-glass="enabled"] .liquid-combobox-icon {
   display: inline-grid;
   place-items: center;
@@ -994,13 +987,6 @@
   flex: none;
   color: var(--text-secondary);
   font-size: 12px;
-}
-/* Glisse draws its own trailing checkmark for the selected single-choice row; the leading
-   column above covers multi-select, so hide the duplicate leading mark for single rows. */
-:root[data-liquid-glass="enabled"] .lg-combobox-option > span:first-child {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
 }
 
 /* Logs panel: real Glisse buttons, not oversized icons. */
@@ -1457,12 +1443,6 @@
   overflow-y: auto;
   overflow-x: hidden;
 }
-
-/* Liquid menus: dim the overly bright border, neutral hover. */
-:root[data-liquid-glass="enabled"] .lg-menu-popup,
-:root[data-liquid-glass="enabled"] .lg-combobox-popup {
-  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--lg-edge) 55%, transparent), 0 18px 48px var(--lg-shadow);
-}
 :root[data-liquid-glass="enabled"] .lg-menu-item:hover,
 :root[data-liquid-glass="enabled"] .lg-menu-item[data-highlighted],
 :root[data-liquid-glass="enabled"] .lg-combobox-option:hover,
@@ -1530,18 +1510,6 @@
   height: 15px;
 }
 
-:root[data-liquid-glass="enabled"] .lg-dialog .release-notes-heading,
-:root[data-liquid-glass="enabled"] .lg-dialog .keybinds-heading {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  margin: -16px -16px 0;
-  padding: 16px 56px 12px 20px;
-  background: linear-gradient(color-mix(in srgb, var(--bg) 88%, transparent), color-mix(in srgb, var(--bg) 55%, transparent));
-  backdrop-filter: blur(24px) saturate(1.4);
-  -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  border-radius: 18px 18px 0 0;
-}
 
 
 :root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog #keybinds-title {
@@ -1555,13 +1523,14 @@
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
-:root[data-liquid-glass="enabled"] body,
-:root[data-liquid-glass="enabled"] div,
-:root[data-liquid-glass="enabled"] section,
-:root[data-liquid-glass="enabled"] dialog,
-:root[data-liquid-glass="enabled"] ul,
-:root[data-liquid-glass="enabled"] pre,
-:root[data-liquid-glass="enabled"] .lg-modal-body {
+:root[data-liquid-glass="enabled"] .lg-modal-body,
+:root[data-liquid-glass="enabled"] .page-content,
+:root[data-liquid-glass="enabled"] .lg-combobox-list,
+:root[data-liquid-glass="enabled"] .documentation-content,
+:root[data-liquid-glass="enabled"] .release-notes-content,
+:root[data-liquid-glass="enabled"] .log-entries,
+:root[data-liquid-glass="enabled"] .lg-sidebar-panel .lg-scroll-area,
+:root[data-liquid-glass="enabled"] pre {
   --page-scrollbar-color: transparent;
   transition: --page-scrollbar-color .18s ease;
 }
@@ -1624,7 +1593,6 @@
   max-height: none;
 }
 
-/* --- Fixed header band: hardcoded titles sit on blurred glass over the card top --- */
 :root[data-liquid-glass="enabled"] .lg-dialog .release-notes-heading,
 :root[data-liquid-glass="enabled"] .lg-dialog .documentation-dialog-heading,
 :root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog #keybinds-title {
@@ -1759,9 +1727,6 @@
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item:hover:not(:disabled) {
   background-image: linear-gradient(var(--lg-hover, rgb(255 255 255 / 0.08)), var(--lg-hover, rgb(255 255 255 / 0.08))) !important;
 }
-:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:last-child .lg-toolbar-item:hover:not(:disabled) {
-  background-image: linear-gradient(rgb(255 69 58 / 0.32), rgb(255 69 58 / 0.32)) !important;
-}
 
 
 /* List-controls slot: no glass box, just a slight gap after the normal controls. */
@@ -1783,4 +1748,85 @@
   background: transparent !important;
   box-shadow: none !important;
   border: none !important;
+}
+
+/* --- Round 5: glisse-native rendering, legacy parts hidden --- */
+
+/* Legacy in-body modal headers and close buttons are superseded by the glisse
+   modal bar (title + native close button). */
+:root[data-liquid-glass="enabled"] .lg-dialog .confirm-close,
+:root[data-liquid-glass="enabled"] .lg-dialog .calendar-modal-header,
+:root[data-liquid-glass="enabled"] .lg-dialog .documentation-dialog-heading,
+:root[data-liquid-glass="enabled"] .lg-dialog .release-notes-heading > h2,
+:root[data-liquid-glass="enabled"] .lg-dialog .keybinds-dialog > h2 {
+  display: none !important;
+}
+
+/* Window close: only the glyph is red; hover is glisse's own. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:last-child .lg-toolbar-item {
+  color: var(--color-red);
+}
+
+/* Changelog navigation arrows: fixed circular size, never stretched. */
+:root[data-liquid-glass="enabled"] .release-notes-navigation {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding-block-start: 8px;
+}
+:root[data-liquid-glass="enabled"] .release-notes-navigation .release-notes-nav-button,
+:root[data-liquid-glass="enabled"] .release-notes-navigation .lg-button {
+  flex: none !important;
+  width: 34px !important;
+  min-width: 34px !important;
+  max-width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+}
+:root[data-liquid-glass="enabled"] .release-notes-navigation svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Toolbar search field: compact fixed width, matching the circular buttons' height. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot .lg-input,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot input {
+  width: 180px;
+  min-width: 140px;
+  max-width: 220px;
+  flex: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot form,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot .lg-search {
+  width: auto;
+  flex: none;
+}
+
+/* Combobox rows: icon and trailing space-name suffix in glisse's native row layout. */
+:root[data-liquid-glass="enabled"] .lg-combobox-option .liquid-combobox-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+:root[data-liquid-glass="enabled"] .lg-combobox-option .liquid-combobox-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+:root[data-liquid-glass="enabled"] .lg-combobox-option .liquid-combobox-icon svg,
+:root[data-liquid-glass="enabled"] .lg-combobox-option .liquid-combobox-icon img {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+:root[data-liquid-glass="enabled"] .lg-combobox-option .liquid-combobox-space {
+  flex: none;
+  color: var(--lg-muted);
+  font-size: 12px;
 }

@@ -232,7 +232,7 @@ function closeCompatibilityHost(hostId) {
   host.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
 }
 
-export function LiquidGlassCompatModal({ hostId, id, className, children, modal = true, dialogRef: forwardedDialogRef, ...props }) {
+export function LiquidGlassCompatModal({ hostId, id, className, children, modal = true, liquidTitle, dialogRef: forwardedDialogRef, ...props }) {
   const open = useHostOpen(hostId);
   const dialogRef = useRef(null);
   const setDialogRef = node => {
@@ -262,7 +262,8 @@ export function LiquidGlassCompatModal({ hostId, id, className, children, modal 
     className: classes("liquid-glass-compat-modal", className),
     open,
     keepMounted: true,
-    ...(modal ? { closeButton: false } : {}),
+    ...(modal && liquidTitle ? { title: liquidTitle } : {}),
+    ...(modal ? {} : {}),
     onOpenChange(next) {
       if (!next) closeCompatibilityHost(hostId);
     },

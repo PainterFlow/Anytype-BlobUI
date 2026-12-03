@@ -28,7 +28,7 @@ export function SettingsDialog({ id, title, open, onClose, children, className =
     const hostId = id + "-backdrop";
     return createPortal(<>
       <div ref={backdrop} id={hostId} className="confirm-backdrop liquid-glass-modal-host" hidden />
-      <LiquidCompat hostId={hostId} dialogRef={dialog} id={id} className={`confirm-dialog ${className}`} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1}>{body}</LiquidCompat>
+      <LiquidCompat hostId={hostId} dialogRef={dialog} liquidTitle={title} id={id} className={`confirm-dialog ${className}`} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1}>{body}</LiquidCompat>
     </>, document.body);
   }
   return createPortal(<div ref={backdrop} className="confirm-backdrop" hidden>

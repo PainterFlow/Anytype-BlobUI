@@ -454,9 +454,15 @@ export function SearchSelectPicker({
 
   const useGlisseSearchPicker = liquidActive;
   if (useGlisseSearchPicker) {
+    const sectionSpace = new Map();
+    for (const section of allSections) {
+      for (const item of section.options || []) {
+        if (section.label && !sectionSpace.has(String(item.value))) sectionSpace.set(String(item.value), section.label);
+      }
+    }
     const spaceOf = option => {
       const section = typeof option.section === "string" ? option.section : option.section?.label || option.section?.id;
-      return String(option.space || section || "");
+      return String(option.space || section || sectionSpace.get(String(option.value)) || "");
     };
     const sortedOptions = [...allOptions].sort((left, right) =>
       spaceOf(left).localeCompare(spaceOf(right)) || String(left.label).localeCompare(String(right.label)));
@@ -467,7 +473,6 @@ export function SearchSelectPicker({
         value: String(option.value),
         plainLabel: String(option.label),
         label: <span className="liquid-combobox-option">
-          <span className="liquid-combobox-check" aria-hidden="true">{isSelected ? "✓" : ""}</span>
           {option.icon && <span className="liquid-combobox-icon" aria-hidden="true"><SelectorOptionIcon icon={option.icon} /></span>}
           <span className="liquid-combobox-label">{option.label}</span>
           {space && <span className="liquid-combobox-space">· {space}</span>}
