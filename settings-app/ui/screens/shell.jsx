@@ -283,7 +283,7 @@ export const sidebarActionIcons = {
 };
 
 export function sidebarLogIcon(severity) {
-  return <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true">{severity === "error" || severity === "warning" ? <><path d="M10 4v8" strokeWidth="3" /><circle cx="10" cy="16" r="1.5" fill="currentColor" stroke="none" /></> : <path d="M7 5h10M7 10h10M7 15h10M3 5h.01M3 10h.01M3 15h.01" />}</svg>;
+  return <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{severity === "error" || severity === "warning" ? <><path d="M10 4v8" strokeWidth="3" /><circle cx="10" cy="16" r="1.5" fill="currentColor" stroke="none" /></> : <path d="M7 5h10M7 10h10M7 15h10M3 5h.01M3 10h.01M3 15h.01" />}</svg>;
 }
 
 export function Sidebar({ navigation, saveVisible, saveDisabled, discardDisabled, saveBusy, onSave, onDiscard, logRows, logSeverity, copyLogsCopied = false, logOpen = false, helpOpen = false,

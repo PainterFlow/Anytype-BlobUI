@@ -889,22 +889,9 @@
   scrollbar-color: var(--scroll-thumb) transparent;
 }
 
-:root[data-liquid-glass="enabled"] * {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) transparent;
-}
-:root[data-liquid-glass="enabled"] *::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
-}
 :root[data-liquid-glass="enabled"] *::-webkit-scrollbar-track,
 :root[data-liquid-glass="enabled"] *::-webkit-scrollbar-corner {
   background: transparent;
-}
-:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-thumb {
-  border-radius: 5px;
-  border: 2px solid transparent;
-  background: color-mix(in srgb, var(--scroll-thumb) 68%, transparent) padding-box;
 }
 :root[data-liquid-glass="enabled"] *::-webkit-scrollbar-button {
   display: none;
@@ -1236,7 +1223,6 @@
 :root[data-liquid-glass="enabled"] input:focus-visible,
 :root[data-liquid-glass="enabled"] .lg-combobox input:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 .5px var(--lg-edge), 0 1px 3px var(--lg-drop);
 }
 :root[data-liquid-glass="enabled"] .lg-input input:focus {
   outline: none;
@@ -1413,13 +1399,11 @@
 :root[data-liquid-glass="enabled"] input:focus-visible,
 :root[data-liquid-glass="enabled"] select:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 .5px var(--lg-edge);
 }
 
 /* Window close: only the icon tint is red, not the whole button surface. */
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar #window-close {
   color: var(--color-red);
-  background: transparent;
 }
 
 /* Toolbar: slightly taller, real blur, clearer separation. */
@@ -1513,18 +1497,6 @@
 }
 
 /* Scrollbars: match the classic look, just thinner and translucent. */
-:root[data-liquid-glass="enabled"] *::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-thumb {
-  border-radius: 6px;
-  border: 2px solid transparent;
-  background: color-mix(in srgb, var(--scroll-thumb, rgba(255,255,255,.28)) 72%, transparent) padding-box;
-}
-:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--scroll-thumb, rgba(255,255,255,.4)) 92%, transparent) padding-box;
-}
 
 /* Toolbar press animation: keep icons steady inside their buttons. */
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group,
@@ -1558,11 +1530,6 @@
   height: 15px;
 }
 
-/* Fixed modal header band: hardcoded dialog titles sit in the blurred top area. */
-:root[data-liquid-glass="enabled"] .lg-dialog .lg-modal-card,
-:root[data-liquid-glass="enabled"] .lg-dialog .lg-dialog-card {
-  position: relative;
-}
 :root[data-liquid-glass="enabled"] .lg-dialog .release-notes-heading,
 :root[data-liquid-glass="enabled"] .lg-dialog .keybinds-heading {
   position: sticky;
@@ -1577,22 +1544,243 @@
 }
 
 
-/* Fixed blurred header band for the hardcoded modal titles. */
-:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog .documentation-dialog-heading,
-:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog #keybinds-title,
-:root[data-liquid-glass="enabled"] .lg-dialog .release-notes-heading {
-  position: sticky;
-  top: -16px;
-  z-index: 3;
-  margin: -16px -16px 8px;
-  padding: 18px 56px 12px 20px;
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog #keybinds-title {
+  display: block;
+}
+
+/* ================= Round 4: scrollbars, modals, toolbar layout ================= */
+
+/* --- Scrollbars: invisible at rest, fade in while scrolling, no arrows, no duplicates --- */
+:root[data-liquid-glass="enabled"] * {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+:root[data-liquid-glass="enabled"] body,
+:root[data-liquid-glass="enabled"] div,
+:root[data-liquid-glass="enabled"] section,
+:root[data-liquid-glass="enabled"] dialog,
+:root[data-liquid-glass="enabled"] ul,
+:root[data-liquid-glass="enabled"] pre,
+:root[data-liquid-glass="enabled"] .lg-modal-body {
+  --page-scrollbar-color: transparent;
+  transition: --page-scrollbar-color .18s ease;
+}
+:root[data-liquid-glass="enabled"] .is-scrolling {
+  --page-scrollbar-color: color-mix(in srgb, var(--scroll-thumb) 78%, transparent);
+  scrollbar-color: color-mix(in srgb, var(--scroll-thumb) 78%, transparent) transparent;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-track,
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-thumb {
+  border-radius: 5px;
+  border: 2.5px solid transparent;
+  background: var(--page-scrollbar-color, transparent);
+  background-clip: padding-box;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* --- Modals: opaque glass card, dimmed backdrop, exactly one scroller --- */
+:root[data-liquid-glass="enabled"] .lg-dialog::backdrop {
+  background: rgb(0 0 0 / 0.30);
+}
+:root[data-liquid-glass="enabled"] .lg-dialog .lg-modal-card,
+:root[data-liquid-glass="enabled"] .lg-dialog .lg-dialog-card {
+  position: relative;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--bg) 93%, white 3%);
+  box-shadow: inset 0 0 0 .5px var(--lg-edge), 0 24px 68px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(30px) saturate(1.5);
+  -webkit-backdrop-filter: blur(30px) saturate(1.5);
+}
+/* The fullscreen dialog host never scrolls; legacy per-dialog overflow is overridden. */
+:root[data-liquid-glass="enabled"] .lg-dialog.confirm-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.help-error-dialog {
+  overflow: hidden;
+  padding: 0;
+}
+/* Exactly one scroller: the modal body. Inner content never scrolls on its own. */
+:root[data-liquid-glass="enabled"] .lg-dialog .lg-modal-body {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog .release-notes-content,
+:root[data-liquid-glass="enabled"] .lg-dialog .documentation-content,
+:root[data-liquid-glass="enabled"] .lg-dialog .markdown-content,
+:root[data-liquid-glass="enabled"] .lg-dialog .keybinds-content {
+  overflow: visible;
+  max-height: none;
+}
+
+/* --- Fixed header band: hardcoded titles sit on blurred glass over the card top --- */
+:root[data-liquid-glass="enabled"] .lg-dialog .release-notes-heading,
+:root[data-liquid-glass="enabled"] .lg-dialog .documentation-dialog-heading,
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog #keybinds-title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 16px 56px 12px 22px;
   background: color-mix(in srgb, var(--bg) 72%, transparent);
   backdrop-filter: blur(26px) saturate(1.4);
   -webkit-backdrop-filter: blur(26px) saturate(1.4);
-  border-radius: inherit;
   border-end-start-radius: 0;
   border-end-end-radius: 0;
+  box-shadow: 0 .5px 0 color-mix(in srgb, var(--lg-edge) 80%, transparent);
 }
-:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog #keybinds-title {
-  display: block;
+:root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog .lg-modal-body {
+  padding-top: 74px;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog .lg-modal-body {
+  padding-top: 70px;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog .lg-modal-body {
+  padding-top: 66px;
+}
+/* The close button belongs to the same band. */
+:root[data-liquid-glass="enabled"] .lg-dialog .confirm-close.lg-button {
+  z-index: 5;
+  top: 12px;
+  right: 12px;
+}
+
+/* --- What's New arrows: truly circular, never stretched --- */
+:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button {
+  box-sizing: border-box;
+  width: 34px;
+  min-width: 34px;
+  max-width: 34px;
+  height: 34px;
+  padding: 0;
+  flex: none;
+  border-radius: 50%;
+  font-size: 0;
+}
+
+/* --- Toolbar: flush to the window top, no overlapping center title --- */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar {
+  top: 0;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  padding: 7px 12px 0;
+  min-height: 46px;
+  gap: 8px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-slot:has(.liquid-toolbar-location) {
+  position: static;
+  transform: none;
+  min-width: 0;
+  max-width: 38vw;
+  pointer-events: auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-location {
+  line-height: 32px;
+}
+/* Uniform square-ish items: padding never stretches icon buttons. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item {
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 16px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item:only-child {
+  height: 32px;
+  margin-inline: 0;
+}
+/* List controls: small gap after the normal controls, compact search field. */
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-slot {
+  margin-inline-start: 10px;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .lg-search-field,
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .lg-input {
+  box-sizing: border-box;
+  width: 190px;
+  max-width: 190px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 16px;
+}
+
+/* --- Uninstall: clearly red, not muddy --- */
+:root[data-liquid-glass="enabled"] #uninstall-button.lg-button {
+  background: color-mix(in srgb, #ff3b30 34%, transparent);
+  color: #ff8480;
+}
+:root[data-liquid-glass="enabled"] #uninstall-button.lg-button:hover:not(:disabled) {
+  background: color-mix(in srgb, #ff3b30 46%, transparent);
+  color: #ff9995;
+}
+
+
+/* Glisse's .lg-scroller is a hidden scroll-mirror for its edge-softening effect;
+   it paints a duplicate native scrollbar. Classic BlobUI scrollbars replace it. */
+:root[data-liquid-glass="enabled"] .lg-scroller {
+  display: none !important;
+}
+
+/* Log icon paths need explicit stroke coloring or they fill solid black. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #log-button > svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+
+/* Guaranteed hover feedback for window controls and toolbar items.
+   Glisse's own hover gradient can be suppressed inside the drag region. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item:hover:not(:disabled) {
+  background-image: linear-gradient(var(--lg-hover, rgb(255 255 255 / 0.08)), var(--lg-hover, rgb(255 255 255 / 0.08))) !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:last-child .lg-toolbar-item:hover:not(:disabled) {
+  background-image: linear-gradient(rgb(255 69 58 / 0.32), rgb(255 69 58 / 0.32)) !important;
+}
+
+
+/* List-controls slot: no glass box, just a slight gap after the normal controls. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: 14px;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot:empty {
+  display: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot .lg-search,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot .lg-searchfield,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot [class*="search"] {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
 }

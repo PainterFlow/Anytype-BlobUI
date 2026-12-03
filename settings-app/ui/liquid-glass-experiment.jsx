@@ -368,6 +368,7 @@ export function LiquidGlassAppFrame({
     onSelect: () => actions.onWindowClose?.(),
   };
   const toolbarItems = [
+    "spacer",
     <div key="location" className="liquid-toolbar-location" aria-live="polite">{location}</div>,
     "spacer",
     ...(editItems ? [editItems] : []),
@@ -379,6 +380,19 @@ export function LiquidGlassAppFrame({
     ...(windowGroup.length ? [windowGroup] : []),
     [closeWindowItem],
   ];
+  useEffect(() => {
+    const timers = new WeakMap();
+    const onScroll = event => {
+      const el = event.target instanceof Element ? event.target : null;
+      if (!el) return;
+      el.classList.add("is-scrolling");
+      const previous = timers.get(el);
+      if (previous) window.clearTimeout(previous);
+      timers.set(el, window.setTimeout(() => el.classList.remove("is-scrolling"), 900));
+    };
+    document.addEventListener("scroll", onScroll, true);
+    return () => document.removeEventListener("scroll", onScroll, true);
+  }, []);
   useEffect(() => {
     const ids = new Map([
       ["Save changes", "save-button"], ["Saving changes", "save-button"], ["Undo changes", "discard-button"],
