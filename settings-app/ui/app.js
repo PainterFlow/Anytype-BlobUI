@@ -3493,5 +3493,5 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   listen(window.matchMedia("(prefers-color-scheme: light)"), "change", refreshTheme);
   return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, changeLiquidGlassExperiment, openLiquidGlassExperimentHelp, openWhatsNew: () => { closeHelp(); void showLatestReleaseNotes(); }, openDevGuide: () => { closeHelp(); showDocumentation(); }, openCredits: showCredits, save, beginShortcutCapture, requestRestart, toggleLogs, toggleHelp, openKeybinds,
     changeUpdaterSetting, changeInstallDirectory, selectAnytypeFolder, clearCache, checkUpdatesAction, applyUpdate, createBlobBackup, importBlobBackup, openUninstallConfirmation,
-    openDiscardConfirmation: window.BlobUI.openDiscardConfirmation, chooseBannerImage: chooseBannerImageAction, resetBannerImage: resetBannerImageAction };
+    openDiscardConfirmation: window.BlobUI.openDiscardConfirmation, chooseBannerImage: chooseBannerImageAction, resetBannerImage: resetBannerImageAction, windowAction, toggleWindowFullscreen: async () => { syncFullscreenState(await invoke("toggle_window_fullscreen")); } };
 }

@@ -148,9 +148,10 @@ function SettingsScreens() {
     </main>
   );
 
+  const codexTab = useSyncExternalStore(codexController.subscribeTabs, codexController.getTabSnapshot, codexController.getTabSnapshot);
   const navigation = <SettingsNavigation page={page} onNavigate={name => app?.showSettingsPage(name)}
     onSection={(name, index) => app?.openSection(name, index)} developerMode={settingsFields["developer-mode"] === true}
-    sectionIndexes={{ preferences: preferenceTab, "calendar-events": calendarTab, "kanban-views": kanbanTab, advanced: advancedTab, codex: 0 }} />;
+    sectionIndexes={{ preferences: preferenceTab, "calendar-events": calendarTab, "kanban-views": kanbanTab, advanced: advancedTab, codex: codexTab }} />;
   const LiquidFrame = liquidGlassActive && window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassAppFrame;
   const locationChildren = {
     preferences: preferenceLabels,
@@ -159,7 +160,7 @@ function SettingsScreens() {
     advanced: settingsFields["developer-mode"] === true ? ["API Key", "App Settings", "Experiments"] : ["API Key", "App Settings"],
     codex: ["Settings", "Permissions"],
   };
-  const locationIndexes = { preferences: preferenceTab, "calendar-events": calendarTab, "kanban-views": kanbanTab, advanced: advancedTab, codex: 0 };
+  const locationIndexes = { preferences: preferenceTab, "calendar-events": calendarTab, "kanban-views": kanbanTab, advanced: advancedTab, codex: codexTab };
   const childLocation = locationChildren[page]?.[locationIndexes[page] ?? 0];
   const liquidLocation = childLocation ? `${pageTitles[page]} • ${childLocation}` : pageTitles[page];
   const liquidIcons = {
@@ -167,6 +168,7 @@ function SettingsScreens() {
     info: sidebarActionIcons.help,
     log: sidebarLogIcon(logSeverity),
     copy: <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="7" y="7" width="10" height="10" rx="2" /><path d="M12 4V3H3v9h1" /></svg>,
+    copied: <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="m4 10.5 4 4 8-9" /></svg>,
     clear: <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 5 10 10M15 5 5 15" /></svg>,
   };
   const menuIcon = content => <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{content}</svg>;
@@ -181,6 +183,10 @@ function SettingsScreens() {
     onSave: () => app?.save(), onDiscard: () => app?.openDiscardConfirmation(),
     updateVisible: updateNowVisible, updateDisabled: updateNowDisabled, updateTitle: updateNowTitle, onUpdate: () => app?.applyUpdate(),
     restartVisible, restartDisabled, onRestart: () => app?.requestRestart(),
+    onWindowBackground: () => app?.windowAction?.("run_in_background"),
+    onWindowMinimize: () => app?.windowAction?.("minimize_window"),
+    onWindowFullscreen: () => app?.toggleWindowFullscreen?.().catch(() => {}),
+    onWindowClose: () => app?.windowAction?.(["normal", "autostart-background"].includes(backgroundExperiment) ? "quit_app" : "hide_window"),
   };
 
   return <>
@@ -197,6 +203,7 @@ function SettingsScreens() {
       helpItems: liquidHelpItems,
       logRows,
       logSeverity,
+      copyLogsCopied,
       logOpen,
       onToggleLogs: () => app?.toggleLogs(),
     }, mainContent) : <div className="app-shell" id="settings-shell">

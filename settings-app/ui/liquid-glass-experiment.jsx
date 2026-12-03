@@ -108,11 +108,34 @@ export const LiquidGlassInputControl = forwardRef(function LiquidGlassInputContr
       } catch { /* property cleanup is best-effort */ }
     };
   }, []);
+  // Revealable fields flip input.type imperatively; adopt the type as well so React does not
+  // reset it to the JSX prop on the next render and the reveal actually becomes visible.
+  const [adoptedType, setAdoptedType] = useState(props.type);
+  useEffect(() => {
+    const input = innerRef.current;
+    if (!input) return undefined;
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "type");
+    if (!descriptor?.set || !descriptor?.get) return undefined;
+    Object.defineProperty(input, "type", {
+      configurable: true,
+      get: descriptor.get.bind(input),
+      set(next) {
+        descriptor.set.call(input, next);
+        setAdoptedType(String(next ?? "text"));
+      },
+    });
+    return () => {
+      try {
+        delete input.type;
+      } catch { /* property cleanup is best-effort */ }
+    };
+  }, []);
   return <GlisseInput ref={innerRef} className={classes("liquid-glass-input", className)} value={adopted}
+    {...props} type={adoptedType ?? props.type}
     onValueChange={next => {
       setAdopted(next);
       onValueChange?.(next);
-    }} {...props} />;
+    }} />;
 });
 
 export const LiquidGlassCombobox = forwardRef(function LiquidGlassCombobox({ className, ...props }, ref) {
@@ -324,7 +347,7 @@ const windowControlIcons = {
 };
 
 export function LiquidGlassAppFrame({
-  navigation, location = "", children, icons = {}, actions = {}, helpItems = [], logRows = [], logSeverity = "info", logOpen = false, onToggleLogs,
+  navigation, location = "", children, icons = {}, actions = {}, helpItems = [], logRows = [], logSeverity = "info", logOpen = false, onToggleLogs, copyLogsCopied = false,
   backgroundExperiment = "disabled", fullscreenExperiment = "disabled",
 }) {
   const updateItem = actions.updateVisible ? { label: actions.updateTitle || "Update now", icon: icons.update, onSelect: actions.onUpdate, disabled: actions.updateDisabled } : null;
@@ -335,17 +358,16 @@ export function LiquidGlassAppFrame({
     { label: "Undo changes", icon: icons.discard, onSelect: actions.onDiscard, disabled: actions.discardDisabled },
   ] : null;
   const windowGroup = [
-    backgroundExperiment !== "disabled" && { label: "Run in background", icon: windowControlIcons.background, onSelect() {} },
-    { label: "Minimize window", icon: windowControlIcons.minimize, onSelect() {} },
-    fullscreenExperiment === "enable-full-screen" && { label: "Full screen", icon: windowControlIcons.fullscreen, onSelect() {} },
+    backgroundExperiment !== "disabled" && { label: "Run in background", icon: windowControlIcons.background, onSelect: () => actions.onWindowBackground?.() },
+    { label: "Minimize window", icon: windowControlIcons.minimize, onSelect: () => actions.onWindowMinimize?.() },
+    fullscreenExperiment === "enable-full-screen" && { label: "Full screen", icon: windowControlIcons.fullscreen, onSelect: () => actions.onWindowFullscreen?.() },
   ].filter(Boolean);
   const closeWindowItem = {
     label: backgroundExperiment === "disabled" ? "Close to background" : "Close window",
     icon: windowControlIcons.close,
-    onSelect() {},
+    onSelect: () => actions.onWindowClose?.(),
   };
   const toolbarItems = [
-    <div key="list-slot" id="liquid-toolbar-list-slot" className="liquid-toolbar-list-slot" />,
     <div key="location" className="liquid-toolbar-location" aria-live="polite">{location}</div>,
     "spacer",
     ...(editItems ? [editItems] : []),
@@ -353,6 +375,7 @@ export function LiquidGlassAppFrame({
     ...(restartItem ? [[restartItem]] : []),
     ...(logsItem ? [[logsItem]] : []),
     <GlisseMenu key="help" aria-label="Help and information" icon={icons.info} align="end" items={helpItems} />,
+    <div key="list-slot" id="liquid-toolbar-list-slot" className="liquid-toolbar-list-slot" />,
     ...(windowGroup.length ? [windowGroup] : []),
     [closeWindowItem],
   ];
@@ -398,8 +421,8 @@ export function LiquidGlassAppFrame({
       </div>
       <Glass id="log-popup" className="liquid-logs-panel" hidden={!logOpen} role="complementary" aria-labelledby="log-title">
         <div className="log-heading"><h2 id="log-title">Logs</h2><div className="log-heading-actions">
-          <GlisseButton id="copy-logs" size="sm" icon={icons.copy} aria-label="Copy all logs" title="Copy all logs" />
-          <GlisseButton id="clear-logs" size="sm" icon={icons.clear} aria-label="Clear logs" title="Clear logs" destructive />
+          <GlisseButton id="copy-logs" size="sm" icon={copyLogsCopied ? icons.copied || icons.copy : icons.copy} aria-label={copyLogsCopied ? "Logs copied" : "Copy all logs"} title={copyLogsCopied ? "Logs copied" : "Copy all logs"} data-copied={String(copyLogsCopied)} />
+          <GlisseButton id="clear-logs" size="sm" icon={icons.clear} aria-label="Clear logs" title="Clear logs" />
         </div></div>
         <div id="log-entries" className="log-entries app-scrollbar" role="log" aria-live="polite">
           {logRows.map(({ text, level }, index) => <p key={index} className={"log-entry " + level}>{text}</p>)}

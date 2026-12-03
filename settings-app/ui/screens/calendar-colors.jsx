@@ -74,7 +74,7 @@ export function CalendarColors({ controller }) {
             const view = controller.viewFor(override.target);
             return <RuleRow dialogRef={dialogRef} key={JSON.stringify(override.target) + index} controller={controller} label={view?.name || "Unavailable calendar"} override={override} disabled={snapshot.locked || snapshot.loading || snapshot.loadFailed} onRemove={() => controller.removeOverride(override)} />;
           })}
-          <button type="button" className="formula-button" disabled={snapshot.locked || snapshot.loading || !snapshot.discovered} onClick={() => controller.setScreen("calendars")}>Add override</button>
+          <AdaptiveButton type="button" className="formula-button" disabled={snapshot.locked || snapshot.loading || !snapshot.discovered} onClick={() => controller.setScreen("calendars")}>Add override</AdaptiveButton>
           {!(snapshot.active.properties || []).length && <p className="input-hint">This type has no available select or checkbox properties.</p>}
         </>}
         {snapshot.screen === "calendars" && <div className="calendar-view-results"><ListView sections={calendarViewSections} emptyMessage="No more accessible calendar views in this space." renderItem={view => <ListViewRow key={JSON.stringify(view.target)} icon={view.icon} title={view.name} meta={view.source} onClick={() => controller.addOverride(view)} />} /></div>}

@@ -1,7 +1,12 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useScrollbar } from "./use-scrollbar.js";
-import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, LiquidGlassCombobox, LiquidGlassMenu, LiquidGlassSelect } from "./liquid-glass-adaptive.jsx";
+import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, LiquidGlassCombobox, LiquidGlassMenu, LiquidGlassSelect, useLiquidGlassSuppressed } from "./liquid-glass-adaptive.jsx";
+
+function useLiquidActive() {
+  const suppressed = useLiquidGlassSuppressed();
+  return !suppressed && typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled";
+}
 
 function reducedMotion() {
   return document.documentElement.dataset.reducedMotion === "true" ||
@@ -117,7 +122,7 @@ function placeMenu(triggerElement, menuElement, portalElement) {
   const viewportRight = viewportLeft + viewportWidth;
   const viewportBottom = viewportTop + viewportHeight;
   const maxWidth = Math.max(180, Math.min(420, viewportWidth - margin * 2));
-  const liquidGlassForWidth = document.documentElement.dataset.liquidGlass === "enabled";
+  const liquidGlassForWidth = typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled";
   const pickerWidth = trigger.width < 120 ? Math.min(260, maxWidth) : trigger.width;
   const width = liquidGlassForWidth ? Math.min(pickerWidth, maxWidth) : Math.min(Math.max(340, trigger.width), maxWidth);
 
@@ -128,7 +133,7 @@ function placeMenu(triggerElement, menuElement, portalElement) {
   const below = viewportBottom - trigger.bottom - gap - margin;
   const above = trigger.top - viewportTop - gap - margin;
   const preferredBelow = Math.min(naturalHeight, 420);
-  const liquidGlass = document.documentElement.dataset.liquidGlass === "enabled";
+  const liquidGlass = liquidGlassForWidth;
   const openUp = liquidGlass && below < preferredBelow && above > below;
   const available = Math.max(openUp ? above : below, 88);
   const maxHeight = Math.min(420, available);
@@ -295,6 +300,7 @@ export function BasicSelector({
   icon, pressed, title, portalRef, fixed = false, limitWidth = false, rootClassName = "", menuClassName = "",
   triggerClassName = "", preservePointerFocus = false, restoreFocusOnSelect = true,
 }) {
+  const liquidActive = useLiquidActive();
   const generatedId = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const listId = menuId || `picker-${generatedId}`;
   const root = useRef(null);
@@ -335,7 +341,7 @@ export function BasicSelector({
     keyboard.handleKey(event);
   }
 
-  const useGlisseIconMenu = document.documentElement.dataset.liquidGlass === "enabled" && icon;
+  const useGlisseIconMenu = liquidActive && icon;
   if (useGlisseIconMenu) {
     const chooseMenuValue = option => {
       if (multiple) {
@@ -362,7 +368,7 @@ export function BasicSelector({
     </div>;
   }
 
-  const useGlissePicker = document.documentElement.dataset.liquidGlass === "enabled" && !multiple && !icon && !preservePointerFocus
+  const useGlissePicker = liquidActive && !multiple && !icon && !preservePointerFocus
     && flatOptions.every(option => !option.icon && !option.description);
   if (useGlissePicker) {
     // Glisse's Select renders a native <select>, whose dropdown is OS-drawn and can never look
@@ -402,6 +408,7 @@ export function SearchSelectPicker({
   emptyMessage = "No matching options.", placeholder = "Search options", portalRef, limitWidth = true, rootClassName = "", menuClassName = "",
   inputAttributes = {}, restoreFocusOnSelect = true,
 }) {
+  const liquidActive = useLiquidActive();
   const generatedId = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const listId = menuId || `advanced-picker-${generatedId}`;
   const root = useRef(null);
@@ -445,7 +452,7 @@ export function SearchSelectPicker({
     keyboard.handleKey(event);
   }
 
-  const useGlisseSearchPicker = document.documentElement.dataset.liquidGlass === "enabled";
+  const useGlisseSearchPicker = liquidActive;
   if (useGlisseSearchPicker) {
     const spaceOf = option => {
       const section = typeof option.section === "string" ? option.section : option.section?.label || option.section?.id;
