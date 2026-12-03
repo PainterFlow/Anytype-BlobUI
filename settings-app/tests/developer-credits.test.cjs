@@ -194,7 +194,7 @@ test('Liquid Glass experiment activates real controls without replacing the app 
     assert.equal(await page.locator('.advanced-tabs.lg-tab-bar').count(), 5, 'The settings tab strips use real Glisse tab bars.');
     assert.equal(await page.locator('#include-selections.lg-switch').count(), 1, 'Settings toggles use real Glisse switches.');
     assert.equal(await page.locator('#accent-hue').evaluate(input => input.closest('.lg-slider') !== null), true, 'The accent hue slider uses a real Glisse slider.');
-    assert.ok(await page.locator('.kanban-select-trigger.lg-select').count() > 0, 'Picker triggers use real Glisse buttons.');
+    assert.ok(await page.locator(' .glisse-picker-root .lg-combobox').count() > 0, 'Picker triggers use real Glisse comboboxes.');
 
     await page.locator('#advanced-nav').click();
     assert.equal(await page.locator('#advanced-page').isVisible(), true, 'Normal sidebar navigation still opens Settings pages.');
@@ -203,7 +203,7 @@ test('Liquid Glass experiment activates real controls without replacing the app 
     assert.equal(await page.locator('#advanced-app-tab').getAttribute('aria-selected'), 'true', 'Glisse tab bars preserve arrow-key selection.');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'advanced-app-tab', 'Glisse tab bars preserve focus movement.');
 
-    assert.equal(await page.locator('#release-channel').evaluate(select => select.closest('.lg-select')?.classList.contains('lg-glass') === true), true, 'Picker triggers use real Glisse select surfaces.');
+    assert.equal(await page.locator('#release-channel').evaluate(input => input.closest('.lg-combobox') != null && input.closest('.lg-input')?.classList.contains('lg-glass') === true), true, 'Picker triggers use real Glisse combobox surfaces.');
 
     const shellSurfaces = await page.evaluate(() => ({
       titlebar: getComputedStyle(document.querySelector('.window-titlebar')).backgroundColor,

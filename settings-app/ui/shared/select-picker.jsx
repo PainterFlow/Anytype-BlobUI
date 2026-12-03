@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useScrollbar } from "./use-scrollbar.js";
-import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, LiquidGlassSelect } from "./liquid-glass-adaptive.jsx";
+import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, LiquidGlassCombobox } from "./liquid-glass-adaptive.jsx";
 
 function reducedMotion() {
   return document.documentElement.dataset.reducedMotion === "true" ||
@@ -118,7 +118,8 @@ function placeMenu(triggerElement, menuElement, portalElement) {
   const viewportBottom = viewportTop + viewportHeight;
   const maxWidth = Math.max(180, Math.min(420, viewportWidth - margin * 2));
   const liquidGlassForWidth = document.documentElement.dataset.liquidGlass === "enabled";
-  const width = liquidGlassForWidth ? Math.min(trigger.width, maxWidth) : Math.min(Math.max(340, trigger.width), maxWidth);
+  const pickerWidth = trigger.width < 120 ? Math.min(260, maxWidth) : trigger.width;
+  const width = liquidGlassForWidth ? Math.min(pickerWidth, maxWidth) : Math.min(Math.max(340, trigger.width), maxWidth);
 
   menuElement.style.width = `${width}px`;
   menuElement.style.maxWidth = `${maxWidth}px`;
@@ -338,10 +339,10 @@ export function BasicSelector({
     && flatOptions.every(option => !option.icon && !option.description);
   if (useGlissePicker) {
     return <div ref={root} id={rootId} className={`kanban-select selector-root glisse-picker-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId}>
-      <LiquidGlassSelect id={id} className={`kanban-select-trigger glisse-select-picker ${triggerClassName}`}
+      <LiquidGlassCombobox id={id} className={`kanban-select-trigger glisse-select-picker ${triggerClassName}`}
         aria-label={labelId ? undefined : label} aria-labelledby={labelId ? `${labelId} ${valueId}` : undefined}
         aria-describedby={descriptionId} disabled={disabled} items={flatOptions.map(option => ({ value: String(option.value), label: option.label, disabled: option.disabled === true }))}
-        value={value == null ? "" : String(value)} onValueChange={next => onChange?.(next)} />
+        value={value == null ? null : String(value)} onValueChange={next => next != null && onChange?.(next)} size="md" placeholder={caption || label} empty={emptyMessage} />
     </div>;
   }
 

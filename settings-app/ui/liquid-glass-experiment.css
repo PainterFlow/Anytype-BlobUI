@@ -464,3 +464,106 @@
 :root[data-liquid-glass="enabled"] .advanced-selector-menu.selector-menu[data-state="open"] {
   transition-timing-function: cubic-bezier(0.18, 1.22, 0.28, 1);
 }
+
+/* Remove legacy input shells when the inner control is real Glisse. */
+:root[data-liquid-glass="enabled"] .visibility-field,
+:root[data-liquid-glass="enabled"] .copy-text-field {
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+}
+:root[data-liquid-glass="enabled"] .visibility-field:has(input:not(:disabled):is(:hover, :focus)) {
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] .visibility-field .visibility-toggle {
+  display: none;
+}
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input,
+:root[data-liquid-glass="enabled"] .copy-text-field .lg-input {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+  height: 48px;
+}
+:root[data-liquid-glass="enabled"] .input-field .lg-input input,
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input input,
+:root[data-liquid-glass="enabled"] .copy-text-field .lg-input input,
+:root[data-liquid-glass="enabled"] .color-editor .lg-input input {
+  width: auto;
+  max-width: none;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] .input-field .lg-input,
+:root[data-liquid-glass="enabled"] .color-text-input.lg-input {
+  width: min(54%, 420px);
+  max-width: 420px;
+  padding-inline: 14px;
+}
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input {
+  width: 100%;
+  padding-inline: 14px;
+}
+
+/* True Glisse combobox fields used for single-choice pickers. */
+:root[data-liquid-glass="enabled"] .glisse-picker-root .lg-combobox {
+  width: 100%;
+  max-width: 420px;
+}
+:root[data-liquid-glass="enabled"] .glisse-picker-root .lg-combobox-field.lg-input {
+  height: 32px;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--input-bg) 34%, transparent);
+}
+:root[data-liquid-glass="enabled"] .advanced-row .glisse-picker-root .lg-combobox {
+  width: min(54%, 420px);
+  margin-left: auto;
+}
+:root[data-liquid-glass="enabled"] .glisse-picker-root .lg-combobox-field input {
+  font-size: 14px;
+}
+
+/* Rich multi-select menus mimic Glisse combobox cards instead of the legacy opaque menu. */
+:root[data-liquid-glass="enabled"] .selector-menu.lg-glass,
+:root[data-liquid-glass="enabled"] .advanced-selector-menu.selector-menu {
+  --lg-blur: 12px;
+  padding: 6px;
+  border: 0;
+  border-radius: 20px;
+  background-color: rgb(34 34 34 / .52);
+  -webkit-backdrop-filter: blur(12px) saturate(1.5) !important;
+  backdrop-filter: blur(12px) saturate(1.5) !important;
+  box-shadow: inset 0 0 0 .5px var(--lg-edge), 0 12px 40px var(--lg-shadow) !important;
+}
+:root[data-liquid-glass="enabled"][data-theme="light"] .selector-menu.lg-glass,
+:root[data-liquid-glass="enabled"][data-theme="light"] .advanced-selector-menu.selector-menu {
+  background-color: rgb(248 248 248 / .58);
+}
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option {
+  border-radius: 14px;
+}
+
+/* Keep row content visible during presses and make icon-only controls mechanically stable. */
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button,
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button[data-morphing] {
+  overflow: visible !important;
+  --lg-press-scale: none;
+}
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button {
+  width: 32px;
+  height: 32px;
+  --lg-press-scale: none;
+}
+
+/* Hue is a spectrum, not the accent fill. */
+:root[data-liquid-glass="enabled"] .lg-slider:has(#accent-hue) .lg-slider-track {
+  background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+:root[data-liquid-glass="enabled"] .lg-slider:has(#accent-hue) .lg-slider-fill {
+  background: transparent;
+}

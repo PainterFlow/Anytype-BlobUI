@@ -49,7 +49,8 @@ export default defineConfig({
         if (!id.includes('node_modules/glisse')) return null;
         return code
           .replace(/^\s*["']use client["'];?\s*/, '')
-          .replace('el.style.translate = `${value[2]}px ${value[3]}px`;', 'el.style.translate = getComputedStyle(el).getPropertyValue("--lg-press-translate") === "none" ? "0px 0px" : `${value[2]}px ${value[3]}px`;');
+          .replace('el.style.translate = `${value[2]}px ${value[3]}px`;', 'el.style.translate = getComputedStyle(el).getPropertyValue("--lg-press-translate") === "none" ? "0px 0px" : `${value[2]}px ${value[3]}px`;')
+          .replace('el.style.scale = `${value[0]} ${value[1]}`;', 'el.style.scale = getComputedStyle(el).getPropertyValue("--lg-press-scale") === "none" ? "1 1" : `${value[0]} ${value[1]}`;');
       },
     },
     {

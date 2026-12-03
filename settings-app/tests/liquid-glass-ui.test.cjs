@@ -113,21 +113,27 @@ test('Liquid Glass experiment keeps controls aligned, compact and interactive', 
     await page.keyboard.press('ArrowLeft');
     assert.equal(await page.locator('#preference-panel-0').getAttribute('hidden'), null);
 
+    await page.locator('#based-theme').click();
+    await page.locator('.lg-combobox-card[data-phase="entering"], .lg-combobox-card[data-phase="open"], .lg-combobox-card').first().waitFor({ state: 'visible' });
     const themePicker = await page.evaluate(() => {
-      const select = document.getElementById('based-theme');
-      const wrapper = select.closest('.lg-select');
+      const input = document.getElementById('based-theme');
+      const combobox = input.closest('.lg-combobox');
       return {
-        tag: select.tagName,
-        glisse: wrapper?.classList.contains('lg-glass') === true,
-        value: select.value,
-        options: [...select.options].map(option => option.textContent),
+        tag: input.tagName,
+        glisse: combobox != null,
+        glassField: input.closest('.lg-input')?.classList.contains('lg-glass') === true,
+        menuGlass: document.querySelector('.lg-combobox-card .lg-menu-surface')?.classList.contains('lg-glass') === true,
+        options: [...document.querySelectorAll('.lg-combobox-option')].map(option => option.textContent),
         customMenu: document.getElementById('based-theme-options') != null,
       };
     });
-    assert.equal(themePicker.tag, 'SELECT');
-    assert.equal(themePicker.glisse, true, 'Simple Liquid Glass pickers use Glisse Select rather than the custom menu.');
+    assert.equal(themePicker.tag, 'INPUT');
+    assert.equal(themePicker.glisse, true, 'Simple Liquid Glass pickers use Glisse Combobox rather than the custom menu.');
+    assert.equal(themePicker.glassField, true);
+    assert.equal(themePicker.menuGlass, true);
     assert.equal(themePicker.customMenu, false);
     assert.deepEqual(themePicker.options, ['Auto', 'Light Mode', 'Dark Mode', "Don't Override"]);
+    await page.keyboard.press('Escape');
 
     await page.locator('#advanced-nav').click();
     await page.locator('#advanced-app-tab').click();
