@@ -5,7 +5,7 @@ import { ListView, ListViewRow, ListViewToolbar, groupListIntoSections } from ".
 import { DeleteIcon, SettingsHeading } from "../shared/settings-controls.jsx";
 import { useModalController } from "../shared/use-modal-controller.js";
 import { useScrollbar } from "../shared/use-scrollbar.js";
-import { AdaptiveButton, liquidGlassControlsEnabled } from "../shared/liquid-glass-adaptive.jsx";
+import { AdaptiveButton } from "../shared/liquid-glass-adaptive.jsx";
 
 
 function Toolbar({ prefix, label, records, spaceCatalog = [], onReload, locked, busy, selectedSpace, setSelectedSpace, query, setQuery, showFilter = true }) {
@@ -81,14 +81,7 @@ export function CalendarColors({ controller }) {
       </div>
     </section>
   </div>;
-  const LiquidCompat = liquidGlassControlsEnabled() && window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassCompatModal;
-  const portal = createPortal(LiquidCompat ? <>
-    <div id="calendar-rule-backdrop" className="confirm-backdrop liquid-glass-modal-host" hidden ref={backdropRef} />
-    <LiquidCompat hostId="calendar-rule-backdrop" dialogRef={dialogRef} id="calendar-rule-dialog" className="confirm-dialog calendar-rule-dialog"
-      role="dialog" aria-modal="true" aria-labelledby="calendar-rule-title" tabIndex={-1} data-screen={snapshot.screen}>
-      {legacyDialog.props.children.props.children}
-    </LiquidCompat>
-  </> : legacyDialog, document.body);
+  const portal = createPortal(legacyDialog, document.body);
 
   return <>
     <SettingsHeading title="Color by property" help="Rules use the optional Anytype Local API v2 connection. Calendar popups without a matching view use the type default or legacy Calendar Color." />

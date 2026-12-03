@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useScrollbar } from "./use-scrollbar.js";
-import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, LiquidGlassCombobox, LiquidGlassMenu } from "./liquid-glass-adaptive.jsx";
+import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, LiquidGlassCombobox, LiquidGlassMenu, LiquidGlassSelect } from "./liquid-glass-adaptive.jsx";
 
 function reducedMotion() {
   return document.documentElement.dataset.reducedMotion === "true" ||
@@ -366,10 +366,10 @@ export function BasicSelector({
     && flatOptions.every(option => !option.icon && !option.description);
   if (useGlissePicker) {
     return <div ref={root} id={rootId} className={`kanban-select selector-root glisse-picker-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId}>
-      <LiquidGlassCombobox id={id} className={`kanban-select-trigger glisse-select-picker ${triggerClassName}`}
+      <LiquidGlassSelect id={id} className={`glisse-select-picker ${triggerClassName}`}
         aria-label={labelId ? undefined : label} aria-labelledby={labelId ? `${labelId} ${valueId}` : undefined}
         aria-describedby={descriptionId} disabled={disabled} items={flatOptions.map(option => ({ value: String(option.value), label: option.label, disabled: option.disabled === true }))}
-        value={value == null ? null : String(value)} onValueChange={next => next != null && onChange?.(next)} size="md" placeholder={caption || label} empty={emptyMessage} />
+        value={value == null ? "" : String(value)} onValueChange={next => onChange?.(next)} size="md" />
     </div>;
   }
 

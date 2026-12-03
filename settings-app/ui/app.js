@@ -2740,7 +2740,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     view.update({ logOpen: open });
     if (open) {
       updateLogsScrollbar();
-      el("copy-logs").focus();
+      el("copy-logs")?.focus();
     }
   }
   function closeHelp(restoreFocus = false) {
@@ -3345,7 +3345,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       cancelOnboarding();
       return;
     }
-    if (event.key === "Escape" && view.getSnapshot().logOpen) {
+    if (event.key === "Escape" && view.getSnapshot().logOpen && document.documentElement.dataset.liquidGlass !== "enabled") {
       event.preventDefault();
       closeLogs(true);
     }

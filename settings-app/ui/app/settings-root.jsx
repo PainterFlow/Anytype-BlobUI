@@ -16,7 +16,7 @@ import { createCodexController } from "../codex-page.js";
 import React, { useLayoutEffect, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { Accessibility, CalendarEvents, KanbanViews, Preferences } from "../screens/preferences-accessibility.jsx";
+import { Accessibility, CalendarEvents, KanbanViews, Preferences, preferenceLabels } from "../screens/preferences-accessibility.jsx";
 import { Advanced } from "../screens/advanced.jsx";
 import { CalculationEditor } from "../screens/kanban-calculations.jsx";
 import { AppDialogs, Onboarding, Sidebar, Titlebar, sidebarActionIcons, sidebarLogIcon } from "../screens/shell.jsx";
@@ -152,6 +152,16 @@ function SettingsScreens() {
     onSection={(name, index) => app?.openSection(name, index)} developerMode={settingsFields["developer-mode"] === true}
     sectionIndexes={{ preferences: preferenceTab, "calendar-events": calendarTab, "kanban-views": kanbanTab, advanced: advancedTab, codex: 0 }} />;
   const LiquidFrame = liquidGlassActive && window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassAppFrame;
+  const locationChildren = {
+    preferences: preferenceLabels,
+    "calendar-events": ["Appearance", "Color by property"],
+    "kanban-views": ["Appearance", "Kanban Calculations"],
+    advanced: settingsFields["developer-mode"] === true ? ["API Key", "App Settings", "Experiments"] : ["API Key", "App Settings"],
+    codex: ["Settings", "Permissions"],
+  };
+  const locationIndexes = { preferences: preferenceTab, "calendar-events": calendarTab, "kanban-views": kanbanTab, advanced: advancedTab, codex: 0 };
+  const childLocation = locationChildren[page]?.[locationIndexes[page] ?? 0];
+  const liquidLocation = childLocation ? `${pageTitles[page]} • ${childLocation}` : pageTitles[page];
   const liquidIcons = {
     ...sidebarActionIcons,
     info: sidebarActionIcons.help,
@@ -159,14 +169,12 @@ function SettingsScreens() {
     copy: <CopyIcon />,
     clear: <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>,
   };
+  const menuIcon = content => <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{content}</svg>;
   const liquidHelpItems = [
-    { label: "What’s New?", icon: sidebarActionIcons.help, onSelect: () => app?.openWhatsNew() },
-    { label: "Dev Guide", icon: sidebarActionIcons.help, onSelect: () => app?.openDevGuide() },
-    { label: "Keybinds", icon: sidebarActionIcons.help, onSelect: () => app?.openKeybinds() },
-    { label: "Credits", icon: sidebarActionIcons.help, onSelect: () => app?.openCredits() },
-    "separator",
-    { label: blobuiVersionLabel, disabled: true },
-    { label: anytypeVersionLabel, disabled: true },
+    { label: "What’s New?", icon: menuIcon(<><path d="M4 8h12v9H4z" /><path d="M3 5h14v3H3zM10 5v12M10 5s-4 .2-5-1.5C4 1.6 7 1 8 3l2 2Zm0 0s4 .2 5-1.5C16 1.6 13 1 12 3l-2 2Z" /></>), onSelect: () => app?.openWhatsNew() },
+    { label: "Dev Guide", icon: menuIcon(<><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H17v13.5H6.5A2.5 2.5 0 0 0 4 18V4.5Z" /><path d="M4 15.5A2.5 2.5 0 0 1 6.5 13H17M7.5 5.5h5" /></>), onSelect: () => app?.openDevGuide() },
+    { label: "Keybinds", icon: menuIcon(<><rect x="2.5" y="5.5" width="15" height="9" rx="2" /><path d="M5.5 8.5h.01M8.5 8.5h.01M11.5 8.5h.01M14.5 8.5h.01M6 11.5h8" /></>), onSelect: () => app?.openKeybinds() },
+    { label: "Credits", icon: menuIcon(<><circle cx="10" cy="6" r="3" /><path d="M4.5 17c.7-3 2.8-4.5 5.5-4.5s4.8 1.5 5.5 4.5" /></>), onSelect: () => app?.openCredits() },
   ];
   const liquidActions = {
     saveVisible, saveDisabled, discardDisabled, saveBusy,
@@ -176,17 +184,19 @@ function SettingsScreens() {
   };
 
   return <>
-    <Titlebar backgroundExperiment={backgroundExperiment} fullscreenExperiment={fullscreenExperiment} />
+    {!LiquidFrame && <Titlebar backgroundExperiment={backgroundExperiment} fullscreenExperiment={fullscreenExperiment} />}
     <Onboarding />
     <Credits open={creditsOpen} />
     {LiquidFrame ? React.createElement(LiquidFrame, {
       navigation,
-      title: "BlobUI Settings",
-      subtitle: pageTitles[page],
+      location: liquidLocation,
+      backgroundExperiment,
+      fullscreenExperiment,
       icons: liquidIcons,
       actions: liquidActions,
       helpItems: liquidHelpItems,
       logRows,
+      logSeverity,
       logOpen,
       onToggleLogs: () => app?.toggleLogs(),
     }, mainContent) : <div className="app-shell" id="settings-shell">

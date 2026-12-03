@@ -50,8 +50,9 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     const shell = await page.evaluate(() => ({
       sidebar: document.querySelector('.liquid-settings-shell > .lg-sidebar') != null,
       toolbar: document.querySelector('.liquid-settings-toolbar[role="toolbar"]') != null,
-      title: document.querySelector('.liquid-settings-toolbar .lg-toolbar-title-text')?.textContent,
-      subtitle: document.querySelector('.liquid-settings-toolbar .lg-toolbar-subtitle')?.textContent,
+      location: document.querySelector('.liquid-settings-toolbar .liquid-toolbar-location')?.textContent,
+      legacyTitlebar: document.querySelector('.window-titlebar') != null,
+      windowControls: document.getElementById('window-minimize') != null && document.getElementById('window-close') != null,
       transparentToolbar: getComputedStyle(document.querySelector('.liquid-settings-toolbar')).backgroundColor,
       menu: document.querySelector('.liquid-settings-toolbar .lg-menu') != null,
       legacySidebarActions: document.querySelector('.sidebar-actions') != null,
@@ -59,7 +60,7 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       checkbox: document.getElementById('onboarding-option-interface')?.classList.contains('lg-checkbox') === true,
     }));
     assert.deepEqual(shell, {
-      sidebar: true, toolbar: true, title: 'BlobUI Settings', subtitle: 'Preferences',
+      sidebar: true, toolbar: true, location: 'Preferences • Colors', legacyTitlebar: false, windowControls: true,
       transparentToolbar: 'rgba(0, 0, 0, 0)', menu: true, legacySidebarActions: false, visibleTabBars: 0, checkbox: true,
     });
 
@@ -92,19 +93,16 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     assert.deepEqual(banner, { glass: true, clicked: true });
 
     await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'Colors' }).click();
-    await page.locator('#based-theme').click();
-    await page.locator('.lg-combobox-card').first().waitFor({ state: 'visible' });
     const themePicker = await page.evaluate(() => ({
+      select: document.getElementById('based-theme').closest('.lg-select') != null,
       combobox: document.getElementById('based-theme').closest('.lg-combobox') != null,
-      menuGlass: document.querySelector('.lg-combobox-card .lg-menu-surface')?.classList.contains('lg-glass') === true,
-      options: [...document.querySelectorAll('.lg-combobox-option')].map(option => option.textContent),
+      options: [...document.getElementById('based-theme').options].map(option => option.textContent),
       customMenu: document.getElementById('based-theme-options') != null,
     }));
     assert.deepEqual(themePicker, {
-      combobox: true, menuGlass: true, customMenu: false,
+      select: true, combobox: false, customMenu: false,
       options: ['Auto', 'Light Mode', 'Dark Mode', "Don't Override"],
     });
-    await page.keyboard.press('Escape');
 
     await page.locator('#advanced-nav').click();
     await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'App Settings' }).click();

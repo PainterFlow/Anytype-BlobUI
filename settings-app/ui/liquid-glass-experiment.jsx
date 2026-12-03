@@ -219,7 +219,7 @@ function sidebarValue(page, sectionIndexes) {
 function LiquidGlassNavigationRow({ group, active, activeIndex, expanded, onExpand, onNavigate, onSection }) {
   const open = expanded === group.id || active;
   const content = <>
-    <span className="liquid-nav-icon" aria-hidden="true">{group.icon}</span>
+    {group.icon}
     <span>{group.label}</span>
   </>;
   if (!group.sections?.length) {
@@ -240,7 +240,7 @@ function LiquidGlassNavigationRow({ group, active, activeIndex, expanded, onExpa
           onClick={() => {
             onExpand(group.id);
             onSection(group.id, index);
-          }}>{section.icon && <span className="liquid-nav-icon" aria-hidden="true">{section.icon}</span>}{section.label}</GlisseSidebarMenuSubButton>
+          }}>{section.icon}{section.label}</GlisseSidebarMenuSubButton>
       </GlisseSidebarMenuSubItem>)}
     </GlisseSidebarMenuSub>
   </GlisseSidebarMenuItem>;
@@ -259,11 +259,7 @@ export function LiquidGlassSettingsNavigation({ application = [], integrations =
   };
   const renderGroup = group => <LiquidGlassNavigationRow key={group.id} group={group} active={page === group.id}
     activeIndex={sectionIndexes[group.id]} expanded={expanded} onExpand={setExpanded} onNavigate={onNavigate} onSection={onSection} />;
-  return <GlisseSidebar value={sidebarValue(page, sectionIndexes)} onValueChange={select} collapsible="offcanvas" aria-label="Settings navigation">
-    <GlisseSidebarHeader>
-      <GlisseSidebarTrigger aria-label="Toggle settings sidebar" />
-      <span className="liquid-sidebar-heading">BlobUI</span>
-    </GlisseSidebarHeader>
+  return <GlisseSidebar value={sidebarValue(page, sectionIndexes)} onValueChange={select} collapsible="none" aria-label="Settings navigation">
     <GlisseSidebarContent>
       <GlisseSidebarGroup>
         <GlisseSidebarGroupLabel>Application</GlisseSidebarGroupLabel>
@@ -277,55 +273,99 @@ export function LiquidGlassSettingsNavigation({ application = [], integrations =
   </GlisseSidebar>;
 }
 
+function toolbarIcon(content) {
+  return <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{content}</svg>;
+}
+
+const windowControlIcons = {
+  background: toolbarIcon(<path d="M10 3v10m-4-4 4 4 4-4M3 15v2h14v-2" />),
+  minimize: toolbarIcon(<path d="M4 10.5h12" />),
+  fullscreen: toolbarIcon(<path d="M4 8V4h4m8 0h4v4m0 4v4h-4m-8 0H4v-4" />),
+  close: toolbarIcon(<path d="m5 5 10 10M15 5 5 15" />),
+};
+
 export function LiquidGlassAppFrame({
-  navigation, title = "BlobUI Settings", subtitle, children, icons = {}, actions = {}, helpItems = [], logRows = [], logOpen = false, onToggleLogs,
+  navigation, location = "", children, icons = {}, actions = {}, helpItems = [], logRows = [], logSeverity = "info", logOpen = false, onToggleLogs,
+  backgroundExperiment = "disabled", fullscreenExperiment = "disabled",
 }) {
-  const systemItems = [
-    actions.updateVisible && { label: actions.updateTitle || "Update now", icon: icons.update, onSelect: actions.onUpdate, disabled: actions.updateDisabled },
-    actions.restartVisible && { label: "Restart BlobUI", icon: icons.restart, onSelect: actions.onRestart, disabled: actions.restartDisabled },
-    logRows.length > 0 && { label: "Logs", icon: icons.log, onSelect: onToggleLogs, pressed: logOpen },
-  ].filter(Boolean);
+  const updateItem = actions.updateVisible ? { label: actions.updateTitle || "Update now", icon: icons.update, onSelect: actions.onUpdate, disabled: actions.updateDisabled } : null;
+  const restartItem = actions.restartVisible ? { label: "Restart BlobUI", icon: icons.restart, onSelect: actions.onRestart, disabled: actions.restartDisabled } : null;
+  const logsItem = logRows.length > 0 ? { label: "Logs", icon: icons.log, onSelect: onToggleLogs, pressed: logOpen } : null;
   const editItems = actions.saveVisible ? [
     { label: actions.saveBusy ? "Saving changes" : "Save changes", icon: icons.save, onSelect: actions.onSave, disabled: actions.saveDisabled || actions.saveBusy },
     { label: "Undo changes", icon: icons.discard, onSelect: actions.onDiscard, disabled: actions.discardDisabled },
   ] : null;
+  const windowGroup = [
+    backgroundExperiment !== "disabled" && { label: "Run in background", icon: windowControlIcons.background, onSelect() {} },
+    { label: "Minimize window", icon: windowControlIcons.minimize, onSelect() {} },
+    fullscreenExperiment === "enable-full-screen" && { label: "Full screen", icon: windowControlIcons.fullscreen, onSelect() {} },
+  ].filter(Boolean);
+  const closeWindowItem = {
+    label: backgroundExperiment === "disabled" ? "Close to background" : "Close window",
+    icon: windowControlIcons.close,
+    onSelect() {},
+  };
   const toolbarItems = [
-    <GlisseToolbarTitle key="title" title={title} subtitle={subtitle} />,
+    <div key="location" className="liquid-toolbar-location" aria-live="polite">{location}</div>,
     "spacer",
     ...(editItems ? [editItems] : []),
-    ...(systemItems.length ? [systemItems] : []),
+    ...(updateItem ? [[updateItem]] : []),
+    ...(restartItem ? [[restartItem]] : []),
+    ...(logsItem ? [[logsItem]] : []),
     <GlisseMenu key="help" aria-label="Help and information" icon={icons.info} align="end" items={helpItems} />,
+    ...(windowGroup.length ? [windowGroup] : []),
+    [closeWindowItem],
   ];
   useEffect(() => {
     const ids = new Map([
       ["Save changes", "save-button"], ["Saving changes", "save-button"], ["Undo changes", "discard-button"],
       ["Restart BlobUI", "restart-button"], ["Logs", "log-button"], [actions.updateTitle || "Update now", "update-now-button"],
+      ["Run in background", "window-background"], ["Minimize window", "window-minimize"], ["Full screen", "window-fullscreen"],
+      ["Close to background", "window-close"], ["Close window", "window-close"],
     ]);
     document.querySelectorAll(".liquid-settings-toolbar .lg-toolbar-item").forEach(button => {
       const id = ids.get(button.getAttribute("aria-label"));
       if (id) button.id = id;
+      if (id === "log-button") button.dataset.severity = logSeverity;
     });
     const helpTrigger = document.querySelector(".liquid-settings-toolbar .lg-menu > button");
     if (helpTrigger) helpTrigger.id = "help-button";
   });
+  useEffect(() => {
+    if (!logOpen) return undefined;
+    const pointer = event => {
+      if (!event.target.closest("#log-popup, #log-button")) onToggleLogs?.();
+    };
+    const key = event => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onToggleLogs?.();
+      }
+    };
+    document.addEventListener("mousedown", pointer, true);
+    document.addEventListener("keydown", key, true);
+    return () => {
+      document.removeEventListener("mousedown", pointer, true);
+      document.removeEventListener("keydown", key, true);
+    };
+  }, [logOpen, onToggleLogs]);
   return <GlisseSidebarProvider defaultOpen shortcut={false} className="liquid-settings-shell" id="settings-shell">
     {navigation}
     <GlisseSidebarInset className="liquid-settings-inset">
-      <GlisseToolbar className="liquid-settings-toolbar" items={toolbarItems} />
-      <GlisseScrollArea bar={56} className="liquid-settings-scroll">
+      <GlisseToolbar id="title-drag-region" className="liquid-settings-toolbar" items={toolbarItems} />
+      <div className="liquid-settings-scroll app-scrollbar">
         {children}
-      </GlisseScrollArea>
-      <GlisseModal open={logOpen} keepMounted onOpenChange={next => { if (!next && logOpen) onToggleLogs?.(); }}
-        title="Logs" className="liquid-logs-modal" id="log-popup">
-        <div className="log-heading-actions">
+      </div>
+      <Glass id="log-popup" className="liquid-logs-panel" hidden={!logOpen} role="complementary" aria-labelledby="log-title">
+        <div className="log-heading"><h2 id="log-title">Logs</h2><div className="log-heading-actions">
           <GlisseButton id="copy-logs" size="sm" icon={icons.copy} aria-label="Copy all logs" title="Copy all logs" />
           <GlisseButton id="clear-logs" size="sm" icon={icons.clear} aria-label="Clear logs" title="Clear logs" destructive />
-        </div>
-        <div id="log-entries" className="log-entries" role="log" aria-live="polite">
+        </div></div>
+        <div id="log-entries" className="log-entries app-scrollbar" role="log" aria-live="polite">
           {logRows.map(({ text, level }, index) => <p key={index} className={"log-entry " + level}>{text}</p>)}
         </div>
         <span id="copy-status" className="sr-only" role="status" />
-      </GlisseModal>
+      </Glass>
     </GlisseSidebarInset>
   </GlisseSidebarProvider>;
 }

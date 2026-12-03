@@ -1,6 +1,6 @@
 import React, { useRef } from "react";
 import { HelpTooltip } from "./help-tooltip.jsx";
-import { AdaptiveInputControl, AdaptiveSwitchControl, liquidGlassControlsEnabled } from "./liquid-glass-adaptive.jsx";
+import { AdaptiveButton, AdaptiveInputControl, AdaptiveSwitchControl, liquidGlassControlsEnabled } from "./liquid-glass-adaptive.jsx";
 
 export function Button({ type = "button", variant, className, children, ...attributes }) {
   const classes = [variant && `button-${variant}`, className].filter(Boolean).join(" ");
@@ -106,13 +106,13 @@ export function RevealableTextField({ label, inputAttributes, buttonAttributes, 
     <label htmlFor={inputAttributes.id}>{label}</label>
     <div id={fieldId} className="visibility-field" data-filled={Boolean(inputAttributes.value ?? inputAttributes.defaultValue)}>
       {readOnly ? <ReadOnlyTextInput inputAttributes={inputAttributes} /> : <AdaptiveInputControl {...inputAttributes} />}
-      <button type="button" {...buttonAttributes}>
+      <AdaptiveButton type="button" {...buttonAttributes}>
         <svg className="visibility-icon" viewBox="0 0 20 20" aria-hidden="true">
           <path className="visibility-eye" d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z" />
           <circle className="visibility-eye" cx="10" cy="10" r="2.25" />
           <path className="visibility-slash" d="m3 3 14 14" />
         </svg>
-      </button>
+      </AdaptiveButton>
     </div>
   </div>;
 }

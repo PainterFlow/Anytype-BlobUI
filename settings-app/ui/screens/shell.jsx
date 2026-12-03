@@ -323,7 +323,7 @@ export function Sidebar({ navigation, saveVisible, saveDisabled, discardDisabled
 }
 
 function Dialog({ backdropId, dialogId, dialogClass = "confirm-dialog", role = "dialog", labelledBy, describedBy, label, children }) {
-  const LiquidCompat = liquidGlassControlsEnabled() && window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassCompatModal;
+  const LiquidCompat = dialogId !== "formula-calculator-dialog" && liquidGlassControlsEnabled() && window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassCompatModal;
   if (LiquidCompat) {
     return <>
       <div id={backdropId} className="confirm-backdrop liquid-glass-modal-host" hidden />

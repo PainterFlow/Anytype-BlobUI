@@ -183,7 +183,7 @@ test('Liquid Glass experiment activates the Glisse revamp shell', async () => {
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
     assert.ok(await page.locator('#sidebar-nav .lg-sidebar-menu-button').count() > 0, 'The Glisse sidebar owns navigation.');
     assert.equal(await page.locator('.sidebar-actions').count(), 0, 'The old circular sidebar action cluster is removed.');
-    assert.equal(await page.locator('.liquid-settings-toolbar .lg-toolbar-title-text').textContent(), 'BlobUI Settings');
+    assert.equal(await page.locator('.liquid-settings-toolbar .liquid-toolbar-location').textContent(), 'Preferences • Colors');
     assert.equal(await page.locator('.liquid-settings-toolbar .lg-menu').count(), 1, 'Help is exposed as a Glisse Menu.');
 
     await page.locator('#advanced-nav').click();
@@ -193,7 +193,7 @@ test('Liquid Glass experiment activates the Glisse revamp shell', async () => {
 
     assert.equal(await page.locator('#include-selections.lg-switch').count(), 1, 'Settings toggles use real Glisse switches.');
     assert.equal(await page.locator('#accent-hue').evaluate(input => input.closest('.lg-slider') !== null), true, 'The accent hue slider uses a real Glisse slider.');
-    assert.ok(await page.locator('.glisse-picker-root .lg-combobox').count() > 0, 'Picker triggers use real Glisse comboboxes.');
+    assert.ok(await page.locator('.glisse-picker-root .lg-select').count() > 0, 'Basic picker triggers use real Glisse selects.');
     assert.equal(await page.locator('#onboarding-option-interface').evaluate(input => input.classList.contains('lg-checkbox')), true, 'Settings checkboxes use real Glisse checkboxes.');
   } finally { await browser.close(); }
 });

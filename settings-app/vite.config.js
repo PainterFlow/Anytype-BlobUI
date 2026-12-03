@@ -55,7 +55,8 @@ export default defineConfig({
           .replace('shown && /* @__PURE__ */ jsx(Card', '(shown || props.keepMounted) && /* @__PURE__ */ jsx(Card')
           .replace('shown && /* @__PURE__ */ jsxs(Card', '(shown || props.keepMounted) && /* @__PURE__ */ jsxs(Card')
           .replace('el.style.translate = `${value[2]}px ${value[3]}px`;', 'el.style.translate = getComputedStyle(el).getPropertyValue("--lg-press-translate") === "none" ? "0px 0px" : `${value[2]}px ${value[3]}px`;')
-          .replace('el.style.scale = `${value[0]} ${value[1]}`;', 'el.style.scale = getComputedStyle(el).getPropertyValue("--lg-press-scale") === "none" ? "1 1" : `${value[0]} ${value[1]}`;');
+          .replace('el.style.scale = `${value[0]} ${value[1]}`;', 'el.style.scale = getComputedStyle(el).getPropertyValue("--lg-press-scale") === "none" ? "1 1" : `${value[0]} ${value[1]}`;')
+          .replace('const url = (moving ? slicedRim : rimPicture)(shape, shine, edge, Math.min(devicePixelRatio || 1, 3));', 'const url = (moving || shape.width * shape.height > 80000 ? slicedRim : rimPicture)(shape, shine, edge, Math.min(devicePixelRatio || 1, 3));');
       },
     },
     {

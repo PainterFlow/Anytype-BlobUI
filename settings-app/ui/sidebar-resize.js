@@ -50,8 +50,13 @@
   function render() {
     hideTooltip();
     html.dataset.sidebarCollapsed = String(mode === "pro" && collapsed);
-    if (mode === "off") html.style.removeProperty("--sidebar-width");
-    else html.style.setProperty("--sidebar-width", `${current()}px`);
+    if (mode === "off") {
+      html.style.removeProperty("--sidebar-width");
+      html.style.removeProperty("--lg-sidebar-width");
+    } else {
+      html.style.setProperty("--sidebar-width", `${current()}px`);
+      html.style.setProperty("--lg-sidebar-width", `${current()}px`);
+    }
     for (const handle of handles) {
       handle.hidden = mode === "off";
       handle.setAttribute("aria-valuemin", mode === "pro" ? "56" : "160");
@@ -75,7 +80,7 @@
     render();
     if (!cancel) persist();
   }
-  for (const [selector, label] of [[".sidebar", "Settings sidebar width"], [".documentation-layout", "Documentation sidebar width"]]) {
+  for (const [selector, label] of [[".sidebar", "Settings sidebar width"], [".liquid-settings-shell .lg-sidebar", "Settings sidebar width"], [".documentation-layout", "Documentation sidebar width"]]) {
     const host = doc.querySelector(selector);
     if (!host) continue;
     const handle = doc.createElement("div");
