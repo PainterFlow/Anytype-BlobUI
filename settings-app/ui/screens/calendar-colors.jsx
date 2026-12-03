@@ -5,6 +5,7 @@ import { ListView, ListViewRow, ListViewToolbar, groupListIntoSections } from ".
 import { DeleteIcon, SettingsHeading } from "../shared/settings-controls.jsx";
 import { useModalController } from "../shared/use-modal-controller.js";
 import { useScrollbar } from "../shared/use-scrollbar.js";
+import { AdaptiveButton, liquidGlassControlsEnabled } from "../shared/liquid-glass-adaptive.jsx";
 
 
 function Toolbar({ prefix, label, records, spaceCatalog = [], onReload, locked, busy, selectedSpace, setSelectedSpace, query, setQuery, showFilter = true }) {
@@ -62,9 +63,9 @@ export function CalendarColors({ controller }) {
     deps: [snapshot.modal, snapshot.screen],
   });
 
-  const portal = createPortal(<div id="calendar-rule-backdrop" className="confirm-backdrop" hidden ref={backdropRef}>
+  const legacyDialog = <div id="calendar-rule-backdrop" className="confirm-backdrop" hidden ref={backdropRef}>
     <section id="calendar-rule-dialog" className="confirm-dialog calendar-rule-dialog" role="dialog" aria-modal="true" aria-labelledby="calendar-rule-title" tabIndex={-1} ref={dialogRef} data-screen={snapshot.screen}>
-      <header className="calendar-modal-header"><h2 id="calendar-rule-title">{snapshot.screen === "calendars" ? "Choose calendar view" : snapshot.active?.name || "Color rules"}</h2><button ref={closeRef} type="button" className="neutral-icon-button calendar-modal-close" aria-label="Close color rules" onClick={() => modalRef.current?.close()}>×</button></header>
+      <header className="calendar-modal-header"><h2 id="calendar-rule-title">{snapshot.screen === "calendars" ? "Choose calendar view" : snapshot.active?.name || "Color rules"}</h2><AdaptiveButton ref={closeRef} type="button" className="neutral-icon-button calendar-modal-close" aria-label="Close color rules" onClick={() => modalRef.current?.close()}>×</AdaptiveButton></header>
       <div className="calendar-modal-controls">{snapshot.screen === "calendars" && <Toolbar prefix="calendar-override" label="Search calendar views" records={controller.views().map(view => ({ spaceId: view.target.spaceId, space: view.space }))} spaceCatalog={snapshot.spaceCatalog || []} onReload={() => controller.refresh()} locked={snapshot.locked || snapshot.loading} busy={snapshot.discovering} selectedSpace="" setSelectedSpace={() => {}} query={overrideQuery} setQuery={setOverrideQuery} />}</div>
       <div className="calendar-modal-content">
         {snapshot.screen === "type" && snapshot.active && <>
@@ -79,7 +80,15 @@ export function CalendarColors({ controller }) {
         {snapshot.screen === "calendars" && <div className="calendar-view-results"><ListView sections={calendarViewSections} emptyMessage="No more accessible calendar views in this space." renderItem={view => <ListViewRow key={JSON.stringify(view.target)} icon={view.icon} title={view.name} meta={view.source} onClick={() => controller.addOverride(view)} />} /></div>}
       </div>
     </section>
-  </div>, document.body);
+  </div>;
+  const LiquidCompat = liquidGlassControlsEnabled() && window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassCompatModal;
+  const portal = createPortal(LiquidCompat ? <>
+    <div id="calendar-rule-backdrop" className="confirm-backdrop liquid-glass-modal-host" hidden ref={backdropRef} />
+    <LiquidCompat hostId="calendar-rule-backdrop" dialogRef={dialogRef} id="calendar-rule-dialog" className="confirm-dialog calendar-rule-dialog"
+      role="dialog" aria-modal="true" aria-labelledby="calendar-rule-title" tabIndex={-1} data-screen={snapshot.screen}>
+      {legacyDialog.props.children.props.children}
+    </LiquidCompat>
+  </> : legacyDialog, document.body);
 
   return <>
     <SettingsHeading title="Color by property" help="Rules use the optional Anytype Local API v2 connection. Calendar popups without a matching view use the type default or legacy Calendar Color." />

@@ -170,9 +170,13 @@ function closeCompatibilityHost(hostId) {
   host.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
 }
 
-export function LiquidGlassCompatModal({ hostId, id, className, children, modal = true, ...props }) {
+export function LiquidGlassCompatModal({ hostId, id, className, children, modal = true, dialogRef: forwardedDialogRef, ...props }) {
   const open = useHostOpen(hostId);
   const dialogRef = useRef(null);
+  const setDialogRef = node => {
+    dialogRef.current = node;
+    if (forwardedDialogRef) forwardedDialogRef.current = node;
+  };
   useEffect(() => {
     if (!open) return;
     const frame = requestAnimationFrame(() => {
@@ -191,7 +195,7 @@ export function LiquidGlassCompatModal({ hostId, id, className, children, modal 
     return () => window.clearTimeout(timer);
   }, [open]);
   const shared = {
-    ref: dialogRef,
+    ref: setDialogRef,
     id,
     className: classes("liquid-glass-compat-modal", className),
     open,
