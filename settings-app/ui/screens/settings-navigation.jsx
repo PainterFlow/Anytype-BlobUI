@@ -50,7 +50,7 @@ function vectorIcon(content, filled = false) {
 }
 
 function sectionIcon(label) {
-  if (label === "Colors") return <span className="settings-emoji-icon" aria-hidden="true">🎨</span>;
+  if (label === "Colors") return vectorIcon(icons["Color by property"]);
   return vectorIcon(icons[label] || icons.Settings);
 }
 
@@ -70,7 +70,7 @@ export function SettingsNavigation({ page, onNavigate, onSection, developerMode 
     const preferenceIcon = vectorIcon(<><circle cx="7" cy="10" r="5" fill="currentColor" stroke="none" /><path d="M12 5a5 5 0 0 1 0 10 7 7 0 0 0 0-10" fill="currentColor" stroke="none" /></>);
     const accessibilityIcon = vectorIcon(<><circle cx="10" cy="10" r="7" /><circle cx="10" cy="6" r="1.2" fill="currentColor" stroke="none" /><path d="M6.5 8.5h7M10 8.5v3l-3 3m3-3 3 3" /></>);
     const advancedIcon = vectorIcon(<><path d="M3 5h14M3 10h14M3 15h14" /><circle cx="7" cy="5" r="2" /><circle cx="13" cy="10" r="2" /><circle cx="8" cy="15" r="2" /></>);
-    const anyblobIcon = vectorIcon(<>{Array.from({ length: 6 }, (_, index) => <path key={index} transform={`rotate(${index * 60} 12 12)`} d="M8.5 13V6l5-2.9a5.3 5.3 0 0 1 7.2 1.9" />)}</>);
+    const anyblobIcon = <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{Array.from({ length: 6 }, (_, index) => <path key={index} transform={`rotate(${index * 60} 12 12)`} d="M8.5 13V6l5-2.9a5.3 5.3 0 0 1 7.2 1.9" />)}</svg>;
     const withSections = labels => labels.map(label => ({ label, icon: sectionIcon(label) }));
     return React.createElement(liquidNavigation, {
       page, sectionIndexes, onNavigate, onSection,

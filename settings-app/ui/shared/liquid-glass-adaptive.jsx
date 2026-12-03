@@ -1,4 +1,14 @@
-import React, { forwardRef, useImperativeHandle, useRef } from "react";
+import React, { createContext, forwardRef, useContext, useImperativeHandle, useRef } from "react";
+
+export const LiquidGlassSuppressContext = createContext(false);
+
+export function SuppressLiquidGlass({ children }) {
+  return <LiquidGlassSuppressContext.Provider value={true}>{children}</LiquidGlassSuppressContext.Provider>;
+}
+
+export function useLiquidGlassSuppressed() {
+  return useContext(LiquidGlassSuppressContext);
+}
 
 export function liquidGlassControlsEnabled() {
   return typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled";
@@ -35,13 +45,15 @@ const NormalButton = forwardRef(function NormalButton({ type = "button", variant
 });
 
 export const AdaptiveButton = forwardRef(function AdaptiveButton({ className, children, destructive, ...props }, ref) {
-  const Button = liquidGlassControlsEnabled() && liquidComponent("LiquidGlassButton");
+  const suppressed = useContext(LiquidGlassSuppressContext);
+  const Button = !suppressed && liquidGlassControlsEnabled() && liquidComponent("LiquidGlassButton");
   if (!Button) return <NormalButton ref={ref} className={className} {...props}>{children}</NormalButton>;
   return <Button ref={ref} className={className} destructive={destructive} {...props}>{children}</Button>;
 });
 
 export const AdaptiveGlassSurface = forwardRef(function AdaptiveGlassSurface({ as: Component = "div", className, children, ...props }, ref) {
-  const Surface = liquidGlassControlsEnabled() && liquidComponent("LiquidGlassSurface");
+  const suppressed = useContext(LiquidGlassSuppressContext);
+  const Surface = !suppressed && liquidGlassControlsEnabled() && liquidComponent("LiquidGlassSurface");
   if (!Surface) return <Component ref={ref} className={className} {...props}>{children}</Component>;
   return <Surface ref={ref} className={className} {...props}>{children}</Surface>;
 });
@@ -56,7 +68,8 @@ function inputEvent(input) {
 }
 
 export const AdaptiveInputControl = forwardRef(function AdaptiveInputControl({ onChange, onInput, onValueChange, ...props }, ref) {
-  const Input = liquidGlassControlsEnabled() && liquidComponent("LiquidGlassInputControl");
+  const suppressed = useContext(LiquidGlassSuppressContext);
+  const Input = !suppressed && liquidGlassControlsEnabled() && liquidComponent("LiquidGlassInputControl");
   if (!Input) return <input ref={ref} onChange={onChange} onInput={onInput} {...props} />;
   const innerRef = useRef(null);
   useImperativeHandle(ref, () => innerRef.current);

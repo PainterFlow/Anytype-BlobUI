@@ -166,15 +166,15 @@ function SettingsScreens() {
     ...sidebarActionIcons,
     info: sidebarActionIcons.help,
     log: sidebarLogIcon(logSeverity),
-    copy: <CopyIcon />,
-    clear: <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>,
+    copy: <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="7" y="7" width="10" height="10" rx="2" /><path d="M12 4V3H3v9h1" /></svg>,
+    clear: <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 5 10 10M15 5 5 15" /></svg>,
   };
   const menuIcon = content => <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{content}</svg>;
   const liquidHelpItems = [
-    { label: "What’s New?", icon: menuIcon(<><path d="M4 8h12v9H4z" /><path d="M3 5h14v3H3zM10 5v12M10 5s-4 .2-5-1.5C4 1.6 7 1 8 3l2 2Zm0 0s4 .2 5-1.5C16 1.6 13 1 12 3l-2 2Z" /></>), onSelect: () => app?.openWhatsNew() },
-    { label: "Dev Guide", icon: menuIcon(<><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H17v13.5H6.5A2.5 2.5 0 0 0 4 18V4.5Z" /><path d="M4 15.5A2.5 2.5 0 0 1 6.5 13H17M7.5 5.5h5" /></>), onSelect: () => app?.openDevGuide() },
-    { label: "Keybinds", icon: menuIcon(<><rect x="2.5" y="5.5" width="15" height="9" rx="2" /><path d="M5.5 8.5h.01M8.5 8.5h.01M11.5 8.5h.01M14.5 8.5h.01M6 11.5h8" /></>), onSelect: () => app?.openKeybinds() },
-    { label: "Credits", icon: menuIcon(<><circle cx="10" cy="6" r="3" /><path d="M4.5 17c.7-3 2.8-4.5 5.5-4.5s4.8 1.5 5.5 4.5" /></>), onSelect: () => app?.openCredits() },
+    { label: "What’s New?", icon: menuIcon(<path d="M10 2.5 12 7l4.8.5-3.6 3.2 1 4.8-4.2-2.5-4.2 2.5 1-4.8-3.6-3.2L8 7z" />), onSelect: () => app?.openWhatsNew() },
+    { label: "Dev Guide", icon: menuIcon(<path d="M15.9 3.5a5.2 5.2 0 0 0-6.7 6.3l-5.8 5.8a1.6 1.6 0 0 0 2.3 2.3l5.8-5.8a5.2 5.2 0 0 0 6.3-6.7l-3.2 3.2-2.6-2.6z" />), onSelect: () => app?.openDevGuide() },
+    { label: "Keybinds", icon: menuIcon(<><rect x="2.5" y="4" width="15" height="12" rx="2" /><path d="M5 8h.01M8 8h.01M11 8h.01M14 8h.01M5 11h.01M8 11h4M14 11h.01M6 14h8" /></>), onSelect: () => app?.openKeybinds() },
+    { label: "Credits", icon: menuIcon(<><circle cx="10" cy="8" r="4.5" /><path d="M7.2 11.4 5.8 17l4.2-2 4.2 2-1.4-5.6" /></>), onSelect: () => app?.openCredits() },
   ];
   const liquidActions = {
     saveVisible, saveDisabled, discardDisabled, saveBusy,

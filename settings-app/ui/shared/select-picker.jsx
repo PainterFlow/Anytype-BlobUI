@@ -365,11 +365,14 @@ export function BasicSelector({
   const useGlissePicker = document.documentElement.dataset.liquidGlass === "enabled" && !multiple && !icon && !preservePointerFocus
     && flatOptions.every(option => !option.icon && !option.description);
   if (useGlissePicker) {
+    // Glisse's Select renders a native <select>, whose dropdown is OS-drawn and can never look
+    // like liquid glass. A read-only Combobox is the Glisse component that provides the real
+    // liquid popup, spring animation and selection checkmark for basic single-choice selects.
     return <div ref={root} id={rootId} className={`kanban-select selector-root glisse-picker-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId}>
-      <LiquidGlassSelect id={id} className={`glisse-select-picker ${triggerClassName}`}
+      <LiquidGlassCombobox id={id} className={`glisse-select-picker liquid-readonly-select ${triggerClassName}`}
         aria-label={labelId ? undefined : label} aria-labelledby={labelId ? `${labelId} ${valueId}` : undefined}
-        aria-describedby={descriptionId} disabled={disabled} items={flatOptions.map(option => ({ value: String(option.value), label: option.label, disabled: option.disabled === true }))}
-        value={value == null ? "" : String(value)} onValueChange={next => onChange?.(next)} size="md" />
+        aria-describedby={descriptionId} disabled={disabled} readOnly items={flatOptions.map(option => ({ value: String(option.value), label: option.label, disabled: option.disabled === true }))}
+        value={value == null ? null : String(value)} onValueChange={next => onChange?.(next)} />
     </div>;
   }
 
@@ -444,7 +447,28 @@ export function SearchSelectPicker({
 
   const useGlisseSearchPicker = document.documentElement.dataset.liquidGlass === "enabled";
   if (useGlisseSearchPicker) {
-    const items = allOptions.map(option => ({ value: String(option.value), label: option.label, disabled: option.disabled === true }));
+    const spaceOf = option => {
+      const section = typeof option.section === "string" ? option.section : option.section?.label || option.section?.id;
+      return String(option.space || section || "");
+    };
+    const sortedOptions = [...allOptions].sort((left, right) =>
+      spaceOf(left).localeCompare(spaceOf(right)) || String(left.label).localeCompare(String(right.label)));
+    const items = sortedOptions.map(option => {
+      const space = spaceOf(option);
+      const isSelected = selected.includes(option.value);
+      return {
+        value: String(option.value),
+        plainLabel: String(option.label),
+        label: <span className="liquid-combobox-option">
+          <span className="liquid-combobox-check" aria-hidden="true">{isSelected ? "✓" : ""}</span>
+          {option.icon && <span className="liquid-combobox-icon" aria-hidden="true"><SelectorOptionIcon icon={option.icon} /></span>}
+          <span className="liquid-combobox-label">{option.label}</span>
+          {space && <span className="liquid-combobox-space">· {space}</span>}
+        </span>,
+        disabled: option.disabled === true,
+      };
+    });
+    const plainLabels = new Map(sortedOptions.map(option => [String(option.value), String(option.label)]));
     const chooseGlisseValue = next => {
       const option = allOptions.find(item => String(item.value) === String(next));
       if (!option) return;
@@ -458,13 +482,29 @@ export function SearchSelectPicker({
         onChange?.(option.value);
       }
     };
+    const selectedText = multiple ? "" : plainLabels.get(String(value)) || "";
+    const [fieldText, setFieldText] = useState(selectedText);
+    useEffect(() => {
+      if (!multiple) setFieldText(plainLabels.get(String(value)) || "");
+    }, [multiple, value, options]);
+    const displayedText = multiple ? query : fieldText;
     return <div ref={root} id={rootId} className={`advanced-selector glisse-picker-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId}>
       <LiquidGlassCombobox ref={trigger} id={id} className="advanced-selector-input"
         aria-label={label} disabled={disabled} items={items} empty={emptyMessage} placeholder={multiple ? display || placeholder : placeholder}
         value={multiple ? null : value == null ? null : String(value)}
-        {...(multiple ? { inputValue: query, onInputValueChange: setQuery } : {})}
+        inputValue={displayedText}
+        onInputValueChange={text => {
+          // Glisse resets the field to the chosen label (a JSX node) after selection or blur;
+          // only user keystrokes arrive as strings, everything else re-syncs the plain label.
+          if (typeof text === "string") {
+            if (multiple) setQuery(text);
+            else setFieldText(text);
+          } else if (!multiple) {
+            setFieldText(plainLabels.get(String(value)) || "");
+          }
+        }}
         onValueChange={chooseGlisseValue}
-        filter={(item, text) => item.label.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())}
+        filter={(item, text) => (item.plainLabel || "").toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())}
         {...inputAttributes} />
     </div>;
   }

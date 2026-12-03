@@ -10,6 +10,7 @@ import {
   Modal as GlisseModal,
   RadioGroup as GlisseRadioGroup,
   ScrollArea as GlisseScrollArea,
+  SearchField as GlisseSearchField,
   Select as GlisseSelect,
   Sidebar as GlisseSidebar,
   SidebarContent as GlisseSidebarContent,
@@ -76,12 +77,50 @@ export const LiquidGlassSurface = forwardRef(function LiquidGlassSurface({ class
   return <Glass ref={ref} variant={variant} className={classes("liquid-glass-surface", className)} {...props} />;
 });
 
-export const LiquidGlassInputControl = forwardRef(function LiquidGlassInputControl({ className, ...props }, ref) {
-  return <GlisseInput ref={ref} className={classes("liquid-glass-input", className)} {...props} />;
+export const LiquidGlassInputControl = forwardRef(function LiquidGlassInputControl({ className, value, defaultValue, onValueChange, ...props }, ref) {
+  const innerRef = useRef(null);
+  useImperativeHandle(ref, () => innerRef.current);
+  // Legacy controllers write input.value imperatively. React restores controlled inputs on
+  // re-render, so adopt those writes: redefining the instance's value property forwards them
+  // into state, keeping the Glisse input controlled without losing externally set values.
+  const [adopted, setAdopted] = useState(() => value ?? defaultValue ?? "");
+  useEffect(() => {
+    if (value !== undefined) setAdopted(value);
+  }, [value]);
+  useEffect(() => {
+    const input = innerRef.current;
+    if (!input) return undefined;
+    const prototype = Object.getPrototypeOf(input);
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, "value") ||
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    if (!descriptor?.set || !descriptor?.get) return undefined;
+    Object.defineProperty(input, "value", {
+      configurable: true,
+      get: descriptor.get.bind(input),
+      set(next) {
+        descriptor.set.call(input, next);
+        setAdopted(String(next ?? ""));
+      },
+    });
+    return () => {
+      try {
+        delete input.value;
+      } catch { /* property cleanup is best-effort */ }
+    };
+  }, []);
+  return <GlisseInput ref={innerRef} className={classes("liquid-glass-input", className)} value={adopted}
+    onValueChange={next => {
+      setAdopted(next);
+      onValueChange?.(next);
+    }} {...props} />;
 });
 
 export const LiquidGlassCombobox = forwardRef(function LiquidGlassCombobox({ className, ...props }, ref) {
   return <GlisseCombobox ref={ref} className={classes("liquid-glass-combobox", className)} {...props} />;
+});
+
+export const LiquidGlassSearchField = forwardRef(function LiquidGlassSearchField({ className, ...props }, ref) {
+  return <GlisseSearchField ref={ref} className={classes("liquid-glass-search", className)} {...props} />;
 });
 
 export const LiquidGlassSelect = forwardRef(function LiquidGlassSelect({ className, ...props }, ref) {
@@ -240,7 +279,7 @@ function LiquidGlassNavigationRow({ group, active, activeIndex, expanded, onExpa
           onClick={() => {
             onExpand(group.id);
             onSection(group.id, index);
-          }}>{section.icon}{section.label}</GlisseSidebarMenuSubButton>
+          }}>{section.icon}<span>{section.label}</span></GlisseSidebarMenuSubButton>
       </GlisseSidebarMenuSubItem>)}
     </GlisseSidebarMenuSub>
   </GlisseSidebarMenuItem>;
@@ -280,7 +319,7 @@ function toolbarIcon(content) {
 const windowControlIcons = {
   background: toolbarIcon(<path d="M10 3v10m-4-4 4 4 4-4M3 15v2h14v-2" />),
   minimize: toolbarIcon(<path d="M4 10.5h12" />),
-  fullscreen: toolbarIcon(<path d="M4 8V4h4m8 0h4v4m0 4v4h-4m-8 0H4v-4" />),
+  fullscreen: toolbarIcon(<path d="M8 3.5H3.5V8M12 3.5h4.5V8M16.5 12v4.5H12M8 16.5H3.5V12" />),
   close: toolbarIcon(<path d="m5 5 10 10M15 5 5 15" />),
 };
 
@@ -306,6 +345,7 @@ export function LiquidGlassAppFrame({
     onSelect() {},
   };
   const toolbarItems = [
+    <div key="list-slot" id="liquid-toolbar-list-slot" className="liquid-toolbar-list-slot" />,
     <div key="location" className="liquid-toolbar-location" aria-live="polite">{location}</div>,
     "spacer",
     ...(editItems ? [editItems] : []),

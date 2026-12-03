@@ -193,7 +193,7 @@ test('Liquid Glass experiment activates the Glisse revamp shell', async () => {
 
     assert.equal(await page.locator('#include-selections.lg-switch').count(), 1, 'Settings toggles use real Glisse switches.');
     assert.equal(await page.locator('#accent-hue').evaluate(input => input.closest('.lg-slider') !== null), true, 'The accent hue slider uses a real Glisse slider.');
-    assert.ok(await page.locator('.glisse-picker-root .lg-select').count() > 0, 'Basic picker triggers use real Glisse selects.');
+    assert.ok(await page.locator('.glisse-picker-root .lg-combobox').count() > 0, 'Basic picker triggers use the read-only Glisse combobox liquid menu.');
     assert.equal(await page.locator('#onboarding-option-interface').evaluate(input => input.classList.contains('lg-checkbox')), true, 'Settings checkboxes use real Glisse checkboxes.');
   } finally { await browser.close(); }
 });

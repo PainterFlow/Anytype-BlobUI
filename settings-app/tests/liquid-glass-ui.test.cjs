@@ -96,13 +96,17 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     const themePicker = await page.evaluate(() => ({
       select: document.getElementById('based-theme').closest('.lg-select') != null,
       combobox: document.getElementById('based-theme').closest('.lg-combobox') != null,
-      options: [...document.getElementById('based-theme').options].map(option => option.textContent),
+      readonly: document.getElementById('based-theme').readOnly,
       customMenu: document.getElementById('based-theme-options') != null,
     }));
     assert.deepEqual(themePicker, {
-      select: true, combobox: false, customMenu: false,
-      options: ['Auto', 'Light Mode', 'Dark Mode', "Don't Override"],
-    });
+      select: false, combobox: true, readonly: true, customMenu: false,
+    }, 'Basic selects use the read-only Glisse combobox so the popup is a real liquid menu.');
+    await page.locator('#based-theme').click();
+    await page.waitForSelector('.lg-combobox-option', { state: 'visible' });
+    const themeOptions = await page.evaluate(() => [...document.querySelectorAll('.lg-combobox-option')].map(item => item.textContent.trim()));
+    assert.deepEqual(themeOptions, ['Auto', 'Light Mode', 'Dark Mode', "Don't Override"], 'The liquid popup lists every theme option.');
+    await page.keyboard.press('Escape');
 
     await page.locator('#advanced-nav').click();
     await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'App Settings' }).click();

@@ -64,11 +64,22 @@ export async function loadMarkdownFile(url) {
   return { markdown, ...await mediaForMarkdown(markdown) };
 }
 
+function splitMarkdownTitle(markdown) {
+  const source = String(markdown || "");
+  const match = source.match(/^([^\n]+)\n+/);
+  if (!match) return { title: "", body: source };
+  // Strip the first line plus every empty line directly below it so the body
+  // does not start with awkward blank space once the title moves to the header.
+  return { title: match[1].replace(/^#+\s*/, "").trim(), body: source.slice(match[0].length) };
+}
+
 /** Render sanitized Markdown in React and attach the shared accessible media controllers. */
 export function MarkdownView({ markdown = "", images, videos, id, className = "markdown-content", ...regionProps }) {
   const containerRef = useRef(null);
   const [videoSlots, setVideoSlots] = useState([]);
-  const html = useMemo(() => renderMarkdown(markdown, { images, videos }), [markdown, images, videos]);
+  const liquidHeader = typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled";
+  const { title, body } = useMemo(() => liquidHeader ? splitMarkdownTitle(markdown) : { title: "", body: markdown }, [markdown, liquidHeader]);
+  const html = useMemo(() => renderMarkdown(body, { images, videos }), [body, images, videos]);
   useLayoutEffect(() => {
     const container = containerRef.current;
     const slots = Array.from(container?.querySelectorAll("[data-blobui-video]") || []);
@@ -83,6 +94,7 @@ export function MarkdownView({ markdown = "", images, videos, id, className = "m
     };
   }, [html]);
   return <>
+    {liquidHeader && title ? <div className="liquid-md-header" aria-hidden="true">{title}</div> : null}
     <div {...regionProps} id={id} ref={containerRef} className={className} dangerouslySetInnerHTML={{ __html: html }} />
     {videoSlots.map(({ slot, alias }) => createPortal(<MarkdownVideo media={videos?.[alias]} label={slot.getAttribute("aria-label")} />, slot, alias))}
   </>;
