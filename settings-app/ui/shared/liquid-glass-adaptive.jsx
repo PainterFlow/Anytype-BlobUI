@@ -1,16 +1,27 @@
-import React, { forwardRef } from "react";
-
-const loadLiquidGlass = () => import("../liquid-glass-experiment.jsx");
-const LiquidGlassButton = React.lazy(() => loadLiquidGlass().then(module => ({ default: module.LiquidGlassButton })));
-const LiquidGlassSurface = React.lazy(() => loadLiquidGlass().then(module => ({ default: module.LiquidGlassSurface })));
-const LiquidGlassInputControl = React.lazy(() => loadLiquidGlass().then(module => ({ default: module.LiquidGlassInputControl })));
-const LiquidGlassSwitchControl = React.lazy(() => loadLiquidGlass().then(module => ({ default: module.LiquidGlassSwitchControl })));
-const LiquidGlassSliderControl = React.lazy(() => loadLiquidGlass().then(module => ({ default: module.LiquidGlassSliderControl })));
-export const LiquidGlassSegmentedControl = React.lazy(() => loadLiquidGlass().then(module => ({ default: module.LiquidGlassSegmentedControl })));
+import React, { forwardRef, useImperativeHandle, useRef } from "react";
 
 export function liquidGlassControlsEnabled() {
   return typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled";
 }
+
+function liquidComponent(name) {
+  return typeof window !== "undefined" ? window.__BLOBUI_LIQUID_COMPONENTS__?.[name] : undefined;
+}
+
+function liquidElement(name, props, ref) {
+  const Component = liquidComponent(name);
+  return Component ? <Component ref={ref} {...props} /> : null;
+}
+
+export const LiquidGlassSegmentedControl = forwardRef(function LiquidGlassSegmentedControl(props, ref) {
+  return liquidElement("LiquidGlassSegmentedControl", props, ref);
+});
+export const LiquidGlassCombobox = forwardRef(function LiquidGlassCombobox(props, ref) {
+  return liquidElement("LiquidGlassCombobox", props, ref);
+});
+export const LiquidGlassSelect = forwardRef(function LiquidGlassSelect(props, ref) {
+  return liquidElement("LiquidGlassSelect", props, ref);
+});
 
 function classes(...values) {
   return values.filter(Boolean).join(" ");
@@ -20,50 +31,64 @@ const NormalButton = forwardRef(function NormalButton({ type = "button", variant
   return <button ref={ref} type={type} className={classes(variant && `button-${variant}`, className) || undefined} {...attributes}>{children}</button>;
 });
 
-function suspended(active, fallback, content) {
-  if (!active) return fallback;
-  return <React.Suspense fallback={fallback}>{content}</React.Suspense>;
-}
-
 export const AdaptiveButton = forwardRef(function AdaptiveButton({ className, children, destructive, ...props }, ref) {
-  const active = liquidGlassControlsEnabled();
-  const normal = <NormalButton ref={ref} className={className} {...props}>{children}</NormalButton>;
-  return suspended(active, normal,
-    <LiquidGlassButton ref={ref} className={className} destructive={destructive} {...props}>{children}</LiquidGlassButton>);
+  const Button = liquidGlassControlsEnabled() && liquidComponent("LiquidGlassButton");
+  if (!Button) return <NormalButton ref={ref} className={className} {...props}>{children}</NormalButton>;
+  return <Button ref={ref} className={className} destructive={destructive} {...props}>{children}</Button>;
 });
 
 export const AdaptiveGlassSurface = forwardRef(function AdaptiveGlassSurface({ as: Component = "div", className, children, ...props }, ref) {
-  const active = liquidGlassControlsEnabled();
-  const normal = <Component ref={ref} className={className} {...props}>{children}</Component>;
-  return suspended(active, normal,
-    <LiquidGlassSurface ref={ref} className={className} {...props}>{children}</LiquidGlassSurface>);
+  const Surface = liquidGlassControlsEnabled() && liquidComponent("LiquidGlassSurface");
+  if (!Surface) return <Component ref={ref} className={className} {...props}>{children}</Component>;
+  return <Surface ref={ref} className={className} {...props}>{children}</Surface>;
 });
 
-export const AdaptiveInputControl = forwardRef(function AdaptiveInputControl(props, ref) {
-  const active = liquidGlassControlsEnabled();
-  const normal = <input ref={ref} {...props} />;
-  return suspended(active, normal, <LiquidGlassInputControl ref={ref} {...props} />);
+function inputEvent(input) {
+  return {
+    currentTarget: input,
+    target: input,
+    preventDefault() {},
+    stopPropagation() {},
+  };
+}
+
+export const AdaptiveInputControl = forwardRef(function AdaptiveInputControl({ onChange, onInput, onValueChange, ...props }, ref) {
+  const Input = liquidGlassControlsEnabled() && liquidComponent("LiquidGlassInputControl");
+  if (!Input) return <input ref={ref} onChange={onChange} onInput={onInput} {...props} />;
+  const innerRef = useRef(null);
+  useImperativeHandle(ref, () => innerRef.current);
+  return <Input ref={innerRef} {...props} onValueChange={value => {
+    const input = innerRef.current;
+    onValueChange?.(value);
+    if (input) {
+      const event = inputEvent(input);
+      onChange?.(event);
+      onInput?.(event);
+    }
+  }} />;
 });
 
 export const AdaptiveSwitchControl = forwardRef(function AdaptiveSwitchControl(props, ref) {
-  const active = liquidGlassControlsEnabled();
   const { checked, defaultChecked, onChange, inputMode, ...inputProps } = props;
-  const normal = <input ref={ref} type="checkbox" role="switch" checked={checked} defaultChecked={defaultChecked}
-    onChange={onChange && (event => onChange(event.currentTarget.checked, event))} {...inputProps} />;
-  return suspended(active, normal, <LiquidGlassSwitchControl ref={ref} checked={checked} defaultChecked={defaultChecked} onChange={onChange} {...inputProps} />);
+  const Switch = liquidGlassControlsEnabled() && liquidComponent("LiquidGlassSwitchControl");
+  if (!Switch) {
+    return <input ref={ref} type="checkbox" role="switch" checked={checked} defaultChecked={defaultChecked}
+      onChange={onChange && (event => onChange(event.currentTarget.checked, event))} {...inputProps} />;
+  }
+  return <Switch ref={ref} checked={checked} defaultChecked={defaultChecked} onChange={onChange} {...inputProps} />;
 });
 
 export const AdaptiveSliderControl = forwardRef(function AdaptiveSliderControl(props, ref) {
-  const active = liquidGlassControlsEnabled();
-  const normal = <input ref={ref} type="range" {...props} />;
-  return suspended(active, normal, <LiquidGlassSliderControl ref={ref} {...props} />);
+  const Slider = liquidGlassControlsEnabled() && liquidComponent("LiquidGlassSliderControl");
+  if (!Slider) return <input ref={ref} type="range" {...props} />;
+  return <Slider ref={ref} {...props} />;
 });
 
 export function AdaptiveSidebarActionButton({ liquidGlassActive = false, icon, normalContent, loading, className, children, "data-sidebar-tooltip": sidebarTooltip, ...props }) {
   const tooltip = sidebarTooltip ?? props["aria-label"] ?? props.title;
-  const normal = <NormalButton className={className} data-sidebar-tooltip={tooltip} {...props}>{normalContent ?? children}</NormalButton>;
-  if (!liquidGlassActive) return normal;
-  return <React.Suspense fallback={normal}>
-    <LiquidGlassButton size="sm" icon={icon} loading={loading} className={className} data-sidebar-tooltip={tooltip} {...props}>{children}</LiquidGlassButton>
-  </React.Suspense>;
+  const Button = liquidGlassActive && liquidComponent("LiquidGlassButton");
+  if (!Button) {
+    return <NormalButton className={className} data-sidebar-tooltip={tooltip} {...props}>{normalContent ?? children}</NormalButton>;
+  }
+  return <Button size="sm" icon={icon} loading={loading} className={className} data-sidebar-tooltip={tooltip} {...props}>{children}</Button>;
 }

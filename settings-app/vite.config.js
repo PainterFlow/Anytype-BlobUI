@@ -43,6 +43,16 @@ export default defineConfig({
   },
   plugins: [
     {
+      name: 'strip-glisse-client-directive',
+      enforce: 'pre',
+      transform(code, id) {
+        if (!id.includes('node_modules/glisse')) return null;
+        return code
+          .replace(/^\s*["']use client["'];?\s*/, '')
+          .replace('el.style.translate = `${value[2]}px ${value[3]}px`;', 'el.style.translate = getComputedStyle(el).getPropertyValue("--lg-press-translate") === "none" ? "0px 0px" : `${value[2]}px ${value[3]}px`;');
+      },
+    },
+    {
       name: 'copy-settings-static-assets',
       async buildStart() {
         for (const name of markdownAssets) await readMarkdownAsset(name);

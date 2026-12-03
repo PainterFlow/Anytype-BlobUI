@@ -175,7 +175,9 @@ test('calculator modal, fraction editing, view filters, persistence, and recover
     const valid=await read();await key('Show rendered').click();
     assert.ok(await modal.locator('mfrac').count()>0);assert.ok(await modal.locator('msup').count()>0);
     for (const name of ['1','Backspace','Clear calculation','Card count','Square root','Nth root','Fraction','Change sign']) await key(name).click();
-    await key('Insert property').click();assert.equal(await key('Insert property').getAttribute('aria-expanded'),'false');
+    await key('Insert property').click();
+    await page.waitForFunction(() => document.querySelector('.formula-property-picker .kanban-select-trigger')?.getAttribute('aria-expanded') === 'true');
+    await page.keyboard.press('Escape');await key('Show rendered').click();
     await modal.locator('.formula-display').focus();await page.keyboard.press('ArrowDown');await page.keyboard.press('Delete');
     await modal.locator('.formula-display').dispatchEvent('paste');
     assert.deepEqual(await read(),valid,'Every rendered mutation path leaves the draft unchanged.');

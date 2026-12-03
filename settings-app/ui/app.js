@@ -261,6 +261,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   let initialDraft = null;
   let liquidGlassRuntimeResolved = false;
   let liquidGlassRuntimeActive = false;
+  let liquidGlassThemePreference = null;
   let saveBusy = false;
   let hasSavedApiKey = false;
   let advancedKeyEdited = false;
@@ -1619,7 +1620,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     let state = null;
     let stateError = null;
     try {
-      state = await invoke("get_app_state");
+      state = window.__BLOBUI_BOOTSTRAP_APP_STATE__ || await invoke("get_app_state");
+      delete window.__BLOBUI_BOOTSTRAP_APP_STATE__;
       resolveLiquidGlassRuntime(state.settings || {});
       applyTheme(state.theme, state.themeCss, state.previewTheme);
       defaultBannerPreview = String(state.defaultBannerPreview || "");
@@ -1737,10 +1739,21 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     updateSaveButton();
   }
 
+  function preferredLiquidGlassTheme(settings) {
+    if (!settings?.enableCustomThemes) return null;
+    if (settings.basedTheme === "light" || settings.basedTheme === "dark") return settings.basedTheme;
+    if (settings.basedTheme !== "auto") return null;
+    const hex = toHexColor(settings.themeColor) || "#191918";
+    const channels = [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255).map(channel => channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4));
+    const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    return luminance < 0.5 ? "dark" : "light";
+  }
+
   function resolveLiquidGlassRuntime(settings) {
     if (liquidGlassRuntimeResolved) return;
     liquidGlassRuntimeResolved = true;
     liquidGlassRuntimeActive = settings?.liquidGlassExperiment === "enable-liquid-glass-ui";
+    liquidGlassThemePreference = preferredLiquidGlassTheme(settings);
     if (liquidGlassRuntimeActive) root.dataset.liquidGlass = "enabled";
     else delete root.dataset.liquidGlass;
     view.update({ liquidGlassActive: liquidGlassRuntimeActive });
@@ -1750,7 +1763,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     lastHostTheme = theme === "light" || theme === "dark" ? theme : "system";
     if (["light", "dark", "system"].includes(previewTheme)) lastPreviewTheme = previewTheme;
     const preferred = lastPreviewTheme === "light" || lastPreviewTheme === "dark" ? lastPreviewTheme : lastHostTheme;
-    const next = liquidGlassRuntimeActive ? "dark" : (
+    const next = (liquidGlassRuntimeActive && liquidGlassThemePreference) || (
       preferred === "light" || preferred === "dark"
         ? preferred
         : (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
@@ -3478,7 +3491,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (initialUpdaterSettings && initialUpdaterSettings.automaticChecksEnabled && !simulationActive) return checkForUpdates(true);
   }, 5 * 60 * 1000);
   listen(window.matchMedia("(prefers-color-scheme: light)"), "change", refreshTheme);
-  return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, changeLiquidGlassExperiment, openLiquidGlassExperimentHelp, save, beginShortcutCapture, requestRestart, toggleLogs, toggleHelp, openKeybinds,
+  return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, changeLiquidGlassExperiment, openLiquidGlassExperimentHelp, openWhatsNew: () => { closeHelp(); void showLatestReleaseNotes(); }, openDevGuide: () => { closeHelp(); showDocumentation(); }, openCredits: showCredits, save, beginShortcutCapture, requestRestart, toggleLogs, toggleHelp, openKeybinds,
     changeUpdaterSetting, changeInstallDirectory, selectAnytypeFolder, clearCache, checkUpdatesAction, applyUpdate, createBlobBackup, importBlobBackup, openUninstallConfirmation,
     openDiscardConfirmation: window.BlobUI.openDiscardConfirmation, chooseBannerImage: chooseBannerImageAction, resetBannerImage: resetBannerImageAction };
 }

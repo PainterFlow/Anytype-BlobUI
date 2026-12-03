@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useScrollbar } from "./use-scrollbar.js";
-import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl } from "./liquid-glass-adaptive.jsx";
+import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, LiquidGlassSelect } from "./liquid-glass-adaptive.jsx";
 
 function reducedMotion() {
   return document.documentElement.dataset.reducedMotion === "true" ||
@@ -117,7 +117,8 @@ function placeMenu(triggerElement, menuElement, portalElement) {
   const viewportRight = viewportLeft + viewportWidth;
   const viewportBottom = viewportTop + viewportHeight;
   const maxWidth = Math.max(180, Math.min(420, viewportWidth - margin * 2));
-  const width = Math.min(Math.max(340, trigger.width), maxWidth);
+  const liquidGlassForWidth = document.documentElement.dataset.liquidGlass === "enabled";
+  const width = liquidGlassForWidth ? Math.min(trigger.width, maxWidth) : Math.min(Math.max(340, trigger.width), maxWidth);
 
   menuElement.style.width = `${width}px`;
   menuElement.style.maxWidth = `${maxWidth}px`;
@@ -155,7 +156,7 @@ function placeMenu(triggerElement, menuElement, portalElement) {
   return true;
 }
 
-function useMenuLifecycle({ disabled, inactive, trigger, menu, portalRef, onCloseFocus }) {
+function useMenuLifecycle({ disabled, inactive, beforeOpen, trigger, menu, portalRef, onCloseFocus }) {
   const [state, setState] = useState("closed");
   const open = state === "opening" || state === "open";
   const portal = portalRef?.current || null;
@@ -169,8 +170,8 @@ function useMenuLifecycle({ disabled, inactive, trigger, menu, portalRef, onClos
     setState(reducedMotion() ? "closed" : "closing");
   }
 
-  function openMenu() {
-    if (!disabled && !inactive) flushSync(() => setState("opening"));
+  function openMenu(event) {
+    if (!disabled && !inactive && beforeOpen?.(event) !== false) flushSync(() => setState("opening"));
   }
 
   useLayoutEffect(() => {
@@ -273,7 +274,7 @@ function useSelectionKeyboard({ options, open, openMenu, close, menu, trigger })
       event.preventDefault();
       const available = options.filter(option => !option.disabled);
       if (!open) {
-        openMenu();
+        openMenu(event);
         if (key === "Home") window.setTimeout(() => focusOption(0), 0);
         if (key === "End") window.setTimeout(() => focusOption(available.length - 1), 0);
         return;
@@ -288,7 +289,7 @@ function useSelectionKeyboard({ options, open, openMenu, close, menu, trigger })
 }
 
 export function BasicSelector({
-  id, rootId, menuId, label, labelId, valueId, descriptionId, options = [], sections: sectionInput, value, caption,
+  id, rootId, menuId, beforeOpen, label, labelId, valueId, descriptionId, options = [], sections: sectionInput, value, caption,
   onChange, multiple = false, selectionLimit = Infinity, closeOnSelect, disabled = false, inactive = false, emptyMessage,
   icon, pressed, title, portalRef, fixed = false, limitWidth = false, rootClassName = "", menuClassName = "",
   triggerClassName = "", preservePointerFocus = false, restoreFocusOnSelect = true,
@@ -298,7 +299,7 @@ export function BasicSelector({
   const root = useRef(null);
   const trigger = useRef(null);
   const menu = useRef(null);
-  const lifecycle = useMenuLifecycle({ disabled, inactive, trigger, menu, portalRef, onCloseFocus: () => document.getElementById("page-title") });
+  const lifecycle = useMenuLifecycle({ disabled, inactive, beforeOpen, trigger, menu, portalRef, onCloseFocus: () => document.getElementById("page-title") });
   const { state, open, openMenu, close, portal } = lifecycle;
   const selected = asArray(value, multiple);
   const normalizedSections = useMemo(() => normalizeSections(options, sectionInput), [options, sectionInput]);
@@ -333,6 +334,17 @@ export function BasicSelector({
     keyboard.handleKey(event);
   }
 
+  const useGlissePicker = document.documentElement.dataset.liquidGlass === "enabled" && !multiple && !icon && !preservePointerFocus
+    && flatOptions.every(option => !option.icon && !option.description);
+  if (useGlissePicker) {
+    return <div ref={root} id={rootId} className={`kanban-select selector-root glisse-picker-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId}>
+      <LiquidGlassSelect id={id} className={`kanban-select-trigger glisse-select-picker ${triggerClassName}`}
+        aria-label={labelId ? undefined : label} aria-labelledby={labelId ? `${labelId} ${valueId}` : undefined}
+        aria-describedby={descriptionId} disabled={disabled} items={flatOptions.map(option => ({ value: String(option.value), label: option.label, disabled: option.disabled === true }))}
+        value={value == null ? "" : String(value)} onValueChange={next => onChange?.(next)} />
+    </div>;
+  }
+
   return <div ref={root} id={rootId} className={`kanban-select selector-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId} onKeyDown={handleKey}>
     <AdaptiveButton ref={trigger} id={id} type="button"
       className={`${icon ? "neutral-icon-button" : "kanban-select-trigger"} ${triggerClassName}`}
@@ -341,7 +353,7 @@ export function BasicSelector({
       aria-haspopup="listbox" aria-controls={listId} aria-expanded={open}
       disabled={disabled} value={multiple ? undefined : value}
       onMouseDown={preservePointerFocus ? event => event.preventDefault() : undefined}
-      onClick={() => open ? flushSync(() => close()) : openMenu()}>
+      onClick={event => open ? flushSync(() => close()) : openMenu(event)}>
       {icon ? <span className="selector-trigger-icon" aria-hidden="true">{icon}</span> : <>{labelId && <span id={labelId} className="sr-only">{label}</span>}
         <span id={valueId} className="kanban-trigger-value">{display}</span>
         <svg className="selector-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg></>}

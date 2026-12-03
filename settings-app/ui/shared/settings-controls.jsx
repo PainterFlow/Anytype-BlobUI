@@ -1,6 +1,6 @@
 import React, { useRef } from "react";
 import { HelpTooltip } from "./help-tooltip.jsx";
-import { AdaptiveSwitchControl, liquidGlassControlsEnabled } from "./liquid-glass-adaptive.jsx";
+import { AdaptiveInputControl, AdaptiveSwitchControl, liquidGlassControlsEnabled } from "./liquid-glass-adaptive.jsx";
 
 export function Button({ type = "button", variant, className, children, ...attributes }) {
   const classes = [variant && `button-${variant}`, className].filter(Boolean).join(" ");
@@ -84,17 +84,17 @@ export function Switch({ id, label, description, className = "native-accent-cont
 export function TextField({ label, inputAttributes }) {
   return <label className="input-field" htmlFor={inputAttributes.id}>
     <span>{label}</span>
-    <input {...inputAttributes} />
+    <AdaptiveInputControl {...inputAttributes} />
   </label>;
 }
 
 export function ReadOnlyTextInput({ inputAttributes }) {
   const className = ["read-only-text-input", inputAttributes.className].filter(Boolean).join(" ");
-  return <input {...inputAttributes} className={className} readOnly />;
+  return <AdaptiveInputControl {...inputAttributes} className={className} readOnly />;
 }
 
 export function FolderPathInput({ className = "", ...attributes }) {
-  return <input {...attributes} className={`color-text-input ${className}`.trim()} type="text" readOnly
+  return <AdaptiveInputControl {...attributes} className={`color-text-input ${className}`.trim()} type="text" readOnly
     role="button" aria-haspopup="dialog" autoComplete="off" spellCheck={false} maxLength={1024} />;
 }
 
@@ -103,7 +103,7 @@ export function RevealableTextField({ label, inputAttributes, buttonAttributes, 
   return <div className={className}>
     <label htmlFor={inputAttributes.id}>{label}</label>
     <div id={fieldId} className="visibility-field" data-filled={Boolean(inputAttributes.value ?? inputAttributes.defaultValue)}>
-      {readOnly ? <ReadOnlyTextInput inputAttributes={inputAttributes} /> : <input {...inputAttributes} />}
+      {readOnly ? <ReadOnlyTextInput inputAttributes={inputAttributes} /> : <AdaptiveInputControl {...inputAttributes} />}
       <button type="button" {...buttonAttributes}>
         <svg className="visibility-icon" viewBox="0 0 20 20" aria-hidden="true">
           <path className="visibility-eye" d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z" />

@@ -17,7 +17,7 @@ export function createSettingsView() {
     creditsOpen: false, restartVisible: false, restartDisabled: true, developerModeDisabled: true,
     startupMode: "off", startupModeDisabled: true,
     backgroundExperiment: "disabled", backgroundExperimentDisabled: true,
-    liquidGlassExperiment: "disabled", liquidGlassExperimentDisabled: true, liquidGlassActive: false,
+    liquidGlassExperiment: typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled" ? "enable-liquid-glass-ui" : "disabled", liquidGlassExperimentDisabled: true, liquidGlassActive: typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled",
     kanbanStyle: "default", kanbanStyleDisabled: true,
     saveVisible: false, saveDisabled: true, discardDisabled: true, saveBusy: false, settingsControlsDisabled: true, calendarColorsDisabled: true,
     blobuiVersionLabel: "BlobUI version", anytypeVersionLabel: "Anytype version",

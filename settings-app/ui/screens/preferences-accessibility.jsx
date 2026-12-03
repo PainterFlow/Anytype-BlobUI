@@ -11,7 +11,7 @@ import {
   TextField,
 } from "../shared/settings-controls.jsx";
 import { Tabs } from "../shared/tabs.jsx";
-import { AdaptiveButton, AdaptiveSliderControl } from "../shared/liquid-glass-adaptive.jsx";
+import { AdaptiveButton, AdaptiveInputControl, AdaptiveSliderControl } from "../shared/liquid-glass-adaptive.jsx";
 import { SettingsDialog } from "../shared/settings-dialog.jsx";
 import { CalendarColors } from "./calendar-colors.jsx";
 import { loadMarkdownFile, MarkdownView } from "./documentation.jsx";
@@ -122,7 +122,7 @@ function CustomThemes({ values, onChange, themes = [], disabled = false }) {
             <label className="color-value-label" htmlFor="theme-color-value">Hex color</label>
             <div className="color-value-row">
               <span id="theme-color-swatch" className="accent-swatch" aria-hidden="true" />
-              <input id="theme-color-value" className="color-text-input" type="text" spellCheck="false" autoComplete="off"
+              <AdaptiveInputControl id="theme-color-value" className="color-text-input" type="text" spellCheck="false" autoComplete="off"
                 aria-describedby="theme-color-error" {...inputValue("theme-color-value", {})} />
             </div>
           </div>
@@ -191,7 +191,7 @@ export function Preferences({ values = {}, onChange, selectedTab, onSelectTab, c
             <label className="color-value-label" htmlFor="accent-value">Hex or CSS color</label>
             <div className="color-value-row">
               <span id="accent-swatch" className="accent-swatch" aria-hidden="true" />
-              <input id="accent-value" className="color-text-input" type="text" spellCheck="false" autoComplete="off" aria-describedby="accent-error" {...inputValue("accent-value", {})} />
+              <AdaptiveInputControl id="accent-value" className="color-text-input" type="text" spellCheck="false" autoComplete="off" aria-describedby="accent-error" {...inputValue("accent-value", {})} />
             </div>
           </div>
         </div>

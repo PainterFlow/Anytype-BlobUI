@@ -113,31 +113,21 @@ test('Liquid Glass experiment keeps controls aligned, compact and interactive', 
     await page.keyboard.press('ArrowLeft');
     assert.equal(await page.locator('#preference-panel-0').getAttribute('hidden'), null);
 
-    await page.locator('#based-theme-select .kanban-select-trigger').click();
-    const themeOptions = page.locator('#based-theme-options');
-    await themeOptions.waitFor({ state: 'visible' });
-    await page.waitForFunction(() => {
-      const { a, d, f } = new DOMMatrix(getComputedStyle(document.getElementById('based-theme-options')).transform);
-      return Math.abs(a - 1) < 0.0001 && Math.abs(d - 1) < 0.0001 && Math.abs(f) < 0.01;
-    });
-    const menu = await page.evaluate(() => {
-      const menu = document.getElementById('based-theme-options');
-      const option = menu.querySelector('.kanban-select-option');
-      const selected = menu.querySelector('[aria-selected="true"]');
+    const themePicker = await page.evaluate(() => {
+      const select = document.getElementById('based-theme');
+      const wrapper = select.closest('.lg-select');
       return {
-        surface: menu.classList.contains('lg-glass'),
-        background: getComputedStyle(menu).backgroundColor,
-        optionHeight: getComputedStyle(option).height,
-        optionBackground: getComputedStyle(option).backgroundColor,
-        selectedBackground: getComputedStyle(selected).backgroundColor,
+        tag: select.tagName,
+        glisse: wrapper?.classList.contains('lg-glass') === true,
+        value: select.value,
+        options: [...select.options].map(option => option.textContent),
+        customMenu: document.getElementById('based-theme-options') != null,
       };
     });
-    assert.equal(menu.surface, true);
-    assert.match(menu.background, /0\.52\)$/);
-    assert.equal(menu.optionHeight, '32px');
-    assert.equal(menu.optionBackground, 'rgba(0, 0, 0, 0)');
-    assert.equal(menu.selectedBackground, 'rgba(0, 0, 0, 0)');
-    await page.keyboard.press('Escape');
+    assert.equal(themePicker.tag, 'SELECT');
+    assert.equal(themePicker.glisse, true, 'Simple Liquid Glass pickers use Glisse Select rather than the custom menu.');
+    assert.equal(themePicker.customMenu, false);
+    assert.deepEqual(themePicker.options, ['Auto', 'Light Mode', 'Dark Mode', "Don't Override"]);
 
     await page.locator('#advanced-nav').click();
     await page.locator('#advanced-app-tab').click();

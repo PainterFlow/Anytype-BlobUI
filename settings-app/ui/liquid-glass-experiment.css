@@ -91,6 +91,7 @@
   box-shadow: inset 0 0 0 .5px var(--lg-surface-edge), 0 12px 32px var(--lg-shadow);
 }
 
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button,
 :root[data-liquid-glass="enabled"] .help-item.lg-button,
 :root[data-liquid-glass="enabled"] .help-credit.lg-button {
   justify-content: flex-start;
@@ -386,4 +387,80 @@
 
 :root[data-liquid-glass="enabled"] .codex-files-switch {
   width: 62px;
+}
+
+/* Stable Liquid Glass controls */
+:root[data-liquid-glass="enabled"] .lg-button {
+  --lg-press-stretch: none;
+}
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button,
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button[data-morphing] {
+  justify-content: flex-start;
+  overflow: visible;
+}
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button,
+:root[data-liquid-glass="enabled"] .help-item.lg-button,
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button,
+:root[data-liquid-glass="enabled"] .neutral-icon-button.lg-button,
+:root[data-liquid-glass="enabled"] .copy-logs.lg-button,
+:root[data-liquid-glass="enabled"] .clear-logs.lg-button {
+  --lg-press-stretch: none;
+  --lg-press-translate: none;
+}
+
+/* Glisse text inputs inside the existing settings rows */
+:root[data-liquid-glass="enabled"] .lg-input {
+  min-width: 0;
+}
+:root[data-liquid-glass="enabled"] .input-field .lg-input:not(.liquid-glass-combobox),
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input,
+:root[data-liquid-glass="enabled"] .install-directory-input-row .lg-input,
+:root[data-liquid-glass="enabled"] .connection-fields .lg-input,
+:root[data-liquid-glass="enabled"] .color-editor .lg-input {
+  height: 48px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--lg-field-glass) 66%, transparent);
+}
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input {
+  flex: 1;
+  width: auto;
+  max-width: none;
+  height: 46px;
+}
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input input {
+  height: 100%;
+}
+:root[data-liquid-glass="enabled"] .read-only-text-input.lg-input input,
+:root[data-liquid-glass="enabled"] .color-text-input.lg-input input {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Liquid Glass surfaces and picker motion */
+:root[data-liquid-glass="enabled"] .log-popup,
+:root[data-liquid-glass="enabled"] .help-popup {
+  border: 0;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--lg-surface) 72%, transparent);
+  box-shadow: 0 20px 54px rgb(0 0 0 / 0.42), inset 0 0 0 .5px var(--lg-edge), inset 0 1px 0 rgb(255 255 255 / 0.10);
+  -webkit-backdrop-filter: blur(28px) saturate(1.55);
+  backdrop-filter: blur(28px) saturate(1.55);
+}
+:root[data-liquid-glass="enabled"] .logs-popup,
+:root[data-liquid-glass="enabled"] .help-popup {
+  overflow: hidden;
+}
+:root[data-liquid-glass="enabled"] .advanced-selector-menu.selector-menu {
+  --lg-blur: 26px;
+  --lg-saturate: 1.7;
+  border: 0;
+  background: color-mix(in srgb, var(--lg-surface) 68%, transparent);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.40), inset 0 0 0 .5px var(--lg-edge), inset 0 1px 0 rgb(255 255 255 / 0.10);
+}
+:root[data-liquid-glass="enabled"] .advanced-selector-menu.selector-menu[data-state="opening"] {
+  transform: translateY(-5px) scale(0.72);
+  filter: blur(5px);
+}
+:root[data-liquid-glass="enabled"] .advanced-selector-menu.selector-menu[data-state="open"] {
+  transition-timing-function: cubic-bezier(0.18, 1.22, 0.28, 1);
 }

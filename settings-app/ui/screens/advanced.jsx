@@ -220,7 +220,7 @@ export function Advanced({
             ]} />
         </SettingsRow>
         <SettingsRow className="native-accent-control settings-row accessibility-row">
-          <span className="experiment-label-copy"><span>Liquid Glass Glisse UI</span><HelpTooltip label="Liquid Glass Glisse UI help" onClick={onLiquidGlassHelp} dialogId="liquid-glass-experiment-dialog" /></span>
+          <span className="experiment-label-copy"><span>Liquid Glass Glisse UI</span><HelpTooltip label="Liquid Glass Glisse UI help" text="Enables experimental Liquid Glass UI with Glisse. It applies after restarting BlobUI; expect visual glitches while the experiment evolves." /></span>
           <SelectPicker id="liquid-glass-experiment" label="Liquid Glass Glisse UI" value={liquidGlassExperiment}
             disabled={liquidGlassExperimentDisabled} descriptionId="experiments-warning" onChange={onLiquidGlassExperimentChange}
             options={[

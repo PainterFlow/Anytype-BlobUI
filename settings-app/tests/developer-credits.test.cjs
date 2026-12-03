@@ -104,13 +104,12 @@ test('restart dialog discards or saves before restarting', async () => {
     await page.locator('#advanced-nav').click();
     await page.locator('#advanced-experiments-tab').click();
 
-    await page.getByRole('button', { name: 'Liquid Glass Glisse UI help' }).click();
-    await page.waitForFunction(() => !document.getElementById('liquid-glass-experiment-backdrop').hidden);
-    assert.equal(await page.locator('#liquid-glass-experiment-title').textContent(), 'Liquid Glass Glisse UI');
-    assert.equal(await page.locator('#liquid-glass-experiment-message').textContent(), 'Enables experimental liquid glass UI for MacOS using Glisse. Enabling this experiment will require a restart! Also be ready to expect UI glitches.');
-    assert.equal(await page.locator('#liquid-glass-experiment-message a').getAttribute('href'), 'https://glisse.kelvinzhang.com');
-    await page.locator('#liquid-glass-experiment-close').click();
-    await page.waitForFunction(() => document.getElementById('liquid-glass-experiment-backdrop').hidden);
+    await page.getByRole('button', { name: 'Liquid Glass Glisse UI help' }).hover();
+    const liquidHelp = page.getByRole('tooltip').filter({ hasText: 'Enables experimental Liquid Glass UI with Glisse.' });
+    await liquidHelp.waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#liquid-glass-experiment-backdrop').isVisible(), false, 'Liquid Glass help is a tooltip rather than a modal.');
+    await page.mouse.move(4, 4);
+    await liquidHelp.waitFor({ state: 'hidden' });
 
     await page.locator('#liquid-glass-experiment').click();
     await page.getByRole('option', { name: 'Enable Liquid Glass UI', exact: true }).click();
@@ -181,7 +180,7 @@ test('Liquid Glass experiment activates real controls without replacing the app 
     await page.waitForFunction(() => window.appReady);
     await page.waitForSelector('#help-button.lg-button');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.liquidGlass), 'enabled');
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark');
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
     assert.equal(await page.locator('.liquid-glass-stage').count(), 0, 'The experiment does not replace the application shell.');
     assert.equal(await page.locator('#sidebar-nav .lg-sidebar-menu-button').count(), 0, 'The normal sidebar navigation stays in place.');
     assert.equal(await page.locator('.sidebar-action.lg-button').count(), 6, 'The circular sidebar actions are real Glisse buttons.');
@@ -195,7 +194,7 @@ test('Liquid Glass experiment activates real controls without replacing the app 
     assert.equal(await page.locator('.advanced-tabs.lg-tab-bar').count(), 5, 'The settings tab strips use real Glisse tab bars.');
     assert.equal(await page.locator('#include-selections.lg-switch').count(), 1, 'Settings toggles use real Glisse switches.');
     assert.equal(await page.locator('#accent-hue').evaluate(input => input.closest('.lg-slider') !== null), true, 'The accent hue slider uses a real Glisse slider.');
-    assert.ok(await page.locator('.kanban-select-trigger.lg-button').count() > 0, 'Picker triggers use real Glisse buttons.');
+    assert.ok(await page.locator('.kanban-select-trigger.lg-select').count() > 0, 'Picker triggers use real Glisse buttons.');
 
     await page.locator('#advanced-nav').click();
     assert.equal(await page.locator('#advanced-page').isVisible(), true, 'Normal sidebar navigation still opens Settings pages.');
@@ -204,11 +203,13 @@ test('Liquid Glass experiment activates real controls without replacing the app 
     assert.equal(await page.locator('#advanced-app-tab').getAttribute('aria-selected'), 'true', 'Glisse tab bars preserve arrow-key selection.');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'advanced-app-tab', 'Glisse tab bars preserve focus movement.');
 
-    await page.locator('#release-channel').click();
-    assert.equal(await page.locator('.selector-menu.lg-glass[data-state="open"]').isVisible(), true, 'Picker menus use real glass surfaces.');
-    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#release-channel').evaluate(select => select.closest('.lg-select')?.classList.contains('lg-glass') === true), true, 'Picker triggers use real Glisse select surfaces.');
 
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.window-titlebar')).backgroundColor), 'rgb(23, 23, 23)', 'The titlebar keeps the normal dark backdrop.');
-    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.main-content')).backgroundColor), 'rgb(23, 23, 23)', 'The main content keeps the normal dark backdrop.');
+    const shellSurfaces = await page.evaluate(() => ({
+      titlebar: getComputedStyle(document.querySelector('.window-titlebar')).backgroundColor,
+      main: getComputedStyle(document.querySelector('.main-content')).backgroundColor,
+    }));
+    assert.equal(shellSurfaces.titlebar, shellSurfaces.main, 'The experiment keeps the normal application shell backdrop.');
+    assert.notEqual(shellSurfaces.main, 'rgba(0, 0, 0, 0)');
   } finally { await browser.close(); }
 });
