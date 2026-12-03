@@ -49,6 +49,11 @@ export default defineConfig({
         if (!id.includes('node_modules/glisse')) return null;
         return code
           .replace(/^\s*["']use client["'];?\s*/, '')
+          .replace('document.head.prepend(style);', 'document.head.append(style);')
+          .replace('if (!ahead && !root.open) root.showModal();', 'if (!ahead && !root.open && latest.current.open) root.showModal();')
+          .replace('useEffect(() => shown.current?.(open), [open]);', 'useEffect(() => { if (!ahead && open && !dialog.current.open) dialog.current.showModal(); shown.current?.(open); }, [open]);')
+          .replace('shown && /* @__PURE__ */ jsx(Card', '(shown || props.keepMounted) && /* @__PURE__ */ jsx(Card')
+          .replace('shown && /* @__PURE__ */ jsxs(Card', '(shown || props.keepMounted) && /* @__PURE__ */ jsxs(Card')
           .replace('el.style.translate = `${value[2]}px ${value[3]}px`;', 'el.style.translate = getComputedStyle(el).getPropertyValue("--lg-press-translate") === "none" ? "0px 0px" : `${value[2]}px ${value[3]}px`;')
           .replace('el.style.scale = `${value[0]} ${value[1]}`;', 'el.style.scale = getComputedStyle(el).getPropertyValue("--lg-press-scale") === "none" ? "1 1" : `${value[0]} ${value[1]}`;');
       },

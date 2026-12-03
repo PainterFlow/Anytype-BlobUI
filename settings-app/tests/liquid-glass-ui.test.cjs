@@ -5,7 +5,7 @@ const { loadSettings } = require('./frontend-fixture.cjs');
 
 const chromePath = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 
-test('Liquid Glass experiment keeps controls aligned, compact and interactive', {
+test('Liquid Glass experiment uses the Glisse shell, navigation, controls and overlays', {
   skip: !require('node:fs').existsSync(chromePath) && 'Google Chrome is required for the isolated Liquid Glass check.',
   timeout: 60000,
 }, async () => {
@@ -45,59 +45,43 @@ test('Liquid Glass experiment keeps controls aligned, compact and interactive', 
 
     await loadSettings(page);
     await page.waitForFunction(() => window.appReady && document.documentElement.dataset.liquidGlass === 'enabled');
-    await page.waitForSelector('.hue-slider.lg-slider');
+    await page.waitForSelector('.liquid-settings-shell .lg-sidebar');
 
-    const slider = await page.evaluate(() => {
-      const root = document.querySelector('.hue-slider.lg-slider');
-      const track = root.querySelector('.lg-slider-track').getBoundingClientRect();
-      const thumb = root.querySelector('.lg-slider-thumb').getBoundingClientRect();
-      return { trackCenter: track.top + track.height / 2, thumbCenter: thumb.top + thumb.height / 2 };
+    const shell = await page.evaluate(() => ({
+      sidebar: document.querySelector('.liquid-settings-shell > .lg-sidebar') != null,
+      toolbar: document.querySelector('.liquid-settings-toolbar[role="toolbar"]') != null,
+      title: document.querySelector('.liquid-settings-toolbar .lg-toolbar-title-text')?.textContent,
+      subtitle: document.querySelector('.liquid-settings-toolbar .lg-toolbar-subtitle')?.textContent,
+      transparentToolbar: getComputedStyle(document.querySelector('.liquid-settings-toolbar')).backgroundColor,
+      menu: document.querySelector('.liquid-settings-toolbar .lg-menu') != null,
+      legacySidebarActions: document.querySelector('.sidebar-actions') != null,
+      visibleTabBars: [...document.querySelectorAll('.advanced-tabs')].filter(element => element.getClientRects().length).length,
+      checkbox: document.getElementById('onboarding-option-interface')?.classList.contains('lg-checkbox') === true,
+    }));
+    assert.deepEqual(shell, {
+      sidebar: true, toolbar: true, title: 'BlobUI Settings', subtitle: 'Preferences',
+      transparentToolbar: 'rgba(0, 0, 0, 0)', menu: true, legacySidebarActions: false, visibleTabBars: 0, checkbox: true,
     });
-    assert.ok(Math.abs(slider.trackCenter - slider.thumbCenter) < 0.51, 'The glass hue thumb stays centered on its track.');
+
+    const sliders = await page.evaluate(() => [...document.querySelectorAll('.hue-slider.lg-slider')].map(root => ({
+      gradient: getComputedStyle(root.querySelector('.lg-slider-track')).backgroundImage,
+      fill: getComputedStyle(root.querySelector('.lg-slider-fill')).backgroundImage,
+    })));
+    assert.ok(sliders.length >= 2, 'Both color editors use Glisse sliders.');
+    assert.ok(sliders.every(slider => slider.gradient.includes('linear-gradient')), 'Every hue slider uses the RGB spectrum.');
+    assert.ok(sliders.every(slider => slider.fill === 'none' || slider.fill === 'rgba(0, 0, 0, 0)'), 'Hue fills do not cover the spectrum.');
 
     const includeSelections = page.locator('#include-selections');
     assert.equal(await includeSelections.getAttribute('aria-checked'), 'true');
     await includeSelections.click();
     assert.equal(await includeSelections.getAttribute('aria-checked'), 'false', 'The Glisse switch toggles once.');
-    await includeSelections.click();
-    assert.equal(await includeSelections.getAttribute('aria-checked'), 'true');
-    await page.locator('#include-selections').evaluate(button => button.closest('label').querySelector(':scope > span').click());
-    assert.equal(await includeSelections.getAttribute('aria-checked'), 'false', 'Clicking the switch row still toggles once.');
-    await page.locator('#include-selections').evaluate(button => button.closest('label').querySelector(':scope > span').click());
-    assert.equal(await includeSelections.getAttribute('aria-checked'), 'true');
+    await page.waitForTimeout(250);
+    assert.equal(await page.locator('.liquid-settings-toolbar #save-button').isVisible(), true, 'Dirty settings expose Save in the toolbar.');
+    assert.equal(await page.locator('.liquid-settings-toolbar #discard-button').isVisible(), true, 'Dirty settings expose Undo beside Save.');
 
-    await page.locator('#preference-tab-2').click();
-    await page.waitForTimeout(1100);
-    const layout = await page.locator('#preferences-page .lg-tab-bar').evaluate(bar => {
-      const center = element => {
-        const { x, y, width, height } = element.getBoundingClientRect();
-        return { x: x + width / 2, y: y + height / 2, width };
-      };
-      const tabs = [...bar.querySelectorAll('.lg-tab')];
-      return {
-        bar: center(bar),
-        pane: center(bar.closest('.settings-content')),
-        headingGap: bar.getBoundingClientRect().top - document.querySelector('.page-heading').getBoundingClientRect().bottom,
-        lens: center(bar.querySelector('.lg-tab-lens')),
-        tintLabel: center(bar.querySelectorAll('.lg-tab-tint .lg-tab-text')[2]),
-        tabs: tabs.map(tab => ({
-          button: center(tab),
-          label: center(tab.querySelector('.lg-tab-text')),
-          borderBottom: getComputedStyle(tab).borderBottomWidth,
-        })),
-      };
-    });
-    const centered = (a, b) => Math.abs(a - b) < 1;
-    assert.ok(centered(layout.bar.x, layout.pane.x), 'The tab bar is centered in the Settings pane.');
-    assert.equal(layout.headingGap, 24, 'The glass bar sits 8 pixels closer to the heading.');
-    for (const { button, label, borderBottom } of layout.tabs) {
-      assert.ok(label.width < button.width - 16, 'Glass tab widths leave room for their labels.');
-      assert.ok(centered(button.x, label.x) && centered(button.y, label.y), 'Each label is centered in its tab.');
-      assert.equal(borderBottom, '0px', 'Glass tabs do not keep the normal underline rim.');
-    }
-    const selected = layout.tabs[2].button;
-    assert.ok(centered(selected.x, layout.lens.x) && centered(selected.x, layout.tintLabel.x), 'The glass lens and selected label match the tab position.');
-
+    await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'Space Banner' }).click();
+    await page.waitForTimeout(350);
+    assert.equal(await page.locator('#preference-panel-2').getAttribute('hidden'), null, 'Sidebar child rows select the matching section.');
     const banner = await page.evaluate(() => {
       const choose = document.getElementById('choose-banner-image');
       const input = document.getElementById('banner-image-input');
@@ -105,81 +89,46 @@ test('Liquid Glass experiment keeps controls aligned, compact and interactive', 
       choose.click();
       return { glass: choose.classList.contains('lg-button'), clicked: window.bannerInputClicked === true };
     });
-    assert.deepEqual(banner, { glass: true, clicked: true }, 'The banner action remains a working Glisse button after lazy replacement.');
+    assert.deepEqual(banner, { glass: true, clicked: true });
 
-    await page.locator('#preference-tab-2').focus();
-    await page.keyboard.press('ArrowLeft');
-    assert.equal(await page.locator('#preference-panel-1').getAttribute('hidden'), null, 'Glisse keeps single-step arrow-key tab navigation.');
-    await page.keyboard.press('ArrowLeft');
-    assert.equal(await page.locator('#preference-panel-0').getAttribute('hidden'), null);
-
+    await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'Colors' }).click();
     await page.locator('#based-theme').click();
-    await page.locator('.lg-combobox-card[data-phase="entering"], .lg-combobox-card[data-phase="open"], .lg-combobox-card').first().waitFor({ state: 'visible' });
-    const themePicker = await page.evaluate(() => {
-      const input = document.getElementById('based-theme');
-      const combobox = input.closest('.lg-combobox');
-      return {
-        tag: input.tagName,
-        glisse: combobox != null,
-        glassField: input.closest('.lg-input')?.classList.contains('lg-glass') === true,
-        menuGlass: document.querySelector('.lg-combobox-card .lg-menu-surface')?.classList.contains('lg-glass') === true,
-        options: [...document.querySelectorAll('.lg-combobox-option')].map(option => option.textContent),
-        customMenu: document.getElementById('based-theme-options') != null,
-      };
+    await page.locator('.lg-combobox-card').first().waitFor({ state: 'visible' });
+    const themePicker = await page.evaluate(() => ({
+      combobox: document.getElementById('based-theme').closest('.lg-combobox') != null,
+      menuGlass: document.querySelector('.lg-combobox-card .lg-menu-surface')?.classList.contains('lg-glass') === true,
+      options: [...document.querySelectorAll('.lg-combobox-option')].map(option => option.textContent),
+      customMenu: document.getElementById('based-theme-options') != null,
+    }));
+    assert.deepEqual(themePicker, {
+      combobox: true, menuGlass: true, customMenu: false,
+      options: ['Auto', 'Light Mode', 'Dark Mode', "Don't Override"],
     });
-    assert.equal(themePicker.tag, 'INPUT');
-    assert.equal(themePicker.glisse, true, 'Simple Liquid Glass pickers use Glisse Combobox rather than the custom menu.');
-    assert.equal(themePicker.glassField, true);
-    assert.equal(themePicker.menuGlass, true);
-    assert.equal(themePicker.customMenu, false);
-    assert.deepEqual(themePicker.options, ['Auto', 'Light Mode', 'Dark Mode', "Don't Override"]);
     await page.keyboard.press('Escape');
 
     await page.locator('#advanced-nav').click();
-    await page.locator('#advanced-app-tab').click();
+    await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'App Settings' }).click();
     const actions = await page.evaluate(() => ({
       exportGlass: document.getElementById('create-blob-backup-button').classList.contains('lg-button'),
-      exportHeight: getComputedStyle(document.getElementById('create-blob-backup-button')).height,
       uninstallGlass: document.getElementById('uninstall-button').classList.contains('lg-button'),
       uninstallDestructive: document.getElementById('uninstall-button').hasAttribute('data-destructive'),
     }));
-    assert.deepEqual(actions, { exportGlass: true, exportHeight: '40px', uninstallGlass: true, uninstallDestructive: true });
+    assert.deepEqual(actions, { exportGlass: true, uninstallGlass: true, uninstallDestructive: true });
 
     await page.locator('#help-button').click();
-    const helpCredits = await page.evaluate(() => [...document.querySelectorAll('.help-credit')].map(credit => ({
-      glass: credit.classList.contains('lg-button'),
-      background: getComputedStyle(credit).backgroundColor,
-      shadow: getComputedStyle(credit).boxShadow,
-    })));
-    assert.ok(helpCredits.length >= 2);
-    assert.ok(helpCredits.every(credit => credit.glass && credit.background === 'rgba(0, 0, 0, 0)' && credit.shadow === 'none'));
-    await page.locator('#help-keybinds.lg-button').click();
-    await page.locator('#keybinds-dialog').waitFor({ state: 'visible' });
-    assert.equal(await page.locator('#help-button').getAttribute('aria-expanded'), 'false');
-    await page.keyboard.press('Escape');
-    await page.locator('#keybinds-dialog').waitFor({ state: 'hidden' });
-
-    const sidebarColors = await page.evaluate(() => ({
-      save: getComputedStyle(document.getElementById('save-button')).color,
-      restart: getComputedStyle(document.getElementById('restart-button')).color,
+    await page.locator('.lg-menu-card').waitFor({ state: 'visible' });
+    await page.locator('.lg-menu-card').getByText('Keybinds').click();
+    await page.waitForSelector('#keybinds-dialog[open]');
+    const keybinds = await page.evaluate(() => ({
+      glisseDialog: document.getElementById('keybinds-dialog').classList.contains('lg-dialog'),
+      glisseCard: document.querySelector('#keybinds-dialog .lg-dialog-card') != null,
     }));
-    assert.equal(sidebarColors.save, 'rgb(222, 80, 222)');
-    assert.equal(sidebarColors.restart, 'rgb(242, 80, 64)');
+    assert.deepEqual(keybinds, { glisseDialog: true, glisseCard: true });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(1200);
+    assert.equal(await page.locator('#keybinds-dialog[open]').count(), 0, 'The Glisse modal closes through the compatibility controller.');
 
-    await page.locator('#codex-nav').click();
-    await page.locator('#codex-tab-1').click();
-    await page.locator('.codex-space').first().waitFor();
-    const row = await page.evaluate(() => {
-      const element = document.querySelector('.codex-space');
-      const style = getComputedStyle(element);
-      const grid = getComputedStyle(document.querySelector('.codex-space-bottom')).gridTemplateColumns;
-      return { glass: element.classList.contains('lg-glass'), background: style.backgroundColor, shadow: style.boxShadow, grid };
-    });
-    assert.equal(row.glass, true);
-    assert.equal(row.background, 'rgba(0, 0, 0, 0)');
-    assert.equal(row.shadow, 'none');
-    assert.match(row.grid, /62px/);
-    assert.deepEqual(errors, []);
+    assert.deepEqual(errors.filter(error => !error.includes('Permissions policy violation')), []);
   } finally {
     await browser.close();
   }

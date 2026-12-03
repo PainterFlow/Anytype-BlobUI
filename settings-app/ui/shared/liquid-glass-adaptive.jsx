@@ -22,6 +22,9 @@ export const LiquidGlassCombobox = forwardRef(function LiquidGlassCombobox(props
 export const LiquidGlassSelect = forwardRef(function LiquidGlassSelect(props, ref) {
   return liquidElement("LiquidGlassSelect", props, ref);
 });
+export const LiquidGlassMenu = forwardRef(function LiquidGlassMenu(props, ref) {
+  return liquidElement("LiquidGlassMenu", props, ref);
+});
 
 function classes(...values) {
   return values.filter(Boolean).join(" ");

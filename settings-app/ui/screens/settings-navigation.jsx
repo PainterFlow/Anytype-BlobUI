@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { DisclosurePanel } from "../shared/disclosure.jsx";
 import { Button } from "../shared/settings-controls.jsx";
+import { liquidGlassControlsEnabled } from "../shared/liquid-glass-adaptive.jsx";
 import { preferenceLabels } from "./preferences-accessibility.jsx";
 
 const icons = {
@@ -44,7 +45,16 @@ function NavigationGroup({ id, label, sections, active, expanded, onNavigate, on
   </>;
 }
 
-export function SettingsNavigation({ page, onNavigate, onSection, developerMode = false }) {
+function vectorIcon(content, filled = false) {
+  return <svg viewBox="0 0 20 20" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{content}</svg>;
+}
+
+function sectionIcon(label) {
+  if (label === "Colors") return <span className="settings-emoji-icon" aria-hidden="true">🎨</span>;
+  return vectorIcon(icons[label] || icons.Settings);
+}
+
+export function SettingsNavigation({ page, onNavigate, onSection, developerMode = false, sectionIndexes = {} }) {
   const [expanded, setExpanded] = useState(null);
   const navigate = id => {
     setExpanded(current => current === id || id === "accessibility" ? null : id);
@@ -55,6 +65,27 @@ export function SettingsNavigation({ page, onNavigate, onSection, developerMode 
     onSection(id, index);
   };
   const group = id => ({ id, active: page === id, expanded: expanded === id, onNavigate: navigate, onSection: section });
+  const liquidNavigation = liquidGlassControlsEnabled() && window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassSettingsNavigation;
+  if (liquidNavigation) {
+    const preferenceIcon = vectorIcon(<><circle cx="7" cy="10" r="5" fill="currentColor" stroke="none" /><path d="M12 5a5 5 0 0 1 0 10 7 7 0 0 0 0-10" fill="currentColor" stroke="none" /></>);
+    const accessibilityIcon = vectorIcon(<><circle cx="10" cy="10" r="7" /><circle cx="10" cy="6" r="1.2" fill="currentColor" stroke="none" /><path d="M6.5 8.5h7M10 8.5v3l-3 3m3-3 3 3" /></>);
+    const advancedIcon = vectorIcon(<><path d="M3 5h14M3 10h14M3 15h14" /><circle cx="7" cy="5" r="2" /><circle cx="13" cy="10" r="2" /><circle cx="8" cy="15" r="2" /></>);
+    const anyblobIcon = vectorIcon(<>{Array.from({ length: 6 }, (_, index) => <path key={index} transform={`rotate(${index * 60} 12 12)`} d="M8.5 13V6l5-2.9a5.3 5.3 0 0 1 7.2 1.9" />)}</>);
+    const withSections = labels => labels.map(label => ({ label, icon: sectionIcon(label) }));
+    return React.createElement(liquidNavigation, {
+      page, sectionIndexes, onNavigate, onSection,
+      application: [
+        { id: "preferences", label: "Preferences", icon: preferenceIcon, sections: withSections(preferenceLabels) },
+        { id: "accessibility", label: "Accessibility", icon: accessibilityIcon },
+        { id: "calendar-events", label: "Calendar Events", icon: vectorIcon(icons.Calendar), sections: withSections(["Appearance", "Color by property"]) },
+        { id: "kanban-views", label: "Kanban Views", icon: vectorIcon(icons.Kanban), sections: withSections(["Appearance", "Kanban Calculations"]) },
+        { id: "advanced", label: "Advanced Settings", icon: advancedIcon, sections: withSections(developerMode ? ["API key", "App Settings", "Experiments"] : ["API key", "App Settings"]) },
+      ],
+      integrations: [
+        { id: "codex", label: "Anyblob", icon: anyblobIcon, sections: withSections(["Settings", "Permissions"]) },
+      ],
+    });
+  }
   return <nav id="sidebar-nav" className="sidebar-nav" aria-label="Settings">
     <span className="nav-group-label">Application</span>
     <NavigationGroup {...group("preferences")} label="Preferences" sections={preferenceLabels}>

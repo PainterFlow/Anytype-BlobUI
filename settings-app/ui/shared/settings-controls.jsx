@@ -8,7 +8,9 @@ export function Button({ type = "button", variant, className, children, ...attri
 }
 
 export function Checkbox({ id, shape = "round", className, ...attributes }) {
+  const GlassCheckbox = liquidGlassControlsEnabled() && window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassCheckbox;
   const classes = ["checkbox-input", `checkbox-${shape}`, className].filter(Boolean).join(" ");
+  if (GlassCheckbox) return <GlassCheckbox id={id} className={classes} {...attributes} />;
   return <input id={id} type="checkbox" className={classes} {...attributes} />;
 }
 

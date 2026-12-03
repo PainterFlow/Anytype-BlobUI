@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Button, Checkbox, CopyIcon, CopySuccessIcon } from "../shared/settings-controls.jsx";
-import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, AdaptiveSidebarActionButton } from "../shared/liquid-glass-adaptive.jsx";
+import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, AdaptiveSidebarActionButton, liquidGlassControlsEnabled } from "../shared/liquid-glass-adaptive.jsx";
 import { HelpTooltip } from "../shared/help-tooltip.jsx";
 import { loadMarkdownFile, MarkdownView } from "./documentation.jsx";
 
@@ -274,7 +274,7 @@ export function Onboarding() {
   </section>;
 }
 
-const sidebarActionIcons = {
+export const sidebarActionIcons = {
   save: <svg className="action-icon save-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8" /></svg>,
   discard: <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8V3m0 5h5M4.3 7.8A7 7 0 1 1 4 12" /></svg>,
   update: <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m-4-4 4 4 4-4M4 16h12" /></svg>,
@@ -282,7 +282,7 @@ const sidebarActionIcons = {
   help: <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.25" /><circle cx="10" cy="6.4" r=".85" fill="currentColor" stroke="none" /><path d="M10 9v5" /></svg>,
 };
 
-function sidebarLogIcon(severity) {
+export function sidebarLogIcon(severity) {
   return <svg className="action-icon" viewBox="0 0 20 20" aria-hidden="true">{severity === "error" || severity === "warning" ? <><path d="M10 4v8" strokeWidth="3" /><circle cx="10" cy="16" r="1.5" fill="currentColor" stroke="none" /></> : <path d="M7 5h10M7 10h10M7 15h10M3 5h.01M3 10h.01M3 15h.01" />}</svg>;
 }
 
@@ -323,13 +323,23 @@ export function Sidebar({ navigation, saveVisible, saveDisabled, discardDisabled
 }
 
 function Dialog({ backdropId, dialogId, dialogClass = "confirm-dialog", role = "dialog", labelledBy, describedBy, label, children }) {
+  const LiquidCompat = liquidGlassControlsEnabled() && window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassCompatModal;
+  if (LiquidCompat) {
+    return <>
+      <div id={backdropId} className="confirm-backdrop liquid-glass-modal-host" hidden />
+      <LiquidCompat hostId={backdropId} id={dialogId} modal={dialogClass !== "confirm-dialog"}
+        className={dialogClass} role={role} aria-modal="true" aria-labelledby={labelledBy} aria-describedby={describedBy} aria-label={label} tabIndex={-1}>
+        {children}
+      </LiquidCompat>
+    </>;
+  }
   return <div id={backdropId} className="confirm-backdrop" hidden>
     <section id={dialogId} className={dialogClass} role={role} aria-modal="true" aria-labelledby={labelledBy} aria-describedby={describedBy} aria-label={label} tabIndex={-1}>{children}</section>
   </div>;
 }
 
 function CloseButton({ id, label, title }) {
-  return <Button id={id} className="confirm-close" aria-label={label} title={title}><CloseIcon /></Button>;
+  return <AdaptiveButton id={id} className="confirm-close" aria-label={label} title={title}><CloseIcon /></AdaptiveButton>;
 }
 
 const keySymbols = { Shift: "⇧", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" };
@@ -348,8 +358,8 @@ function ShortcutBindings({ rows, onCapture }) {
         <span id={labelId} className="keybind-label">{label}</span>
         {fixed
           ? <span {...attributes} className="keybind-button keybind-fixed" role="img" title="Fixed shortcut. Available in-app only.">{content}</span>
-          : <Button {...attributes} className="keybind-button" disabled={disabled} data-shortcut-action={action}
-              aria-pressed={capturing} onClick={() => onCapture(action)}>{content}</Button>}
+          : <AdaptiveButton {...attributes} className="keybind-button" disabled={disabled} data-shortcut-action={action}
+              aria-pressed={capturing} onClick={() => onCapture(action)}>{content}</AdaptiveButton>}
       </div>;
     })}
   </div>;
@@ -357,15 +367,15 @@ function ShortcutBindings({ rows, onCapture }) {
 
 export function AppDialogs({ formulaContent, releaseContent, guideContent, shortcutRows, onShortcutCapture }) {
   return <>
-    <Dialog backdropId="formula-calculator-backdrop" dialogId="formula-calculator-dialog" dialogClass="confirm-dialog formula-calculator-dialog" label="Kanban calculation"><Button id="formula-calculator-close" className="confirm-close" aria-label="Close calculator" title="Close"><CloseIcon /></Button>{formulaContent}</Dialog>
-    <Dialog backdropId="uninstall-backdrop" dialogId="uninstall-dialog" role="alertdialog" labelledBy="uninstall-title" describedBy="uninstall-message"><CloseButton id="uninstall-close" label="Cancel uninstall" /><h2 id="uninstall-title">Uninstall BlobUI?</h2><p id="uninstall-message">This will close Settings and remove BlobUI and its stylesheet. Your Anytype data, BlobUI settings, CSS backups, and installer will be kept. Unsaved changes will be lost.</p><p id="uninstall-error" role="alert" /><div className="confirm-actions"><Button id="uninstall-cancel" className="confirm-cancel">Cancel</Button><Button id="uninstall-confirm" className="confirm-save danger-button">Uninstall</Button></div></Dialog>
-    <Dialog backdropId="blob-import-backdrop" dialogId="blob-import-dialog" role="alertdialog" labelledBy="blob-import-title" describedBy="blob-import-message"><CloseButton id="blob-import-close" label="Cancel backup import" /><h2 id="blob-import-title">Import this BlobUI backup?</h2><p id="blob-import-message">This replaces the complete BlobUI folder for the selected Anytype installation. The current folder is kept if the restore fails.</p><p id="blob-import-path" className="blob-import-path" /><p id="blob-import-error" role="alert" /><div className="confirm-actions"><Button id="blob-import-cancel" className="confirm-cancel">Cancel</Button><Button id="blob-import-confirm" className="confirm-save">Import backup</Button></div></Dialog>
-    <Dialog backdropId="api-key-removal-backdrop" dialogId="api-key-removal-dialog" role="alertdialog" labelledBy="api-key-removal-title" describedBy="api-key-removal-message"><CloseButton id="api-key-removal-close" label="Undo all unsaved changes" title="Undo all changes" /><h2 id="api-key-removal-title">Are you sure you want to do this?</h2><p id="api-key-removal-message">Removing the API key will make some features unavailable.</p><div className="confirm-actions"><Button id="api-key-removal-undo" className="confirm-undo">Undo</Button><Button id="api-key-removal-save" className="confirm-save">Save</Button></div></Dialog>
-    <Dialog backdropId="discard-confirmation-backdrop" dialogId="discard-confirmation-dialog" role="alertdialog" labelledBy="discard-confirmation-title" describedBy="discard-confirmation-message"><CloseButton id="discard-confirmation-close" label="Close without undoing" title="Close" /><h2 id="discard-confirmation-title">Undo all unsaved changes?</h2><p id="discard-confirmation-message">This will restore the settings from before your edits.</p><div className="confirm-actions"><Button id="discard-confirmation-undo" className="confirm-undo">Undo</Button></div></Dialog>
-    <Dialog backdropId="restart-confirmation-backdrop" dialogId="restart-confirmation-dialog" role="alertdialog" labelledBy="restart-confirmation-title" describedBy="restart-confirmation-message"><Button id="restart-confirmation-close" className="confirm-close restart-confirm-close" aria-label="Close without restarting" title="Close"><CloseIcon /></Button><h2 id="restart-confirmation-title">Restart BlobUI?</h2><p id="restart-confirmation-message">You have unsaved changes. Choose what to do with them before BlobUI restarts.</p><div className="confirm-actions"><Button id="restart-discard" className="confirm-undo">Discard all changes</Button><Button id="restart-save" className="confirm-save">Save changes and restart</Button></div></Dialog>
+    <Dialog backdropId="formula-calculator-backdrop" dialogId="formula-calculator-dialog" dialogClass="confirm-dialog formula-calculator-dialog" label="Kanban calculation"><AdaptiveButton id="formula-calculator-close" className="confirm-close" aria-label="Close calculator" title="Close"><CloseIcon /></AdaptiveButton>{formulaContent}</Dialog>
+    <Dialog backdropId="uninstall-backdrop" dialogId="uninstall-dialog" role="alertdialog" labelledBy="uninstall-title" describedBy="uninstall-message"><CloseButton id="uninstall-close" label="Cancel uninstall" /><h2 id="uninstall-title">Uninstall BlobUI?</h2><p id="uninstall-message">This will close Settings and remove BlobUI and its stylesheet. Your Anytype data, BlobUI settings, CSS backups, and installer will be kept. Unsaved changes will be lost.</p><p id="uninstall-error" role="alert" /><div className="confirm-actions"><AdaptiveButton id="uninstall-cancel" className="confirm-cancel">Cancel</AdaptiveButton><AdaptiveButton id="uninstall-confirm" className="confirm-save danger-button">Uninstall</AdaptiveButton></div></Dialog>
+    <Dialog backdropId="blob-import-backdrop" dialogId="blob-import-dialog" role="alertdialog" labelledBy="blob-import-title" describedBy="blob-import-message"><CloseButton id="blob-import-close" label="Cancel backup import" /><h2 id="blob-import-title">Import this BlobUI backup?</h2><p id="blob-import-message">This replaces the complete BlobUI folder for the selected Anytype installation. The current folder is kept if the restore fails.</p><p id="blob-import-path" className="blob-import-path" /><p id="blob-import-error" role="alert" /><div className="confirm-actions"><AdaptiveButton id="blob-import-cancel" className="confirm-cancel">Cancel</AdaptiveButton><AdaptiveButton id="blob-import-confirm" className="confirm-save">Import backup</AdaptiveButton></div></Dialog>
+    <Dialog backdropId="api-key-removal-backdrop" dialogId="api-key-removal-dialog" role="alertdialog" labelledBy="api-key-removal-title" describedBy="api-key-removal-message"><CloseButton id="api-key-removal-close" label="Undo all unsaved changes" title="Undo all changes" /><h2 id="api-key-removal-title">Are you sure you want to do this?</h2><p id="api-key-removal-message">Removing the API key will make some features unavailable.</p><div className="confirm-actions"><AdaptiveButton id="api-key-removal-undo" className="confirm-undo">Undo</AdaptiveButton><AdaptiveButton id="api-key-removal-save" className="confirm-save">Save</AdaptiveButton></div></Dialog>
+    <Dialog backdropId="discard-confirmation-backdrop" dialogId="discard-confirmation-dialog" role="alertdialog" labelledBy="discard-confirmation-title" describedBy="discard-confirmation-message"><CloseButton id="discard-confirmation-close" label="Close without undoing" title="Close" /><h2 id="discard-confirmation-title">Undo all unsaved changes?</h2><p id="discard-confirmation-message">This will restore the settings from before your edits.</p><div className="confirm-actions"><AdaptiveButton id="discard-confirmation-undo" className="confirm-undo">Undo</AdaptiveButton></div></Dialog>
+    <Dialog backdropId="restart-confirmation-backdrop" dialogId="restart-confirmation-dialog" role="alertdialog" labelledBy="restart-confirmation-title" describedBy="restart-confirmation-message"><AdaptiveButton id="restart-confirmation-close" className="confirm-close restart-confirm-close" aria-label="Close without restarting" title="Close"><CloseIcon /></AdaptiveButton><h2 id="restart-confirmation-title">Restart BlobUI?</h2><p id="restart-confirmation-message">You have unsaved changes. Choose what to do with them before BlobUI restarts.</p><div className="confirm-actions"><AdaptiveButton id="restart-discard" className="confirm-undo">Discard all changes</AdaptiveButton><AdaptiveButton id="restart-save" className="confirm-save">Save changes and restart</AdaptiveButton></div></Dialog>
     <Dialog backdropId="liquid-glass-experiment-backdrop" dialogId="liquid-glass-experiment-dialog" labelledBy="liquid-glass-experiment-title" describedBy="liquid-glass-experiment-message"><CloseButton id="liquid-glass-experiment-close" label="Close Liquid Glass experiment explanation" title="Close" /><h2 id="liquid-glass-experiment-title">Liquid Glass Glisse UI</h2><p id="liquid-glass-experiment-message">Enables experimental liquid glass UI for MacOS using <a className="experiment-dialog-link" href="https://glisse.kelvinzhang.com">Glisse</a>. Enabling this experiment will require a restart! Also be ready to expect UI glitches.</p></Dialog>
     <Dialog backdropId="documentation-backdrop" dialogId="documentation-dialog" dialogClass="confirm-dialog documentation-dialog" labelledBy="documentation-title"><CloseButton id="documentation-close" label="Close Developer Guide" title="Close" /><header className="documentation-dialog-heading"><h1 id="documentation-title">Developer Guide</h1></header>{guideContent}</Dialog>
-    <Dialog backdropId="release-notes-backdrop" dialogId="release-notes-dialog" dialogClass="confirm-dialog release-notes-dialog" label="Changelog"><CloseButton id="release-notes-close" label="Close release notes" title="Close" /><div className="release-notes-heading" aria-live="polite"><h2>Changelog</h2><span id="release-notes-version" className="release-notes-version" /><span id="release-notes-current-tag" className="release-notes-tag" hidden>Current</span><span id="release-notes-latest-tag" className="release-notes-tag latest" hidden>Latest</span></div><p id="release-notes-status" className="release-notes-status" role="status" hidden /><Button id="release-notes-retry" className="banner-image-button" hidden>Try again</Button><p id="release-notes-image-warning" className="release-notes-image-warning" role="status" hidden>Some release note media could not be loaded.</p>{releaseContent}<div className="release-notes-navigation" aria-label="Changelog navigation"><Button id="release-notes-previous" className="release-notes-nav-button" disabled>Previous</Button><Button id="release-notes-after" className="release-notes-nav-button" hidden>After</Button></div></Dialog>
+    <Dialog backdropId="release-notes-backdrop" dialogId="release-notes-dialog" dialogClass="confirm-dialog release-notes-dialog" label="Changelog"><CloseButton id="release-notes-close" label="Close release notes" title="Close" /><div className="release-notes-heading" aria-live="polite"><h2>Changelog</h2><span id="release-notes-version" className="release-notes-version" /><span id="release-notes-current-tag" className="release-notes-tag" hidden>Current</span><span id="release-notes-latest-tag" className="release-notes-tag latest" hidden>Latest</span></div><p id="release-notes-status" className="release-notes-status" role="status" hidden /><AdaptiveButton id="release-notes-retry" className="banner-image-button" hidden>Try again</AdaptiveButton><p id="release-notes-image-warning" className="release-notes-image-warning" role="status" hidden>Some release note media could not be loaded.</p>{releaseContent}<div className="release-notes-navigation" aria-label="Changelog navigation"><AdaptiveButton id="release-notes-previous" className="release-notes-nav-button" disabled>Previous</AdaptiveButton><AdaptiveButton id="release-notes-after" className="release-notes-nav-button" hidden>After</AdaptiveButton></div></Dialog>
     <Dialog backdropId="help-error-backdrop" dialogId="help-error-dialog" dialogClass="confirm-dialog help-error-dialog" role="alertdialog" labelledBy="help-error-title" describedBy="help-error-message"><CloseButton id="help-error-close" label="Close error" /><h2 id="help-error-title"><span className="help-error-code">404</span> Error</h2><p id="help-error-message">This help content could not be found.</p></Dialog>
     <Dialog backdropId="keybinds-backdrop" dialogId="keybinds-dialog" dialogClass="confirm-dialog keybinds-dialog" labelledBy="keybinds-title" describedBy="keybinds-description"><CloseButton id="keybinds-close" label="Close keyboard shortcuts" title="Close" /><h2 id="keybinds-title">Keyboard shortcuts</h2><div id="keybinds-content" className="keybinds-content"><p id="keybinds-description">Click a shortcut to change it. Changes are saved automatically.</p><ShortcutBindings rows={shortcutRows} onCapture={onShortcutCapture} /><p id="keybind-status" className="keybind-status" role="status" aria-live="polite" /></div></Dialog>
   </>;

@@ -561,9 +561,152 @@
 }
 
 /* Hue is a spectrum, not the accent fill. */
-:root[data-liquid-glass="enabled"] .lg-slider:has(#accent-hue) .lg-slider-track {
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider .lg-slider-track {
   background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
 }
-:root[data-liquid-glass="enabled"] .lg-slider:has(#accent-hue) .lg-slider-fill {
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider .lg-slider-fill {
   background: transparent;
+}
+
+/* Experiment shell: Glisse sidebar + transparent toolbar, not the legacy reskin. */
+:root[data-liquid-glass="enabled"] .window-titlebar {
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] .window-titlebar::before,
+:root[data-liquid-glass="enabled"] .window-title {
+  display: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell {
+  height: calc(100vh - 36px);
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar {
+  --lg-sidebar-width: 248px;
+}
+:root[data-liquid-glass="enabled"] .liquid-sidebar-heading {
+  font-size: 14px;
+  font-weight: 650;
+}
+:root[data-liquid-glass="enabled"] .liquid-nav-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--text-secondary);
+}
+:root[data-liquid-glass="enabled"] .liquid-nav-icon svg {
+  width: 18px;
+  height: 18px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-inset {
+  min-height: 0;
+  background: var(--bg);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar {
+  position: absolute;
+  z-index: 12;
+  top: 7px;
+  left: 14px;
+  right: 14px;
+  min-height: 42px;
+  padding: 0;
+  background: transparent;
+  pointer-events: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar > * {
+  pointer-events: auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-title {
+  padding-left: 2px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-scroll {
+  min-height: 0;
+  background: var(--bg);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .main-content {
+  display: block;
+  width: auto;
+  min-height: 100%;
+  overflow: visible;
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .page-content {
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-content {
+  padding-top: 18px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .page-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+/* Sections are sidebar children in the experiment, so the in-page segmented strips are removed. */
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .advanced-tabs,
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .advanced-tabs.lg-tab-bar {
+  display: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-modal .log-heading-actions {
+  position: absolute;
+  top: 12px;
+  right: 44px;
+  display: flex;
+  gap: 6px;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-modal .log-entries {
+  max-height: min(480px, 62vh);
+  margin-top: 8px;
+  overflow-y: auto;
+}
+:root[data-liquid-glass="enabled"] .window-controls {
+  margin-left: auto;
+}
+
+/* Glisse overlay compatibility: legacy backdrops are only open-state carriers. */
+:root[data-liquid-glass="enabled"] .liquid-glass-modal-host {
+  display: none !important;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.confirm-dialog {
+  --lg-dialog-width: 440px;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.formula-calculator-dialog {
+  --lg-modal-width: min(860px, calc(100vw - 64px));
+  --lg-modal-height: min(760px, calc(100vh - 64px));
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog {
+  --lg-modal-width: 720px;
+  --lg-modal-height: min(760px, calc(100vh - 64px));
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog {
+  --lg-modal-width: 480px;
+  --lg-modal-height: min(680px, calc(100vh - 64px));
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.help-error-dialog {
+  --lg-modal-width: 440px;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog .confirm-close.lg-button {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 14px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog .restart-confirm-close.lg-button {
+  right: auto;
+  left: 14px;
+}
+:root[data-liquid-glass="enabled"] .liquid-menu-check {
+  display: inline-block;
+  width: 16px;
+  color: var(--accent);
 }

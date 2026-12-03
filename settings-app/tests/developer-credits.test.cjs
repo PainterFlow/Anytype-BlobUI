@@ -173,43 +173,27 @@ test('Liquid Glass experiment saves its selected variant and requires restart', 
   } finally { await browser.close(); }
 });
 
-test('Liquid Glass experiment activates real controls without replacing the app shell', async () => {
+test('Liquid Glass experiment activates the Glisse revamp shell', async () => {
   const { browser, page } = await launch(true, { liquidGlassExperiment: 'enable-liquid-glass-ui' }, 'light');
   try {
     await loadSettings(page);
     await page.waitForFunction(() => window.appReady);
-    await page.waitForSelector('#help-button.lg-button');
+    await page.waitForSelector('.liquid-settings-shell .lg-sidebar');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.liquidGlass), 'enabled');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'light');
-    assert.equal(await page.locator('.liquid-glass-stage').count(), 0, 'The experiment does not replace the application shell.');
-    assert.equal(await page.locator('#sidebar-nav .lg-sidebar-menu-button').count(), 0, 'The normal sidebar navigation stays in place.');
-    assert.equal(await page.locator('.sidebar-action.lg-button').count(), 6, 'The circular sidebar actions are real Glisse buttons.');
-    assert.equal(await page.locator('#help-button').getAttribute('data-sidebar-tooltip'), 'Help', 'Glisse action replacements preserve sidebar tooltips.');
-
-    await page.locator('#help-button').click();
-    assert.equal(await page.locator('#help-popup.lg-glass').isVisible(), true, 'The Help popup uses a real glass surface.');
-    assert.equal(await page.locator('#help-popup .help-item.lg-button').count(), 4, 'The Help actions are real Glisse buttons.');
-    await page.locator('#help-button').click();
-
-    assert.equal(await page.locator('.advanced-tabs.lg-tab-bar').count(), 5, 'The settings tab strips use real Glisse tab bars.');
-    assert.equal(await page.locator('#include-selections.lg-switch').count(), 1, 'Settings toggles use real Glisse switches.');
-    assert.equal(await page.locator('#accent-hue').evaluate(input => input.closest('.lg-slider') !== null), true, 'The accent hue slider uses a real Glisse slider.');
-    assert.ok(await page.locator(' .glisse-picker-root .lg-combobox').count() > 0, 'Picker triggers use real Glisse comboboxes.');
+    assert.ok(await page.locator('#sidebar-nav .lg-sidebar-menu-button').count() > 0, 'The Glisse sidebar owns navigation.');
+    assert.equal(await page.locator('.sidebar-actions').count(), 0, 'The old circular sidebar action cluster is removed.');
+    assert.equal(await page.locator('.liquid-settings-toolbar .lg-toolbar-title-text').textContent(), 'BlobUI Settings');
+    assert.equal(await page.locator('.liquid-settings-toolbar .lg-menu').count(), 1, 'Help is exposed as a Glisse Menu.');
 
     await page.locator('#advanced-nav').click();
-    assert.equal(await page.locator('#advanced-page').isVisible(), true, 'Normal sidebar navigation still opens Settings pages.');
-    await page.locator('#advanced-api-tab').focus();
-    await page.keyboard.press('ArrowRight');
-    assert.equal(await page.locator('#advanced-app-tab').getAttribute('aria-selected'), 'true', 'Glisse tab bars preserve arrow-key selection.');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'advanced-app-tab', 'Glisse tab bars preserve focus movement.');
+    assert.equal(await page.locator('#advanced-page').isVisible(), true, 'Glisse sidebar navigation opens Settings pages.');
+    await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'App Settings' }).click();
+    assert.equal(await page.locator('#advanced-app-panel').isVisible(), true, 'Glisse child navigation opens Settings sections.');
 
-    assert.equal(await page.locator('#release-channel').evaluate(input => input.closest('.lg-combobox') != null && input.closest('.lg-input')?.classList.contains('lg-glass') === true), true, 'Picker triggers use real Glisse combobox surfaces.');
-
-    const shellSurfaces = await page.evaluate(() => ({
-      titlebar: getComputedStyle(document.querySelector('.window-titlebar')).backgroundColor,
-      main: getComputedStyle(document.querySelector('.main-content')).backgroundColor,
-    }));
-    assert.equal(shellSurfaces.titlebar, shellSurfaces.main, 'The experiment keeps the normal application shell backdrop.');
-    assert.notEqual(shellSurfaces.main, 'rgba(0, 0, 0, 0)');
+    assert.equal(await page.locator('#include-selections.lg-switch').count(), 1, 'Settings toggles use real Glisse switches.');
+    assert.equal(await page.locator('#accent-hue').evaluate(input => input.closest('.lg-slider') !== null), true, 'The accent hue slider uses a real Glisse slider.');
+    assert.ok(await page.locator('.glisse-picker-root .lg-combobox').count() > 0, 'Picker triggers use real Glisse comboboxes.');
+    assert.equal(await page.locator('#onboarding-option-interface').evaluate(input => input.classList.contains('lg-checkbox')), true, 'Settings checkboxes use real Glisse checkboxes.');
   } finally { await browser.close(); }
 });

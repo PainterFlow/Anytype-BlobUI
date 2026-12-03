@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useScrollbar } from "./use-scrollbar.js";
-import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, LiquidGlassCombobox } from "./liquid-glass-adaptive.jsx";
+import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, LiquidGlassCombobox, LiquidGlassMenu } from "./liquid-glass-adaptive.jsx";
 
 function reducedMotion() {
   return document.documentElement.dataset.reducedMotion === "true" ||
@@ -335,6 +335,33 @@ export function BasicSelector({
     keyboard.handleKey(event);
   }
 
+  const useGlisseIconMenu = document.documentElement.dataset.liquidGlass === "enabled" && icon;
+  if (useGlisseIconMenu) {
+    const chooseMenuValue = option => {
+      if (multiple) {
+        const next = selected.includes(option.value) ? selected.filter(item => item !== option.value) : [...selected, option.value];
+        if (!selected.includes(option.value) && next.length > selectionLimit) return;
+        onChange?.(next);
+        if (closeOnSelect === false) window.setTimeout(() => root.current?.querySelector("button")?.click(), 120);
+      } else {
+        onChange?.(option.value);
+      }
+    };
+    return <div ref={node => {
+      root.current = node;
+      const triggerButton = node?.querySelector("button");
+      if (triggerButton && id) triggerButton.id = id;
+    }} id={rootId} className={`kanban-select selector-root glisse-menu-picker-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId}>
+      <LiquidGlassMenu aria-label={label || title || "Filter"} icon={icon} align="end" className={triggerClassName}
+        items={flatOptions.map(option => ({
+          label: <span className="liquid-menu-option"><span className="liquid-menu-check" aria-hidden="true">{selected.includes(option.value) ? "✓" : ""}</span>{option.label}</span>,
+          icon: option.icon ? <SelectorOptionIcon icon={option.icon} /> : undefined,
+          disabled: option.disabled === true,
+          onSelect: () => chooseMenuValue(option),
+        }))} />
+    </div>;
+  }
+
   const useGlissePicker = document.documentElement.dataset.liquidGlass === "enabled" && !multiple && !icon && !preservePointerFocus
     && flatOptions.every(option => !option.icon && !option.description);
   if (useGlissePicker) {
@@ -413,6 +440,33 @@ export function SearchSelectPicker({
   function handleKey(event) {
     if (disabled || inactive) return;
     keyboard.handleKey(event);
+  }
+
+  const useGlisseSearchPicker = document.documentElement.dataset.liquidGlass === "enabled";
+  if (useGlisseSearchPicker) {
+    const items = allOptions.map(option => ({ value: String(option.value), label: option.label, disabled: option.disabled === true }));
+    const chooseGlisseValue = next => {
+      const option = allOptions.find(item => String(item.value) === String(next));
+      if (!option) return;
+      if (multiple) {
+        const nextValue = selected.includes(option.value) ? selected.filter(item => item !== option.value) : [...selected, option.value];
+        if (!selected.includes(option.value) && nextValue.length > selectionLimit) return;
+        onChange?.(nextValue);
+        setQuery("");
+        if (closeOnSelect === false) window.setTimeout(() => trigger.current?.click(), 120);
+      } else {
+        onChange?.(option.value);
+      }
+    };
+    return <div ref={root} id={rootId} className={`advanced-selector glisse-picker-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId}>
+      <LiquidGlassCombobox ref={trigger} id={id} className="advanced-selector-input"
+        aria-label={label} disabled={disabled} items={items} empty={emptyMessage} placeholder={multiple ? display || placeholder : placeholder}
+        value={multiple ? null : value == null ? null : String(value)}
+        {...(multiple ? { inputValue: query, onInputValueChange: setQuery } : {})}
+        onValueChange={chooseGlisseValue}
+        filter={(item, text) => item.label.toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())}
+        {...inputAttributes} />
+    </div>;
   }
 
   return <div ref={root} id={rootId} className={`advanced-selector ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId} onKeyDown={handleKey}>

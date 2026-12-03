@@ -2753,10 +2753,10 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (open) el("help-whats-new").focus();
   }
   listen(document, "pointerdown", (event) => {
-    if (!el("help-control").contains(event.target)) closeHelp();
+    if (el("help-control") && !el("help-control").contains(event.target)) closeHelp();
   });
   listen(document, "focusin", (event) => {
-    if (!el("help-control").contains(event.target)) closeHelp();
+    if (el("help-control") && !el("help-control").contains(event.target)) closeHelp();
   });
   listen(el("help-whats-new"), "click", () => { closeHelp(); showLatestReleaseNotes(); });
   listen(el("help-dev-guide"), "click", () => { closeHelp(); showDocumentation(); });
@@ -2787,10 +2787,10 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   listen(el("help-error-close"), "click", () => helpErrorModal.close());
   listen(el("keybinds-close"), "click", () => keybindModal.close());
   listen(document, "pointerdown", (event) => {
-    if (!el("log-control").contains(event.target)) closeLogs();
+    if (el("log-control") && !el("log-control").contains(event.target)) closeLogs();
   });
   listen(document, "focusin", (event) => {
-    if (!el("log-control").contains(event.target)) closeLogs();
+    if (el("log-control") && !el("log-control").contains(event.target)) closeLogs();
   });
   listen(el("copy-logs"), "click", async () => {
     try {

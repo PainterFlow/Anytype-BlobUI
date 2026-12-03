@@ -1,13 +1,36 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import {
   Button as GlisseButton,
+  Checkbox as GlisseCheckbox,
   Combobox as GlisseCombobox,
+  Dialog as GlisseDialog,
   Glass,
   Input as GlisseInput,
+  Menu as GlisseMenu,
+  Modal as GlisseModal,
+  RadioGroup as GlisseRadioGroup,
+  ScrollArea as GlisseScrollArea,
   Select as GlisseSelect,
+  Sidebar as GlisseSidebar,
+  SidebarContent as GlisseSidebarContent,
+  SidebarGroup as GlisseSidebarGroup,
+  SidebarGroupContent as GlisseSidebarGroupContent,
+  SidebarGroupLabel as GlisseSidebarGroupLabel,
+  SidebarHeader as GlisseSidebarHeader,
+  SidebarInset as GlisseSidebarInset,
+  SidebarMenu as GlisseSidebarMenu,
+  SidebarMenuButton as GlisseSidebarMenuButton,
+  SidebarMenuItem as GlisseSidebarMenuItem,
+  SidebarMenuSub as GlisseSidebarMenuSub,
+  SidebarMenuSubButton as GlisseSidebarMenuSubButton,
+  SidebarMenuSubItem as GlisseSidebarMenuSubItem,
+  SidebarProvider as GlisseSidebarProvider,
+  SidebarTrigger as GlisseSidebarTrigger,
   TabBar,
   Slider as GlisseSlider,
   Switch as GlisseSwitch,
+  Toolbar as GlisseToolbar,
+  ToolbarTitle as GlisseToolbarTitle,
 } from "glisse";
 
 function classes(...values) {
@@ -107,3 +130,198 @@ export const LiquidGlassSliderControl = forwardRef(function LiquidGlassSliderCon
 export const LiquidGlassSegmentedControl = forwardRef(function LiquidGlassSegmentedControl({ className, ...props }, ref) {
   return <TabBar ref={ref} className={classes("liquid-glass-tabs", className)} {...props} />;
 });
+
+export const LiquidGlassCheckbox = forwardRef(function LiquidGlassCheckbox({ className, onChange, onCheckedChange, ...props }, ref) {
+  const inputRef = useRef(null);
+  useImperativeHandle(ref, () => inputRef.current);
+  return <GlisseCheckbox ref={inputRef} className={classes("liquid-glass-checkbox", className)}
+    onCheckedChange={next => {
+      onCheckedChange?.(next);
+      const input = inputRef.current;
+      if (input) onChange?.({ currentTarget: input, target: input, preventDefault() {}, stopPropagation() {} });
+    }} {...props} />;
+});
+
+export const LiquidGlassRadioGroup = forwardRef(function LiquidGlassRadioGroup({ className, ...props }, ref) {
+  return <GlisseRadioGroup ref={ref} className={classes("liquid-glass-radio-group", className)} {...props} />;
+});
+
+export const LiquidGlassMenu = forwardRef(function LiquidGlassMenu({ className, ...props }, ref) {
+  return <GlisseMenu ref={ref} className={classes("liquid-glass-menu", className)} {...props} />;
+});
+
+function useHostOpen(hostId) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const host = document.getElementById(hostId);
+    if (!host) return undefined;
+    const sync = () => setOpen(!host.hidden && !host.classList.contains("is-closing"));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(host, { attributes: true, attributeFilter: ["hidden", "class"] });
+    return () => observer.disconnect();
+  }, [hostId]);
+  return open;
+}
+
+function closeCompatibilityHost(hostId) {
+  const host = document.getElementById(hostId);
+  if (!host || host.hidden) return;
+  host.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+}
+
+export function LiquidGlassCompatModal({ hostId, id, className, children, modal = true, ...props }) {
+  const open = useHostOpen(hostId);
+  const dialogRef = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => {
+      const dialog = dialogRef.current;
+      const target = dialog?.querySelector("button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex='-1'])");
+      if (!dialog?.contains(document.activeElement)) target?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  useEffect(() => {
+    if (open) return undefined;
+    const timer = window.setTimeout(() => {
+      const dialog = dialogRef.current;
+      if (dialog?.open) dialog.close();
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+  const shared = {
+    ref: dialogRef,
+    id,
+    className: classes("liquid-glass-compat-modal", className),
+    open,
+    keepMounted: true,
+    ...(modal ? { closeButton: false } : {}),
+    onOpenChange(next) {
+      if (!next) closeCompatibilityHost(hostId);
+    },
+    ...props,
+  };
+  return modal
+    ? <GlisseModal {...shared}>{children}</GlisseModal>
+    : <GlisseDialog {...shared}>{children}</GlisseDialog>;
+}
+
+function sidebarValue(page, sectionIndexes) {
+  const index = sectionIndexes?.[page];
+  return Number.isInteger(index) ? `${page}:${index}` : page;
+}
+
+function LiquidGlassNavigationRow({ group, active, activeIndex, expanded, onExpand, onNavigate, onSection }) {
+  const open = expanded === group.id || active;
+  const content = <>
+    <span className="liquid-nav-icon" aria-hidden="true">{group.icon}</span>
+    <span>{group.label}</span>
+  </>;
+  if (!group.sections?.length) {
+    return <GlisseSidebarMenuItem>
+      <GlisseSidebarMenuButton id={group.id + "-nav"} isActive={active} value={group.id} tooltip={group.label}
+        data-settings-page={group.id} onClick={() => onNavigate(group.id)}>{content}</GlisseSidebarMenuButton>
+    </GlisseSidebarMenuItem>;
+  }
+  return <GlisseSidebarMenuItem collapsible open={open} onOpenChange={next => onExpand(next ? group.id : null)}>
+    <GlisseSidebarMenuButton id={group.id + "-nav"} isActive={active} tooltip={group.label}
+      data-settings-page={group.id} aria-controls={group.id + "-section-links"} onClick={() => {
+        onExpand(open ? null : group.id);
+        onNavigate(group.id);
+      }}>{content}</GlisseSidebarMenuButton>
+    <GlisseSidebarMenuSub id={group.id + "-section-links"}>
+      {group.sections.map((section, index) => <GlisseSidebarMenuSubItem key={section.label}>
+        <GlisseSidebarMenuSubButton value={`${group.id}:${index}`} isActive={active && activeIndex === index}
+          onClick={() => {
+            onExpand(group.id);
+            onSection(group.id, index);
+          }}>{section.icon && <span className="liquid-nav-icon" aria-hidden="true">{section.icon}</span>}{section.label}</GlisseSidebarMenuSubButton>
+      </GlisseSidebarMenuSubItem>)}
+    </GlisseSidebarMenuSub>
+  </GlisseSidebarMenuItem>;
+}
+
+export function LiquidGlassSettingsNavigation({ application = [], integrations = [], page, sectionIndexes = {}, onNavigate, onSection }) {
+  const [expanded, setExpanded] = useState(page);
+  const select = value => {
+    const [id, index] = String(value).split(":");
+    if (index !== undefined) {
+      setExpanded(id);
+      onSection(id, Number(index));
+    } else {
+      onNavigate(id);
+    }
+  };
+  const renderGroup = group => <LiquidGlassNavigationRow key={group.id} group={group} active={page === group.id}
+    activeIndex={sectionIndexes[group.id]} expanded={expanded} onExpand={setExpanded} onNavigate={onNavigate} onSection={onSection} />;
+  return <GlisseSidebar value={sidebarValue(page, sectionIndexes)} onValueChange={select} collapsible="offcanvas" aria-label="Settings navigation">
+    <GlisseSidebarHeader>
+      <GlisseSidebarTrigger aria-label="Toggle settings sidebar" />
+      <span className="liquid-sidebar-heading">BlobUI</span>
+    </GlisseSidebarHeader>
+    <GlisseSidebarContent>
+      <GlisseSidebarGroup>
+        <GlisseSidebarGroupLabel>Application</GlisseSidebarGroupLabel>
+        <GlisseSidebarGroupContent><GlisseSidebarMenu id="sidebar-nav">{application.map(renderGroup)}</GlisseSidebarMenu></GlisseSidebarGroupContent>
+      </GlisseSidebarGroup>
+      <GlisseSidebarGroup>
+        <GlisseSidebarGroupLabel>Integrations</GlisseSidebarGroupLabel>
+        <GlisseSidebarGroupContent><GlisseSidebarMenu>{integrations.map(renderGroup)}</GlisseSidebarMenu></GlisseSidebarGroupContent>
+      </GlisseSidebarGroup>
+    </GlisseSidebarContent>
+  </GlisseSidebar>;
+}
+
+export function LiquidGlassAppFrame({
+  navigation, title = "BlobUI Settings", subtitle, children, icons = {}, actions = {}, helpItems = [], logRows = [], logOpen = false, onToggleLogs,
+}) {
+  const systemItems = [
+    actions.updateVisible && { label: actions.updateTitle || "Update now", icon: icons.update, onSelect: actions.onUpdate, disabled: actions.updateDisabled },
+    actions.restartVisible && { label: "Restart BlobUI", icon: icons.restart, onSelect: actions.onRestart, disabled: actions.restartDisabled },
+    logRows.length > 0 && { label: "Logs", icon: icons.log, onSelect: onToggleLogs, pressed: logOpen },
+  ].filter(Boolean);
+  const editItems = actions.saveVisible ? [
+    { label: actions.saveBusy ? "Saving changes" : "Save changes", icon: icons.save, onSelect: actions.onSave, disabled: actions.saveDisabled || actions.saveBusy },
+    { label: "Undo changes", icon: icons.discard, onSelect: actions.onDiscard, disabled: actions.discardDisabled },
+  ] : null;
+  const toolbarItems = [
+    <GlisseToolbarTitle key="title" title={title} subtitle={subtitle} />,
+    "spacer",
+    ...(editItems ? [editItems] : []),
+    ...(systemItems.length ? [systemItems] : []),
+    <GlisseMenu key="help" aria-label="Help and information" icon={icons.info} align="end" items={helpItems} />,
+  ];
+  useEffect(() => {
+    const ids = new Map([
+      ["Save changes", "save-button"], ["Saving changes", "save-button"], ["Undo changes", "discard-button"],
+      ["Restart BlobUI", "restart-button"], ["Logs", "log-button"], [actions.updateTitle || "Update now", "update-now-button"],
+    ]);
+    document.querySelectorAll(".liquid-settings-toolbar .lg-toolbar-item").forEach(button => {
+      const id = ids.get(button.getAttribute("aria-label"));
+      if (id) button.id = id;
+    });
+    const helpTrigger = document.querySelector(".liquid-settings-toolbar .lg-menu > button");
+    if (helpTrigger) helpTrigger.id = "help-button";
+  });
+  return <GlisseSidebarProvider defaultOpen shortcut={false} className="liquid-settings-shell" id="settings-shell">
+    {navigation}
+    <GlisseSidebarInset className="liquid-settings-inset">
+      <GlisseToolbar className="liquid-settings-toolbar" items={toolbarItems} />
+      <GlisseScrollArea bar={56} className="liquid-settings-scroll">
+        {children}
+      </GlisseScrollArea>
+      <GlisseModal open={logOpen} keepMounted onOpenChange={next => { if (!next && logOpen) onToggleLogs?.(); }}
+        title="Logs" className="liquid-logs-modal" id="log-popup">
+        <div className="log-heading-actions">
+          <GlisseButton id="copy-logs" size="sm" icon={icons.copy} aria-label="Copy all logs" title="Copy all logs" />
+          <GlisseButton id="clear-logs" size="sm" icon={icons.clear} aria-label="Clear logs" title="Clear logs" destructive />
+        </div>
+        <div id="log-entries" className="log-entries" role="log" aria-live="polite">
+          {logRows.map(({ text, level }, index) => <p key={index} className={"log-entry " + level}>{text}</p>)}
+        </div>
+        <span id="copy-status" className="sr-only" role="status" />
+      </GlisseModal>
+    </GlisseSidebarInset>
+  </GlisseSidebarProvider>;
+}
