@@ -434,8 +434,7 @@ button.keybind-button:hover .keybind-keycap { background: #442544; }
 .documentation-dialog { --documentation-dialog-inset: 28px; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(100%, 720px); height: min(82vh, 760px); padding: var(--documentation-dialog-inset); overflow: hidden; border-radius: 16px; }
 .documentation-dialog-heading { min-width: 0; padding: 0 36px 0 0; }
 .documentation-dialog-heading h1 { margin: 0; font-size: 20px; font-weight: 600; line-height: 28px; }
-.release-notes-close { right: auto; left: 16px; }
-.release-notes-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-left: 36px; }
+.release-notes-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-right: 36px; }
 .release-notes-heading h2 { margin: 0; font-size: 20px; font-weight: 600; line-height: 28px; }
 .release-notes-status { margin: 16px 0 0; color: var(--text-secondary); }
 .release-notes-status[hidden] { display: none; }

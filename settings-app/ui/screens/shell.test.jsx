@@ -38,6 +38,6 @@ describe("Release notes dialog controls", () => {
     const close = document.getElementById("release-notes-close");
     expect(close).not.toBeNull();
     expect(close.getAttribute("aria-label")).toBe("Close release notes");
-    expect(close.className.split(/\s+/)).toContain("release-notes-close");
+    expect(close.className).toBe("confirm-close");
   });
 });
