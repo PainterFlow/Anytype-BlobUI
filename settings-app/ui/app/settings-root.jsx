@@ -127,7 +127,7 @@ function SettingsScreens() {
         updateNowVisible={updateNowVisible} updateNowDisabled={updateNowDisabled} updateNowTitle={updateNowTitle}
         onUpdateNow={() => app?.applyUpdate()} blobuiVersionLabel={blobuiVersionLabel} anytypeVersionLabel={anytypeVersionLabel}
         restartVisible={restartVisible} restartDisabled={restartDisabled} onRestart={() => app?.requestRestart()}
-        onToggleLogs={() => app?.toggleLogs()} onToggleHelp={() => app?.toggleHelp()} liquidGlassActive={liquidGlassActive}
+        onToggleLogs={() => app?.toggleLogs()} onToggleHelp={() => app?.toggleHelp()} onOpenKeybinds={() => app?.openKeybinds()} liquidGlassActive={liquidGlassActive}
         onSave={() => app?.save()} onDiscard={() => app?.openDiscardConfirmation()} />
       <main className="main-content">
         <section className="page-content" aria-labelledby="page-title">

@@ -68,16 +68,35 @@ test('Liquid Glass experiment keeps controls aligned, compact and interactive', 
 
     await page.locator('#preference-tab-2').click();
     await page.waitForTimeout(1100);
-    const tabs = await page.evaluate(() => [...document.querySelectorAll('#preferences-page .advanced-tabs .lg-tab')].map(tab => {
-      const text = tab.querySelector('.lg-tab-text');
-      return {
-        width: tab.getBoundingClientRect().width,
-        textWidth: text.getBoundingClientRect().width,
-        borderBottom: getComputedStyle(tab).borderBottomWidth,
+    const layout = await page.locator('#preferences-page .lg-tab-bar').evaluate(bar => {
+      const center = element => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { x: x + width / 2, y: y + height / 2, width };
       };
-    }));
-    assert.ok(tabs.every(tab => tab.textWidth < tab.width - 16), 'Glass tab widths leave room for their labels.');
-    assert.deepEqual([...new Set(tabs.map(tab => tab.borderBottom))], ['0px'], 'Glass tabs do not keep the normal underline rim.');
+      const tabs = [...bar.querySelectorAll('.lg-tab')];
+      return {
+        bar: center(bar),
+        pane: center(bar.closest('.settings-content')),
+        headingGap: bar.getBoundingClientRect().top - document.querySelector('.page-heading').getBoundingClientRect().bottom,
+        lens: center(bar.querySelector('.lg-tab-lens')),
+        tintLabel: center(bar.querySelectorAll('.lg-tab-tint .lg-tab-text')[2]),
+        tabs: tabs.map(tab => ({
+          button: center(tab),
+          label: center(tab.querySelector('.lg-tab-text')),
+          borderBottom: getComputedStyle(tab).borderBottomWidth,
+        })),
+      };
+    });
+    const centered = (a, b) => Math.abs(a - b) < 1;
+    assert.ok(centered(layout.bar.x, layout.pane.x), 'The tab bar is centered in the Settings pane.');
+    assert.equal(layout.headingGap, 24, 'The glass bar sits 8 pixels closer to the heading.');
+    for (const { button, label, borderBottom } of layout.tabs) {
+      assert.ok(label.width < button.width - 16, 'Glass tab widths leave room for their labels.');
+      assert.ok(centered(button.x, label.x) && centered(button.y, label.y), 'Each label is centered in its tab.');
+      assert.equal(borderBottom, '0px', 'Glass tabs do not keep the normal underline rim.');
+    }
+    const selected = layout.tabs[2].button;
+    assert.ok(centered(selected.x, layout.lens.x) && centered(selected.x, layout.tintLabel.x), 'The glass lens and selected label match the tab position.');
 
     const banner = await page.evaluate(() => {
       const choose = document.getElementById('choose-banner-image');
@@ -136,7 +155,11 @@ test('Liquid Glass experiment keeps controls aligned, compact and interactive', 
     })));
     assert.ok(helpCredits.length >= 2);
     assert.ok(helpCredits.every(credit => credit.glass && credit.background === 'rgba(0, 0, 0, 0)' && credit.shadow === 'none'));
+    await page.locator('#help-keybinds.lg-button').click();
+    await page.locator('#keybinds-dialog').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#help-button').getAttribute('aria-expanded'), 'false');
     await page.keyboard.press('Escape');
+    await page.locator('#keybinds-dialog').waitFor({ state: 'hidden' });
 
     const sidebarColors = await page.evaluate(() => ({
       save: getComputedStyle(document.getElementById('save-button')).color,

@@ -163,7 +163,7 @@
   display: flex;
   width: fit-content;
   max-width: 100%;
-  margin-bottom: 28px;
+  margin: -8px auto 28px;
   border-bottom: 0;
   overflow: visible;
 }
@@ -373,6 +373,9 @@
 }
 
 :root[data-liquid-glass="enabled"] .advanced-tabs.lg-tab-bar .lg-tab {
+  flex: none;
+  min-width: 0;
+  padding: 0;
   border-bottom: 0;
   margin-bottom: 0;
 }

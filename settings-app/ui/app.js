@@ -2761,14 +2761,14 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   }
   let creditsPreviousFocus = null;
   listen(el("help-credits"), "click", showCredits);
-  listen(el("help-keybinds"), "click", () => {
+  function openKeybinds() {
     closeHelp();
     el("keybind-status").textContent = shortcutBindingsLoaded ? "" : "Loading keyboard shortcuts…";
     el("keybind-status").classList.remove("error");
     renderShortcutBindings();
     keybindModal.open();
     if (!shortcutBindingsLoaded) void loadShortcutBindings();
-  });
+  }
   listen(el("help-error-close"), "click", () => helpErrorModal.close());
   listen(el("keybinds-close"), "click", () => keybindModal.close());
   listen(document, "pointerdown", (event) => {
@@ -3476,7 +3476,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (initialUpdaterSettings && initialUpdaterSettings.automaticChecksEnabled && !simulationActive) return checkForUpdates(true);
   }, 5 * 60 * 1000);
   listen(window.matchMedia("(prefers-color-scheme: light)"), "change", refreshTheme);
-  return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, changeLiquidGlassExperiment, openLiquidGlassExperimentHelp, save, beginShortcutCapture, requestRestart, toggleLogs, toggleHelp,
+  return { dispose, showSettingsPage, openSection, openFeature, selectCalendarTab, selectKanbanTab, selectAdvancedTab, changeSettingField, changeKanbanStyle, changeStartupMode, changeReleaseChannel, changeBackgroundExperiment, changeFullscreenExperiment, changeLiquidGlassExperiment, openLiquidGlassExperimentHelp, save, beginShortcutCapture, requestRestart, toggleLogs, toggleHelp, openKeybinds,
     changeUpdaterSetting, changeInstallDirectory, selectAnytypeFolder, clearCache, checkUpdatesAction, applyUpdate, createBlobBackup, importBlobBackup, openUninstallConfirmation,
     openDiscardConfirmation: window.BlobUI.openDiscardConfirmation, chooseBannerImage: chooseBannerImageAction, resetBannerImage: resetBannerImageAction };
 }

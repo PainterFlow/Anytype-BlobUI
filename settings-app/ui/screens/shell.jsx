@@ -288,7 +288,7 @@ function sidebarLogIcon(severity) {
 
 export function Sidebar({ navigation, saveVisible, saveDisabled, discardDisabled, saveBusy, onSave, onDiscard, logRows, logSeverity, copyLogsCopied = false, logOpen = false, helpOpen = false,
   updateNowVisible = false, updateNowDisabled = false, updateNowTitle = "Update now", onUpdateNow,
-  restartVisible = false, restartDisabled = false, onRestart, onToggleLogs, onToggleHelp, liquidGlassActive = false,
+  restartVisible = false, restartDisabled = false, onRestart, onToggleLogs, onToggleHelp, onOpenKeybinds, liquidGlassActive = false,
   blobuiVersionLabel = "BlobUI version", anytypeVersionLabel = "Anytype version" }) {
   return <aside className="sidebar" aria-label="Settings navigation">
     {navigation}
@@ -311,7 +311,7 @@ export function Sidebar({ navigation, saveVisible, saveDisabled, discardDisabled
         <AdaptiveGlassSurface as="section" id="help-popup" className="help-popup" aria-label="Help" hidden={!helpOpen}>
           <AdaptiveButton id="help-whats-new" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 12 7l4.8.5-3.6 3.2 1 4.8-4.2-2.5-4.2 2.5 1-4.8-3.6-3.2L8 7z" /></svg><span>What’s New?</span></AdaptiveButton>
           <AdaptiveButton id="help-dev-guide" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.9 3.5a5.2 5.2 0 0 0-6.7 6.3l-5.8 5.8a1.6 1.6 0 0 0 2.3 2.3l5.8-5.8a5.2 5.2 0 0 0 6.3-6.7l-3.2 3.2-2.6-2.6z" /></svg><span>Dev Guide</span></AdaptiveButton>
-          <AdaptiveButton id="help-keybinds" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2" /><path d="M5 8h.01M8 8h.01M11 8h.01M14 8h.01M5 11h.01M8 11h4M14 11h.01M6 14h8" /></svg><span>Keybinds</span></AdaptiveButton>
+          <AdaptiveButton id="help-keybinds" className="help-item" onClick={onOpenKeybinds}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="4" width="15" height="12" rx="2" /><path d="M5 8h.01M8 8h.01M11 8h.01M14 8h.01M5 11h.01M8 11h4M14 11h.01M6 14h8" /></svg><span>Keybinds</span></AdaptiveButton>
           <AdaptiveButton id="help-credits" className="help-item"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="8" r="4.5" /><path d="M7.2 11.4 5.8 17l4.2-2 4.2 2-1.4-5.6" /></svg><span>Credits</span></AdaptiveButton>
           <div className="help-divider" aria-hidden="true" /><div className="help-meta"><span id="blobui-version">{blobuiVersionLabel}</span><span id="anytype-version">{anytypeVersionLabel}</span></div>
           <AdaptiveButton id="open-author" className="help-credit" aria-label="Made by @PainterFlow11" title="https://github.com/PainterFlow/Anytype-BlobUI">Made by @PainterFlow11</AdaptiveButton>

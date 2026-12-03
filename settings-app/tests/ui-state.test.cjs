@@ -716,7 +716,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   assert(element('help-whats-new').focused, 'Opening Help moves focus into the menu.');
   deferShortcutLoad = true;
   const shortcutReadCount = calls.filter(name => name === 'get_keyboard_shortcuts').length;
-  element('help-keybinds').handlers.click();
+  context.testApp.openKeybinds();
   assert.equal(element('keybinds-backdrop').hidden, false, 'Keybinds opens with its cached bindings.');
   assert.equal(element('keybind-status').textContent, '');
   assert.equal(element('keybind-list').children.length, 9, 'Keybinds keeps its rows available while the app is open.');
@@ -1155,7 +1155,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   assert.equal(onboarding.hidden, true, 'Key repeat must not open onboarding.');
   context.document.handlers.keydown({ ...debugKey, metaKey: true });
   assert.equal(onboarding.hidden, true, 'Modified shortcuts must not open onboarding.');
-  element('help-keybinds').handlers.click();
+  context.testApp.openKeybinds();
   assert.equal(element('keybinds-backdrop').hidden, false);
   context.document.handlers.keydown(debugKey);
   assert.equal(onboarding.hidden, true, 'Onboarding waits for the open modal to close.');
