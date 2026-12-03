@@ -917,6 +917,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     updateReleaseNotesNavigation();
   }
 
+  listen(el("release-notes-close"), "click", () => releaseNotesModal.close());
+
   listen(releaseNotesPrevious, "click", async () => {
     if (!previousReleaseNotes || releaseNotesPrevious.disabled || !displayedReleaseNotes || releaseNotesNavigationBusy) return;
     const older = previousReleaseNotes;

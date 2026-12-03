@@ -522,7 +522,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   const apiModalButtons = ['api-key-removal-close', 'api-key-removal-undo', 'api-key-removal-save'];
   const discardModalButtons = ['discard-confirmation-close', 'discard-confirmation-undo'];
   const uninstallModalButtons = ['uninstall-close', 'uninstall-cancel', 'uninstall-confirm'];
-  const releaseNotesButtons = ['release-notes-previous', 'release-notes-after'];
+  const releaseNotesButtons = ['release-notes-close', 'release-notes-previous', 'release-notes-after'];
   [...apiModalButtons, ...discardModalButtons, ...releaseNotesButtons].forEach(id => { element(id).hidden = false; });
   element('api-key-removal-dialog').hidden = false;
   element('api-key-removal-dialog').children.push(...apiModalButtons.map(element));
@@ -622,6 +622,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
     assert.equal(calls.filter(name => name === 'check_for_updates').length, 0, 'Automatic update checks wait until the release notes are dismissed.');
 
     if (releaseNotesScenario === 'backdrop') element('release-notes-backdrop').handlers.pointerdown({ target: element('release-notes-backdrop') });
+    else if (releaseNotesScenario === 'close-button') element('release-notes-close').handlers.click();
     else if (['escape', 'history', 'offline'].includes(releaseNotesScenario)) context.document.handlers.keydown({ key: 'Escape', preventDefault() {} });
     else throw new Error(`Unknown release notes scenario: ${releaseNotesScenario}`);
     assert.deepEqual(releaseNotesAcknowledgements, [], 'Closing starts the modal transition but does not acknowledge early.');
