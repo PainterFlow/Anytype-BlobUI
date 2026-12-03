@@ -114,8 +114,12 @@ test('Liquid Glass experiment keeps controls aligned, compact and interactive', 
     assert.equal(await page.locator('#preference-panel-0').getAttribute('hidden'), null);
 
     await page.locator('#based-theme-select .kanban-select-trigger').click();
-    await page.locator('#based-theme-options').waitFor({ state: 'visible' });
-    await page.waitForTimeout(180);
+    const themeOptions = page.locator('#based-theme-options');
+    await themeOptions.waitFor({ state: 'visible' });
+    await page.waitForFunction(() => {
+      const { a, d, f } = new DOMMatrix(getComputedStyle(document.getElementById('based-theme-options')).transform);
+      return Math.abs(a - 1) < 0.0001 && Math.abs(d - 1) < 0.0001 && Math.abs(f) < 0.01;
+    });
     const menu = await page.evaluate(() => {
       const menu = document.getElementById('based-theme-options');
       const option = menu.querySelector('.kanban-select-option');
@@ -126,7 +130,6 @@ test('Liquid Glass experiment keeps controls aligned, compact and interactive', 
         optionHeight: getComputedStyle(option).height,
         optionBackground: getComputedStyle(option).backgroundColor,
         selectedBackground: getComputedStyle(selected).backgroundColor,
-        transform: getComputedStyle(menu).transform,
       };
     });
     assert.equal(menu.surface, true);
@@ -134,7 +137,6 @@ test('Liquid Glass experiment keeps controls aligned, compact and interactive', 
     assert.equal(menu.optionHeight, '32px');
     assert.equal(menu.optionBackground, 'rgba(0, 0, 0, 0)');
     assert.equal(menu.selectedBackground, 'rgba(0, 0, 0, 0)');
-    assert.equal(menu.transform, 'matrix(1, 0, 0, 1, 0, 0)');
     await page.keyboard.press('Escape');
 
     await page.locator('#advanced-nav').click();
