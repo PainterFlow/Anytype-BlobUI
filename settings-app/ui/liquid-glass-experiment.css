@@ -795,13 +795,6 @@
 :root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-content {
   padding-top: 52px;
 }
-:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item {
-  flex: 0 0 auto;
-  width: 32px !important;
-  min-width: 32px !important;
-  max-width: 32px !important;
-  padding-inline: 0 !important;
-}
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar #save-button { color: var(--accent); }
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar #discard-button:hover:not(:disabled),
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar #restart-button { color: var(--color-red); }
@@ -2191,35 +2184,7 @@
   opacity: 1;
 }
 
-/* Singleton Glisse toolbar groups keep the same circular geometry as the window controls. */
-:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:has(> .lg-toolbar-item:only-child) {
-  box-sizing: border-box !important;
-  width: 36px !important;
-  min-width: 36px !important;
-  max-width: 36px !important;
-  height: 36px !important;
-  padding: 0 !important;
-  border-radius: 50% !important;
-}
-:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:has(> .lg-toolbar-item:only-child) > .lg-toolbar-item {
-  box-sizing: border-box !important;
-  width: 36px !important;
-  min-width: 36px !important;
-  max-width: 36px !important;
-  height: 36px !important;
-  min-height: 36px !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border-radius: 50% !important;
-}
-
-/* Toolbar groups must not use liquid press deformation; it makes the small icons shimmer. */
-:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group,
-:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item,
-:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item svg {
-  --lg-press-stretch: none;
-  --lg-press-translate: none;
-  --lg-press-scale: none;
-  transform: none !important;
-  scale: none !important;
+/* Dynamic Glisse toolbar groups keep stable component positions while they are hidden. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:empty {
+  display: none;
 }

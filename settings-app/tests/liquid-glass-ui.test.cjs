@@ -69,7 +69,7 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       sidebar: true, toolbar: true, location: 'Preferences • Colors', legacyTitlebar: false, windowControls: true,
       transparentToolbar: 'rgba(0, 0, 0, 0)', menu: true, legacySidebarActions: false, visibleTabBars: 0, checkbox: true,
     });
-    const toolbarSurfaceHeights = await page.locator('.liquid-settings-toolbar .lg-toolbar-group, .liquid-settings-toolbar .lg-menu > .lg-button')
+    const toolbarSurfaceHeights = await page.locator('.liquid-settings-toolbar .lg-toolbar-group:not(:empty), .liquid-settings-toolbar .lg-menu > .lg-button')
       .evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
     assert.ok(toolbarSurfaceHeights.length > 0 && toolbarSurfaceHeights.every(height => height === 36),
       `Toolbar groups and standalone controls share the same 36px height: ${JSON.stringify(toolbarSurfaceHeights)}`);
@@ -242,7 +242,7 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     await page.waitForTimeout(250);
     assert.equal(await page.locator('.liquid-settings-toolbar #save-button').isVisible(), true, 'Dirty settings expose Save in the toolbar.');
     assert.equal(await page.locator('.liquid-settings-toolbar #discard-button').isVisible(), true, 'Dirty settings expose Undo beside Save.');
-    const dirtyToolbarHeights = await page.locator('.liquid-settings-toolbar .lg-toolbar-group, .liquid-settings-toolbar .lg-menu > .lg-button')
+    const dirtyToolbarHeights = await page.locator('.liquid-settings-toolbar .lg-toolbar-group:not(:empty), .liquid-settings-toolbar .lg-menu > .lg-button')
       .evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
     assert.ok(dirtyToolbarHeights.every(height => height === 36), 'Dirty-state toolbar groups keep the same height.');
 
