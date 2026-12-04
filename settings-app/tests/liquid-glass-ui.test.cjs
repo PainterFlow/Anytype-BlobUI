@@ -26,7 +26,7 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
             accentMode: 'custom', basedTheme: 'dark', themePreset: '', themeColor: '#191918', includeSelections: true,
             reducedMotion: false, tabHoverEffect: false, linkHoverEffect: false, objectMentionHoverEffect: false,
             kanbanViewStyle: 'balanced', collapsedCategories: false, calendarColorsEnabled: true, sidebarResizeMode: 'off',
-            liquidGlassExperiment: 'enable-liquid-glass-ui', developerMode: true, alwaysStartFullscreen: false,
+            liquidGlassExperiment: 'enable-liquid-glass-ui', fullscreenExperiment: 'enable-full-screen', developerMode: true, alwaysStartFullscreen: false,
             codexIntegration: { spaces: {} },
           },
         };
@@ -67,6 +67,51 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       .evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
     assert.ok(toolbarSurfaceHeights.length > 0 && toolbarSurfaceHeights.every(height => height === 32),
       'Toolbar groups and standalone controls share the same 32px height.');
+    assert.equal(await page.locator('html').getAttribute('data-fullscreen-experiment'), 'enable-full-screen',
+      'The Liquid Glass fixture runs with the Full screen experiment enabled.');
+    const toolbarGeometry = await page.evaluate(() => {
+      const controls = ['#log-button', '#help-button', '#window-minimize', '#window-fullscreen', '#window-close']
+        .map(selector => {
+          const button = document.querySelector(selector);
+          const bounds = button.getBoundingClientRect();
+          const icon = button.querySelector('svg')?.getBoundingClientRect();
+          return {
+            width: bounds.width,
+            height: bounds.height,
+            radius: getComputedStyle(button).borderRadius,
+            iconWidth: icon?.width,
+            iconHeight: icon?.height,
+            iconCenterDx: icon ? (icon.x + icon.width / 2) - (bounds.x + bounds.width / 2) : null,
+            iconCenterDy: icon ? (icon.y + icon.height / 2) - (bounds.y + bounds.height / 2) : null,
+          };
+        });
+      const singleGroups = [...document.querySelectorAll('.liquid-settings-toolbar .lg-toolbar-group')]
+        .filter(group => group.querySelectorAll(':scope > .lg-toolbar-item').length === 1)
+        .map(group => {
+          const bounds = group.getBoundingClientRect();
+          return { width: bounds.width, height: bounds.height, radius: getComputedStyle(group).borderRadius };
+        });
+      const sidebar = document.querySelector('.liquid-settings-shell .lg-sidebar-panel');
+      return { controls, singleGroups, sidebarTop: sidebar.getBoundingClientRect().top };
+    });
+    assert.ok(toolbarGeometry.controls.every(control => control.width === 32 && control.height === 32 && control.radius === '50%'),
+      'Warning, info, minimize, fullscreen and close toolbar controls are aligned circular Glisse controls.');
+    assert.ok(toolbarGeometry.controls.every(control => control.iconWidth === 20 && control.iconHeight === 20),
+      'Toolbar icons use the larger 20px size.');
+    assert.ok(toolbarGeometry.controls.every((control, index) => control.iconCenterDx === 0 && control.iconCenterDy === (index === 0 ? -0.75 : 0)),
+      'Toolbar SVG boxes are centered in their buttons, with an optical correction for the warning glyph.');
+    assert.ok(toolbarGeometry.singleGroups.every(group => group.width === 32 && group.height === 32 && group.radius === '50%'),
+      'Single-action Glisse toolbar groups are circular rather than pill-shaped.');
+    assert.equal(toolbarGeometry.sidebarTop, 12, 'The Glisse sidebar panel has a 12px top inset.');
+    const logIcon = await page.locator('#log-button > svg').evaluate(svg => {
+      const bounds = svg.getBBox();
+      const translateY = Number.parseFloat(getComputedStyle(svg).translate.split(' ')[1]);
+      return { severity: svg.parentElement.dataset.severity, paintedCenterY: bounds.y + bounds.height / 2 + translateY };
+    });
+    assert.equal(logIcon.severity, 'error', 'The fixture exercises the warning/error Logs icon.');
+    assert.equal(logIcon.paintedCenterY, 10, 'The error glyph is optically centered inside its icon box.');
+    const minimizeGlyph = await page.locator('#window-minimize path').evaluate(path => path.getBBox().y);
+    assert.equal(minimizeGlyph, 10, 'The Minimize glyph is centered on the 20px SVG viewBox.');
 
     const sliders = await page.evaluate(() => [...document.querySelectorAll('.hue-slider.lg-slider')].map(root => ({
       gradient: getComputedStyle(root.querySelector('.lg-slider-track')).backgroundImage,
@@ -138,15 +183,20 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     const keybindCloseHit = await keybindClose.evaluate(button => {
       const rect = button.getBoundingClientRect();
       const top = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      const card = button.closest('.lg-modal-card, .lg-dialog-card').getBoundingClientRect();
       return {
         receivesPointer: top === button || button.contains(top),
         modalBarZIndex: getComputedStyle(button.closest('.lg-modal-bar')).zIndex,
         legacyHeadingDisplay: getComputedStyle(document.getElementById('keybinds-title')).display,
+        radius: getComputedStyle(button).borderRadius,
+        rightInset: card.right - rect.right,
       };
     });
     assert.equal(keybindCloseHit.receivesPointer, true, 'The native Glisse close button sits above the translucent title band.');
     assert.ok(Number(keybindCloseHit.modalBarZIndex) > 4, 'The native Glisse modal bar sits above custom title overlays.');
     assert.equal(keybindCloseHit.legacyHeadingDisplay, 'none', 'The legacy title does not cover the native modal bar.');
+    assert.equal(keybindCloseHit.radius, '50%', 'The keyboard shortcuts Glisse X has a circular hit target.');
+    assert.ok(keybindCloseHit.rightInset >= 0 && keybindCloseHit.rightInset <= 12, 'The keyboard shortcuts Glisse X sits at the far corner.');
     await keybindClose.click();
     await page.waitForTimeout(1200);
     assert.equal(await page.locator('#keybinds-dialog[open]').count(), 0, 'The Glisse modal close button closes through the compatibility controller.');
@@ -169,17 +219,45 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'Experiments' }).click();
     await page.locator('#liquid-glass-experiment').click();
     await page.locator('.lg-combobox-option').filter({ hasText: 'Disabled' }).click();
-    await page.locator('#restart-button').waitFor({ state: 'visible' });
-    await page.locator('#restart-button').click();
+    const toolbarRestart = page.locator('.liquid-settings-toolbar #restart-button');
+    await toolbarRestart.waitFor({ state: 'visible' });
+    const restartToolbarGeometry = await toolbarRestart.evaluate(button => {
+      const bounds = button.getBoundingClientRect();
+      const icon = button.querySelector('svg').getBoundingClientRect();
+      return {
+        width: bounds.width,
+        height: bounds.height,
+        radius: getComputedStyle(button).borderRadius,
+        iconWidth: icon.width,
+        iconHeight: icon.height,
+        iconCenterDx: icon.x + icon.width / 2 - (bounds.x + bounds.width / 2),
+        iconCenterDy: icon.y + icon.height / 2 - (bounds.y + bounds.height / 2),
+      };
+    });
+    assert.deepEqual(restartToolbarGeometry, {
+      width: 32, height: 32, radius: '50%', iconWidth: 20, iconHeight: 20, iconCenterDx: 0, iconCenterDy: 0,
+    }, 'The Restart control is a round, centered Glisse toolbar button.');
+    await toolbarRestart.click();
     await page.waitForSelector('#restart-confirmation-dialog[open]');
-    const restartClose = page.locator('#restart-confirmation-close');
+    const restartClose = page.locator('#restart-confirmation-dialog .lg-sheet-close');
     await restartClose.waitFor({ state: 'visible' });
     const restartCloseHit = await restartClose.evaluate(button => {
       const rect = button.getBoundingClientRect();
       const top = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-      return top === button || button.contains(top);
+      const card = button.closest('.lg-modal-card, .lg-dialog-card').getBoundingClientRect();
+      return {
+        receivesPointer: top === button || button.contains(top),
+        rightInset: card.right - rect.right,
+        legacyCloseDisplay: getComputedStyle(document.getElementById('restart-confirmation-close')).display,
+        legacyTitleDisplay: getComputedStyle(document.getElementById('restart-confirmation-title')).display,
+        radius: getComputedStyle(button).borderRadius,
+      };
     });
-    assert.equal(restartCloseHit, true, 'Glisse dialog close buttons remain visible and clickable without a modal bar.');
+    assert.equal(restartCloseHit.receivesPointer, true, 'Restart confirmation uses a clickable native Glisse Modal X.');
+    assert.ok(restartCloseHit.rightInset >= 0 && restartCloseHit.rightInset <= 12, 'Restart confirmation X sits at the modal far corner.');
+    assert.equal(restartCloseHit.legacyCloseDisplay, 'none', 'The legacy left-side X is hidden in the experiment.');
+    assert.equal(restartCloseHit.legacyTitleDisplay, 'none', 'The legacy body heading does not duplicate the Glisse Modal title.');
+    assert.equal(restartCloseHit.radius, '50%', 'Restart confirmation X is circular.');
     await restartClose.click();
     await page.waitForFunction(() => document.getElementById('restart-confirmation-backdrop').hidden);
 

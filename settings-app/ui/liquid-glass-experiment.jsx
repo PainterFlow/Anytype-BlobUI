@@ -342,7 +342,7 @@ function toolbarIcon(content) {
 
 const windowControlIcons = {
   background: toolbarIcon(<path d="M10 3v10m-4-4 4 4 4-4M3 15v2h14v-2" />),
-  minimize: toolbarIcon(<path d="M4 10.5h12" />),
+  minimize: toolbarIcon(<path d="M4 10h12" />),
   fullscreen: toolbarIcon(<path d="M8 3.5H3.5V8M12 3.5h4.5V8M16.5 12v4.5H12M8 16.5H3.5V12" />),
   close: toolbarIcon(<path d="m5 5 10 10M15 5 5 15" />),
 };

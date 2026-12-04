@@ -997,6 +997,9 @@
   padding: 0;
   border-radius: 50%;
 }
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item {
+  border-radius: 50%;
+}
 :root[data-liquid-glass="enabled"] .liquid-logs-panel .log-heading-actions .lg-button > svg {
   width: 15px;
   height: 15px;
@@ -1811,6 +1814,75 @@
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot .lg-search {
   width: auto;
   flex: none;
+}
+
+/* Keep single-action toolbar groups circular and aligned with Glisse's menu trigger. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:has(> .lg-toolbar-item:only-child) {
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 50%;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:has(> .lg-toolbar-item:only-child) > .lg-toolbar-item,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-menu > .lg-button {
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item > svg {
+  width: 20px;
+  height: 20px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #log-button[data-severity="error"] > svg {
+  translate: 0 -0.75px;
+}
+
+/* Glisse's modal close control always belongs in the far, top-right corner. */
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar > .lg-sheet-close {
+  box-sizing: border-box;
+  grid-column: 3 !important;
+  justify-self: end !important;
+  align-self: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar > .lg-sheet-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Restart confirmation also uses Glisse's native Modal header and X. */
+:root[data-liquid-glass="enabled"] .lg-dialog#restart-confirmation-dialog {
+  --lg-modal-width: 440px;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal#restart-confirmation-dialog #restart-confirmation-title {
+  display: none !important;
+}
+
+/* Give the sidebar glass a visible inset from the fullscreen window edge. */
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-panel.lg-glass {
+  top: 0;
+  max-height: calc(100vh - 20px);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar {
+  padding-block-start: 12px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group .lg-toolbar-item {
+  border-radius: 50%;
 }
 
 /* Combobox rows: icon and trailing space-name suffix in glisse's native row layout. */
