@@ -428,7 +428,7 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       };
     });
     assert.equal(liquidIntegration.classes, 'settings-row integration-status-check', 'Liquid Glass leaves the reusable integration status row unchanged.');
-    assert.match(liquidIntegration.text, /0\.3\.15 -> 1\.4\.0·Connected/);
+    assert.match(liquidIntegration.text, /0\.3\.15 → 1\.4\.0·Connected/);
     assert.equal(liquidIntegration.display, 'flex');
     const attachedSwitchBefore = await page.evaluate(() => {
       const hint = document.querySelector('[aria-label="Enable AGENTS.md page help"]');

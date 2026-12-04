@@ -149,7 +149,7 @@ describe("Settings controls", () => {
       updateHelpLabel="Anyblob update help" updateHelpText="Update in Codex plugin settings." />);
     const row = screen.getByText("Anyblob Status").closest(".integration-status-check");
 
-    expect(row.textContent).toContain("0.3.15 -> 1.4.0");
+    expect(row.textContent).toContain("0.3.15 → 1.4.0");
     expect(row.textContent).toContain("·Connected");
     expect(row.querySelector(".integration-status-latest-version").textContent).toBe("1.4.0");
     expect(row.querySelector(".integration-status-connected")).not.toBeNull();

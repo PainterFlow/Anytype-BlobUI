@@ -35,7 +35,7 @@ export function IntegrationStatusCheck({
     <span className="integration-status-value" role="status" aria-live="polite">
       {showVersion && <span className="integration-status-version">{version}</span>}
       {updateAvailable && <>
-        <span className="integration-status-update-arrow"> -&gt; </span>
+        <span className="integration-status-update-arrow"> → </span>
         <span className="integration-status-latest-version">{latestVersion}</span>
       </>}
       {showVersion && <span className="integration-status-separator" aria-hidden="true">·</span>}

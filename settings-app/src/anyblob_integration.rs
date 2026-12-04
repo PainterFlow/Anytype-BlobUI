@@ -46,7 +46,7 @@ fn manifest_version(path: &Path) -> Result<Option<Version>, String> {
     Ok(Some(version))
 }
 
-fn installed_anyblob_version_at(plugins_root: &Path) -> Result<Option<Version>, String> {
+fn materialized_anyblob_version_at(plugins_root: &Path) -> Result<Option<Version>, String> {
     let package = plugins_root.join("anyblob");
     for manifest in [
         package.join("plugin.json"),
@@ -169,14 +169,10 @@ fn verify_saved_anytype_connection_at(install: &Path) -> Result<(), String> {
 
 fn integration_status_at(install: &Path, codex_home: &Path, enabled: bool) -> Result<Value, String> {
     let plugins = codex_home.join("plugins");
-    let installed = installed_anyblob_version_at(&plugins)?;
+    let materialized = materialized_anyblob_version_at(&plugins)?;
     let cached = cached_anyblob_version_at(&plugins.join("cache"));
-    let marketplace = marketplace_anyblob_version_at(&codex_home.join(".tmp/marketplaces"));
-    let latest = match (cached, marketplace) {
-        (Some(cached), Some(marketplace)) => Some(cached.max(marketplace)),
-        (Some(version), None) | (None, Some(version)) => Some(version),
-        (None, None) => None,
-    };
+    let installed = cached.or(materialized);
+    let latest = marketplace_anyblob_version_at(&codex_home.join(".tmp/marketplaces"));
     let connection = if installed.is_some() && enabled {
         Some(verify_saved_anytype_connection_at(install))
     } else {
@@ -228,9 +224,13 @@ mod tests {
         write_manifest(&root.join(".tmp/marketplaces/blobui/codex-plugin/src/plugin.json"), "1.6.0");
         fs::create_dir_all(plugins.join("cache/blobui/anyblob/not-a-version")).unwrap();
 
-        assert_eq!(installed_anyblob_version_at(&plugins).unwrap(), Some(Version::parse("0.3.15").unwrap()));
+        assert_eq!(materialized_anyblob_version_at(&plugins).unwrap(), Some(Version::parse("0.3.15").unwrap()));
         assert_eq!(cached_anyblob_version_at(&plugins.join("cache")), Some(Version::parse("1.5.0").unwrap()));
         assert_eq!(marketplace_anyblob_version_at(&root.join(".tmp/marketplaces")), Some(Version::parse("1.6.0").unwrap()));
+        let payload = integration_status_at(&root.join("install"), &root, false).unwrap();
+        assert_eq!(payload["version"], "1.5.0");
+        assert_eq!(payload["latestVersion"], "1.6.0");
+        assert_eq!(payload["updateAvailable"], true);
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -63,7 +63,7 @@ test('Anyblob settings omit local project controls and open the setup guide in a
       latestColor:getComputedStyle(row.querySelector('.integration-status-latest-version')).color,
       baseColor:getComputedStyle(row.querySelector('.integration-status-version')).color,
     }));
-    assert.match(initialStatus.text,/0\.3\.15 -> 1\.4\.0·Disabled/);
+    assert.match(initialStatus.text,/0\.3\.15 → 1\.4\.0·Disabled/);
     assert.match(initialStatus.statusClass,/integration-status-disabled/);
     assert.notEqual(initialStatus.latestColor,initialStatus.baseColor,'The available update version is highlighted.');
     const updateHelp=panel.getByRole('button',{name:'Anyblob update help'});
@@ -96,7 +96,7 @@ test('Anyblob settings omit local project controls and open the setup guide in a
     await page.keyboard.press('Control+r');
     await page.waitForFunction(previous=>calls.filter(name=>name==='anyblob_integration_status').length>previous,statusChecks);
     await page.waitForFunction(()=>document.querySelector('.integration-status-value')?.textContent.includes('Connected'));
-    assert.match(await statusRow.textContent(),/0\.3\.15 -> 1\.4\.0·Connected/,'Ctrl+R rechecks the saved connection and update state.');
+    assert.match(await statusRow.textContent(),/0\.3\.15 → 1\.4\.0·Connected/,'Ctrl+R rechecks the saved connection and update state.');
 
     await page.evaluate(()=>{window.integrationConnection='disconnected';});
     statusChecks=await page.evaluate(()=>calls.filter(name=>name==='anyblob_integration_status').length);
