@@ -63,6 +63,10 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       sidebar: true, toolbar: true, location: 'Preferences • Colors', legacyTitlebar: false, windowControls: true,
       transparentToolbar: 'rgba(0, 0, 0, 0)', menu: true, legacySidebarActions: false, visibleTabBars: 0, checkbox: true,
     });
+    const toolbarSurfaceHeights = await page.locator('.liquid-settings-toolbar .lg-toolbar-group, .liquid-settings-toolbar .lg-menu > .lg-button')
+      .evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+    assert.ok(toolbarSurfaceHeights.length > 0 && toolbarSurfaceHeights.every(height => height === 32),
+      'Toolbar groups and standalone controls share the same 32px height.');
 
     const sliders = await page.evaluate(() => [...document.querySelectorAll('.hue-slider.lg-slider')].map(root => ({
       gradient: getComputedStyle(root.querySelector('.lg-slider-track')).backgroundImage,
@@ -79,6 +83,9 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     await page.waitForTimeout(250);
     assert.equal(await page.locator('.liquid-settings-toolbar #save-button').isVisible(), true, 'Dirty settings expose Save in the toolbar.');
     assert.equal(await page.locator('.liquid-settings-toolbar #discard-button').isVisible(), true, 'Dirty settings expose Undo beside Save.');
+    const dirtyToolbarHeights = await page.locator('.liquid-settings-toolbar .lg-toolbar-group, .liquid-settings-toolbar .lg-menu > .lg-button')
+      .evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+    assert.ok(dirtyToolbarHeights.every(height => height === 32), 'Dirty-state toolbar groups keep the same height.');
 
     await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'Space Banner' }).click();
     await page.waitForTimeout(350);
@@ -126,9 +133,55 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       glisseCard: document.querySelector('#keybinds-dialog .lg-dialog-card') != null,
     }));
     assert.deepEqual(keybinds, { glisseDialog: true, glisseCard: true });
-    await page.keyboard.press('Escape');
+    const keybindClose = page.locator('#keybinds-dialog .lg-sheet-close');
+    await keybindClose.waitFor({ state: 'visible' });
+    const keybindCloseHit = await keybindClose.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      const top = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return {
+        receivesPointer: top === button || button.contains(top),
+        modalBarZIndex: getComputedStyle(button.closest('.lg-modal-bar')).zIndex,
+        legacyHeadingDisplay: getComputedStyle(document.getElementById('keybinds-title')).display,
+      };
+    });
+    assert.equal(keybindCloseHit.receivesPointer, true, 'The native Glisse close button sits above the translucent title band.');
+    assert.ok(Number(keybindCloseHit.modalBarZIndex) > 4, 'The native Glisse modal bar sits above custom title overlays.');
+    assert.equal(keybindCloseHit.legacyHeadingDisplay, 'none', 'The legacy title does not cover the native modal bar.');
+    await keybindClose.click();
     await page.waitForTimeout(1200);
-    assert.equal(await page.locator('#keybinds-dialog[open]').count(), 0, 'The Glisse modal closes through the compatibility controller.');
+    assert.equal(await page.locator('#keybinds-dialog[open]').count(), 0, 'The Glisse modal close button closes through the compatibility controller.');
+
+    await page.locator('#help-button').click();
+    await page.locator('.lg-menu-card').getByText('Dev Guide').click();
+    await page.waitForSelector('#documentation-dialog[open]');
+    const guideClose = page.locator('#documentation-dialog .lg-sheet-close');
+    await guideClose.waitFor({ state: 'visible' });
+    const guideCloseHit = await guideClose.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      const top = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return top === button || button.contains(top);
+    });
+    assert.equal(guideCloseHit, true, 'The Developer Guide native close button is not covered by its title band.');
+    await guideClose.click();
+    await page.waitForFunction(() => !document.getElementById('documentation-dialog').open);
+
+    await page.locator('#advanced-nav').click();
+    await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'Experiments' }).click();
+    await page.locator('#liquid-glass-experiment').click();
+    await page.locator('.lg-combobox-option').filter({ hasText: 'Disabled' }).click();
+    await page.locator('#restart-button').waitFor({ state: 'visible' });
+    await page.locator('#restart-button').click();
+    await page.waitForSelector('#restart-confirmation-dialog[open]');
+    const restartClose = page.locator('#restart-confirmation-close');
+    await restartClose.waitFor({ state: 'visible' });
+    const restartCloseHit = await restartClose.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      const top = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return top === button || button.contains(top);
+    });
+    assert.equal(restartCloseHit, true, 'Glisse dialog close buttons remain visible and clickable without a modal bar.');
+    await restartClose.click();
+    await page.waitForFunction(() => document.getElementById('restart-confirmation-backdrop').hidden);
 
     assert.deepEqual(errors.filter(error => !error.includes('Permissions policy violation')), []);
   } finally {

@@ -1612,6 +1612,9 @@
   border-end-end-radius: 0;
   box-shadow: 0 .5px 0 color-mix(in srgb, var(--lg-edge) 80%, transparent);
 }
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar {
+  z-index: 6;
+}
 :root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog .lg-modal-body {
   padding-top: 74px;
 }
@@ -1675,6 +1678,12 @@
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item:only-child {
   height: 32px;
   margin-inline: 0;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group {
+  box-sizing: border-box;
+  height: 32px;
+  min-height: 32px;
+  padding-block: 0;
 }
 /* List controls: small gap after the normal controls, compact search field. */
 :root[data-liquid-glass="enabled"] .liquid-toolbar-list-slot {
@@ -1754,11 +1763,11 @@
 
 /* Legacy in-body modal headers and close buttons are superseded by the glisse
    modal bar (title + native close button). */
-:root[data-liquid-glass="enabled"] .lg-dialog .confirm-close,
-:root[data-liquid-glass="enabled"] .lg-dialog .calendar-modal-header,
-:root[data-liquid-glass="enabled"] .lg-dialog .documentation-dialog-heading,
-:root[data-liquid-glass="enabled"] .lg-dialog .release-notes-heading > h2,
-:root[data-liquid-glass="enabled"] .lg-dialog .keybinds-dialog > h2 {
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .confirm-close,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .calendar-modal-header,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .documentation-dialog-heading,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .release-notes-heading > h2,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal.keybinds-dialog #keybinds-title {
   display: none !important;
 }
 
