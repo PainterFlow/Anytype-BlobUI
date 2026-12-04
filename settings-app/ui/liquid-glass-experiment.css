@@ -883,12 +883,6 @@
   display: grid;
   place-items: center;
 }
-:root[data-liquid-glass="enabled"] .lg-dialog .lg-modal-body,
-:root[data-liquid-glass="enabled"] .lg-dialog .lg-dialog-card {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) transparent;
-}
-
 :root[data-liquid-glass="enabled"] *::-webkit-scrollbar-track,
 :root[data-liquid-glass="enabled"] *::-webkit-scrollbar-corner {
   background: transparent;
@@ -1525,10 +1519,6 @@
 /* ================= Round 4: scrollbars, modals, toolbar layout ================= */
 
 /* --- Scrollbars: invisible at rest, fade in while scrolling, no arrows, no duplicates --- */
-:root[data-liquid-glass="enabled"] * {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
 :root[data-liquid-glass="enabled"] .lg-modal-body,
 :root[data-liquid-glass="enabled"] .page-content,
 :root[data-liquid-glass="enabled"] .lg-combobox-list,
@@ -1542,7 +1532,6 @@
 }
 :root[data-liquid-glass="enabled"] .is-scrolling {
   --page-scrollbar-color: color-mix(in srgb, var(--scroll-thumb) 78%, transparent);
-  scrollbar-color: color-mix(in srgb, var(--scroll-thumb) 78%, transparent) transparent;
 }
 :root[data-liquid-glass="enabled"] *::-webkit-scrollbar {
   width: 10px;
@@ -1723,12 +1712,6 @@
   color: #ff9995;
 }
 
-
-/* Glisse's .lg-scroller is a hidden scroll-mirror for its edge-softening effect;
-   it paints a duplicate native scrollbar. Classic BlobUI scrollbars replace it. */
-:root[data-liquid-glass="enabled"] .lg-scroller {
-  display: none !important;
-}
 
 /* Log icon paths need explicit stroke coloring or they fill solid black. */
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar #log-button > svg {
@@ -2041,26 +2024,6 @@
   border-radius: 18px !important;
 }
 
-/* The toolbar location owns the page title in the experiment; section titles at panel starts remain only for assistive technology. */
-:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-page [role="tabpanel"] > .section-heading:first-child > .section-heading-title,
-:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-page > .settings-section:first-of-type > .section-heading > .section-heading-title {
-  position: absolute !important;
-  width: 1px !important;
-  height: 1px !important;
-  padding: 0 !important;
-  margin: -1px !important;
-  overflow: hidden !important;
-  clip: rect(0 0 0 0) !important;
-  clip-path: inset(50%) !important;
-  white-space: nowrap !important;
-  border: 0 !important;
-}
-:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-page [role="tabpanel"] > .section-heading:first-child,
-:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-page > .settings-section:first-of-type > .section-heading {
-  min-height: 0;
-  margin-bottom: 8px;
-}
-
 /* Compatibility modals use Glisse's native title bar and close button; never paint the legacy pinned headers underneath. */
 :root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .release-notes-heading,
 :root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .documentation-dialog-heading,
@@ -2188,4 +2151,32 @@
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-slot {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+
+:root[data-liquid-glass="enabled"] .liquid-settings-scroll {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  background: var(--bg);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-content {
+  padding-top: 18px;
+}
+
+:root[data-liquid-glass="enabled"] .lg-scroller,
+:root[data-liquid-glass="enabled"] .lg-sidebar-panel > .lg-scroll-area > .lg-scroller,
+:root[data-liquid-glass="enabled"] .lg-sidebar-content,
+:root[data-liquid-glass="enabled"] .markdown-content pre {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+:root[data-liquid-glass="enabled"] .lg-scroller {
+  opacity: 0;
+  transition: opacity .18s ease;
+}
+:root[data-liquid-glass="enabled"] .lg-scroll:has(> :first-child.is-scrolling) > .lg-scroller,
+:root[data-liquid-glass="enabled"] .lg-scroller.is-scrolling {
+  opacity: 1;
 }

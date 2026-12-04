@@ -105,6 +105,52 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     assert.ok(toolbarGeometry.singleGroups.every(group => group.width === 36 && group.height === 36 && group.radius === '18px'),
       'Single-action Glisse toolbar groups are native 36px toolbar pills.');
     assert.equal(toolbarGeometry.sidebarTop, 12, 'The Glisse sidebar panel has a 12px top inset.');
+
+    const mainScroll = await page.evaluate(() => {
+      const area = document.querySelector('.liquid-settings-scroll');
+      const view = document.getElementById('liquid-settings-scroll-view');
+      const scroller = area?.querySelector(':scope > .lg-scroller');
+      const toolbarBottom = document.querySelector('.liquid-settings-toolbar').getBoundingClientRect().bottom;
+      const scrollerBounds = scroller?.getBoundingClientRect();
+      const heading = document.getElementById('accent-heading');
+      const customThemesHeading = document.getElementById('custom-themes-heading');
+      return {
+        glisseArea: area?.classList.contains('lg-scroll-area') === true,
+        outerOverflow: getComputedStyle(area).overflowY,
+        viewScrolls: view?.classList.contains('lg-scroll-view') === true && view.scrollHeight > view.clientHeight,
+        softened: area?.dataset.soften,
+        scrollerTopDelta: scrollerBounds ? Math.abs(scrollerBounds.top - toolbarBottom) : null,
+        scrollerOpacity: scroller ? Number(getComputedStyle(scroller).opacity) : null,
+        scrollerStandardWidth: scroller ? getComputedStyle(scroller).scrollbarWidth : '',
+        scrollerStandardColor: scroller ? getComputedStyle(scroller).scrollbarColor : '',
+        headingVisible: heading ? getComputedStyle(heading).display !== 'none' && heading.getBoundingClientRect().height > 10 : false,
+        inlineHelp: customThemesHeading?.parentElement?.querySelector('[aria-label="Custom Themes help"]') != null,
+        toolbarHelp: document.querySelector('.liquid-settings-toolbar [aria-label="Custom Themes help"]') != null,
+      };
+    });
+    assert.deepEqual(mainScroll, {
+      glisseArea: true,
+      outerOverflow: 'hidden',
+      viewScrolls: true,
+      softened: 'filter',
+      scrollerTopDelta: 0,
+      scrollerOpacity: 0,
+      scrollerStandardWidth: 'auto',
+      scrollerStandardColor: 'auto',
+      headingVisible: true,
+      inlineHelp: true,
+      toolbarHelp: false,
+    }, 'The main Glisse ScrollArea starts its fading custom scroller below the transparent toolbar and keeps section help inline.');
+    await page.evaluate(() => { document.getElementById('liquid-settings-scroll-view').scrollTop = 80; });
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector('.liquid-settings-scroll > .lg-scroller');
+      return scroller?.classList.contains('is-scrolling') && Number(getComputedStyle(scroller).opacity) > 0;
+    });
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector('.liquid-settings-scroll > .lg-scroller');
+      return !scroller?.classList.contains('is-scrolling') && Number(getComputedStyle(scroller).opacity) === 0;
+    }, null, { timeout: 2500 });
+
     const logIcon = await page.locator('#log-button > svg').evaluate(svg => {
       const bounds = svg.getBBox();
       const translateY = Number.parseFloat(getComputedStyle(svg).translate.split(' ')[1]);
@@ -284,6 +330,29 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       return top === button || button.contains(top);
     });
     assert.equal(guideCloseHit, true, 'The Developer Guide native close button is not covered by its title band.');
+    const guideScroll = await page.evaluate(() => {
+      const dialog = document.getElementById('documentation-dialog');
+      const bar = dialog.querySelector('.lg-modal-bar').getBoundingClientRect();
+      const scroller = dialog.querySelector('.lg-modal-scroll > .lg-scroller');
+      const bounds = scroller.getBoundingClientRect();
+      return {
+        topDelta: Math.abs(bounds.top - bar.bottom),
+        opacity: Number(getComputedStyle(scroller).opacity),
+        standardWidth: getComputedStyle(scroller).scrollbarWidth,
+        standardColor: getComputedStyle(scroller).scrollbarColor,
+      };
+    });
+    assert.deepEqual(guideScroll, {
+      topDelta: 0,
+      opacity: 0,
+      standardWidth: 'auto',
+      standardColor: 'auto',
+    }, 'The modal Glisse scroller starts below the fixed header, fades at rest, and uses the custom WebKit scrollbar rather than standard arrow buttons.');
+    await page.evaluate(() => { document.querySelector('#documentation-dialog .lg-modal-body').scrollTop = 300; });
+    await page.waitForFunction(() => {
+      const scroller = document.querySelector('#documentation-dialog .lg-modal-scroll > .lg-scroller');
+      return scroller?.classList.contains('is-scrolling') && Number(getComputedStyle(scroller).opacity) > 0;
+    });
     await guideClose.click();
     await page.waitForFunction(() => !document.getElementById('documentation-dialog').open);
 

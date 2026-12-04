@@ -476,9 +476,9 @@ export function LiquidGlassAppFrame({
     {navigation}
     <GlisseSidebarInset className="liquid-settings-inset">
       <GlisseToolbar id="title-drag-region" className="liquid-settings-toolbar" items={toolbarItems} />
-      <div className="liquid-settings-scroll app-scrollbar">
+      <GlisseScrollArea bar={52} className="liquid-settings-scroll" id="liquid-settings-scroll-view">
         {children}
-      </div>
+      </GlisseScrollArea>
       <Glass id="log-popup" className="liquid-logs-panel" hidden={!logOpen} role="complementary" aria-labelledby="log-title">
         <div className="log-heading"><h2 id="log-title">Logs</h2><div className="log-heading-actions">
           <LiquidGlassButton id="copy-logs" size="sm" icon={copyLogsCopied ? icons.copied || icons.copy : icons.copy} aria-label={copyLogsCopied ? "Logs copied" : "Copy all logs"} title={copyLogsCopied ? "Logs copied" : "Copy all logs"} data-copied={String(copyLogsCopied)} />

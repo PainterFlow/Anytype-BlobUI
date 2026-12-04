@@ -1,5 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import React, { useRef } from "react";
 import { HelpTooltip } from "./help-tooltip.jsx";
 import { AdaptiveButton, AdaptiveInputControl, AdaptiveSwitchControl, liquidGlassControlsEnabled } from "./liquid-glass-adaptive.jsx";
 
@@ -43,41 +42,11 @@ export function SettingsSection({ className = "settings-group", children, ...att
 }
 
 export function SettingsHeading({ id, title, description, help, onHelpClick, helpDialogId }) {
-  const hostRef = useRef(null);
-  const liquidGlass = liquidGlassControlsEnabled();
-  const [toolbarSlot, setToolbarSlot] = useState(null);
-  const [inVisiblePanel, setInVisiblePanel] = useState(false);
-
-  useLayoutEffect(() => {
-    if (!liquidGlass) {
-      setToolbarSlot(null);
-      setInVisiblePanel(false);
-      return undefined;
-    }
-    const host = hostRef.current;
-    if (!host) return undefined;
-    const update = () => {
-      setToolbarSlot(document.getElementById("liquid-toolbar-page-slot"));
-      setInVisiblePanel(!host.closest("[hidden]"));
-    };
-    update();
-    const observer = typeof MutationObserver === "function" ? new MutationObserver(update) : null;
-    let ancestor = host.parentElement;
-    while (ancestor && observer) {
-      observer.observe(ancestor, { attributes: true, attributeFilter: ["hidden"] });
-      ancestor = ancestor.parentElement;
-    }
-    return () => observer?.disconnect();
-  });
-
   const helpControl = (help || onHelpClick) && <HelpTooltip label={`${title} help`} title={title} text={help} size="large" onClick={onHelpClick} dialogId={helpDialogId} />;
-  return <div ref={hostRef} className="section-heading">
+  return <div className="section-heading">
     <div className="section-heading-title">
       <h2 id={id}>{title}</h2>
-      {!liquidGlass && helpControl}
-      {liquidGlass && inVisiblePanel && toolbarSlot && helpControl
-        ? createPortal(<span className="liquid-toolbar-hint">{helpControl}</span>, toolbarSlot)
-        : null}
+      {helpControl}
     </div>
     {description != null && <p>{description}</p>}
   </div>;
