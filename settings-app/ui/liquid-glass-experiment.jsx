@@ -377,8 +377,8 @@ export function LiquidGlassAppFrame({
     ...(restartItem ? [[restartItem]] : []),
     ...(logsItem ? [[logsItem]] : []),
     <GlisseMenu key="help" aria-label="Help and information" icon={icons.info} align="end" items={helpItems} />,
-    <div key="list-slot" id="liquid-toolbar-list-slot" className="liquid-toolbar-list-slot" />,
     ...(windowGroup.length ? [windowGroup] : []),
+    <div key="list-slot" id="liquid-toolbar-list-slot" className="liquid-toolbar-list-slot" />,
     [closeWindowItem],
   ];
   useEffect(() => {

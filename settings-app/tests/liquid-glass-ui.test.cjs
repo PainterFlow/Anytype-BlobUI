@@ -34,6 +34,7 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
         if (name === 'get_anytype_theme') return 'dark';
         if (name === 'get_anytype_version') return 'Fixture';
         if (name === 'load_kanban_formulas') return { configuration: { version: 2, display: 'balanced', definitions: [] } };
+        if (name === 'discover_kanban_views') return { views: [] };
         if (name === 'load_calendar_rules') return { version: 1, types: [] };
         if (name === 'get_calendar_api_availability') return 'available';
         if (name === 'discover_codex_spaces') return window.spaces;
@@ -112,6 +113,52 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     assert.equal(logIcon.paintedCenterY, 10, 'The error glyph is optically centered inside its icon box.');
     const minimizeGlyph = await page.locator('#window-minimize path').evaluate(path => path.getBBox().y);
     assert.equal(minimizeGlyph, 10, 'The Minimize glyph is centered on the 20px SVG viewBox.');
+
+    await page.locator('#kanban-views-nav').click();
+    await page.locator('.lg-sidebar-menu-sub-button').filter({ hasText: 'Kanban Calculations' }).click();
+    await page.locator('#formula-search').waitFor({ state: 'visible' });
+    const listToolbar = await page.evaluate(() => {
+      const search = document.querySelector('#formula-search');
+      const searchSurface = search?.closest('.liquid-glass-search');
+      const reload = document.querySelector('#formula-reload');
+      const icon = reload?.querySelector('svg');
+      const listSlot = document.querySelector('#liquid-toolbar-list-slot');
+      const before = selector => {
+        const element = document.querySelector(selector);
+        return Boolean(element && listSlot && (element.compareDocumentPosition(listSlot) & Node.DOCUMENT_POSITION_FOLLOWING));
+      };
+      const follows = selector => {
+        const element = document.querySelector(selector);
+        return Boolean(element && listSlot && (listSlot.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
+      };
+      const bounds = element => {
+        const rect = element.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      };
+      return {
+        isGlisseSearch: searchSurface?.classList.contains('lg-glass') && searchSurface?.classList.contains('lg-input'),
+        searchBackground: searchSurface && getComputedStyle(searchSurface).backgroundColor,
+        search: bounds(searchSurface),
+        reload: bounds(reload),
+        reloadIcon: bounds(icon),
+        listAfterHelp: before('#help-button'),
+        listAfterMinimize: before('#window-minimize'),
+        listAfterFullscreen: before('#window-fullscreen'),
+        listBeforeClose: follows('#window-close'),
+      };
+    });
+    assert.equal(listToolbar.isGlisseSearch, true, 'Relocated search remains a Glisse glass input.');
+    assert.notEqual(listToolbar.searchBackground, 'rgba(0, 0, 0, 0)', 'The Glisse search surface keeps its visible fill.');
+    assert.deepEqual(listToolbar.search, { width: 180, height: 32 }, 'The search pill matches toolbar control height at a compact width.');
+    assert.deepEqual(listToolbar.reload, { width: 32, height: 32 }, 'Reload matches the other circular toolbar buttons.');
+    assert.deepEqual(listToolbar.reloadIcon, { width: 20, height: 20 }, 'Reload uses the standard toolbar icon size.');
+    assert.equal(listToolbar.listAfterHelp, true, 'List controls follow the standard toolbar actions.');
+    assert.equal(listToolbar.listAfterMinimize, true, 'List controls follow the window toolbar controls.');
+    assert.equal(listToolbar.listAfterFullscreen, true, 'List controls follow the full screen control.');
+    assert.equal(listToolbar.listBeforeClose, true, 'The close control remains at the trailing edge.');
+    await page.locator('#preferences-nav').click();
+    await page.locator('.lg-sidebar-menu-sub-button').filter({ hasText: 'Colors' }).click();
+    await page.locator('#preference-panel-0').waitFor({ state: 'visible' });
 
     const sliders = await page.evaluate(() => [...document.querySelectorAll('.hue-slider.lg-slider')].map(root => ({
       gradient: getComputedStyle(root.querySelector('.lg-slider-track')).backgroundImage,
