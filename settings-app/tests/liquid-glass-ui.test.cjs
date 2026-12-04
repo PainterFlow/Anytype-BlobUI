@@ -322,6 +322,12 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     await page.locator('#help-button').click();
     await page.locator('.lg-menu-card').getByText('Dev Guide').click();
     await page.waitForSelector('#documentation-dialog[open]');
+    await page.waitForSelector('#documentation-article', { state: 'attached' });
+    await page.waitForFunction(() => {
+      const area = document.querySelector('#documentation-dialog .lg-modal-scroll');
+      const scroller = area?.querySelector(':scope > .lg-scroller');
+      return Boolean(area?.dataset.soften && scroller && getComputedStyle(scroller).display !== 'none');
+    });
     const guideClose = page.locator('#documentation-dialog .lg-sheet-close');
     await guideClose.waitFor({ state: 'visible' });
     const guideCloseHit = await guideClose.evaluate(button => {
