@@ -148,6 +148,9 @@ export const LiquidGlassSearchField = forwardRef(function LiquidGlassSearchField
 });
 
 function hintGlyph(variant) {
+  if (variant === "dev-info") {
+    return <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><g transform="rotate(-45 10 10)"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" transform="scale(.82) translate(2 2)" /></g></svg>;
+  }
   return variant === "warning"
     ? <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M10 4.8v7" /><path d="M10 15.2h.01" strokeWidth="2.3" /></svg>
     : <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d="M7.55 7.15a2.55 2.55 0 0 1 5 .43c0 1.77-2.55 1.93-2.55 3.72" /><path d="M10 15.2h.01" strokeWidth="2.15" /></svg>;
@@ -183,7 +186,7 @@ export function LiquidGlassHintButton({ label, title, text, variant = "info", si
   }, []);
   return <>
     <LiquidGlassButton ref={buttonRef} size={size} icon={hintGlyph(variant)} aria-label={label} title={label}
-      className={classes("liquid-hint-button", variant === "warning" && "liquid-hint-warning", className)}
+      className={classes("liquid-hint-button", variant === "warning" && "liquid-hint-warning", variant === "dev-info" && "liquid-hint-dev-info", className)}
       {...props} />
     {hasSheet && <GlisseSheet open={open} onOpenChange={setOpen} title={title} closeButton className="liquid-hint-sheet">
       <p className="liquid-hint-text">{text}</p>

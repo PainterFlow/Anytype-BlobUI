@@ -205,6 +205,7 @@ struct SettingsDraft {
 #[serde(rename_all = "kebab-case")]
 enum BackgroundExperiment {
     #[default]
+    Rollout,
     Disabled,
     Normal,
     AutostartBackground,
@@ -214,6 +215,7 @@ enum BackgroundExperiment {
 #[serde(rename_all = "kebab-case")]
 enum FullscreenExperiment {
     #[default]
+    Rollout,
     Disabled,
     FixResizing,
     EnableFullScreen,
@@ -223,6 +225,7 @@ enum FullscreenExperiment {
 #[serde(rename_all = "kebab-case")]
 enum LiquidGlassExperiment {
     #[default]
+    Rollout,
     Disabled,
     EnableLiquidGlassUi,
 }
@@ -2794,9 +2797,10 @@ fn settings_from_data(data: &Value) -> SettingsDraft {
             .or_else(|| read_string(Some(normalized), "backgroundExperiment"))
             .as_deref()
         {
+            Some("disabled") => BackgroundExperiment::Disabled,
             Some("normal") => BackgroundExperiment::Normal,
             Some("autostart-background") => BackgroundExperiment::AutostartBackground,
-            _ => BackgroundExperiment::Disabled,
+            _ => BackgroundExperiment::Rollout,
         },
         always_start_fullscreen: read_bool(local, "alwaysStartFullscreen")
             .or_else(|| read_bool(Some(normalized), "alwaysStartFullscreen"))
@@ -2808,16 +2812,18 @@ fn settings_from_data(data: &Value) -> SettingsDraft {
             .or_else(|| read_string(Some(normalized), "fullscreenExperiment"))
             .as_deref()
         {
+            Some("disabled") => FullscreenExperiment::Disabled,
             Some("fix-resizing") => FullscreenExperiment::FixResizing,
             Some("enable-full-screen") => FullscreenExperiment::EnableFullScreen,
-            _ => FullscreenExperiment::Disabled,
+            _ => FullscreenExperiment::Rollout,
         },
         liquid_glass_experiment: match read_string(local, "liquidGlassExperiment")
             .or_else(|| read_string(Some(normalized), "liquidGlassExperiment"))
             .as_deref()
         {
+            Some("disabled") => LiquidGlassExperiment::Disabled,
             Some("enable-liquid-glass-ui") => LiquidGlassExperiment::EnableLiquidGlassUi,
-            _ => LiquidGlassExperiment::Disabled,
+            _ => LiquidGlassExperiment::Rollout,
         },
         sidebar_resize_mode: match read_string(local, "sidebarResizeMode")
             .or_else(|| read_string(Some(normalized), "sidebarResizeMode"))
@@ -3535,9 +3541,9 @@ impl Default for SettingsDraft {
             collapsed_categories: false,
             calendar_colors_enabled: true,
             sidebar_resize_mode: SidebarResizeMode::Off,
-            background_experiment: BackgroundExperiment::Disabled,
-            fullscreen_experiment: FullscreenExperiment::Disabled,
-            liquid_glass_experiment: LiquidGlassExperiment::Disabled,
+            background_experiment: BackgroundExperiment::Rollout,
+            fullscreen_experiment: FullscreenExperiment::Rollout,
+            liquid_glass_experiment: LiquidGlassExperiment::Rollout,
             always_start_fullscreen: false,
             developer_mode: false,
         }
@@ -3735,7 +3741,7 @@ mod tests {
     fn background_experiment_defaults_and_persists_all_modes() {
         assert_eq!(
             SettingsDraft::default().background_experiment,
-            BackgroundExperiment::Disabled
+            BackgroundExperiment::Rollout
         );
         let mut legacy = serde_json::to_value(SettingsDraft::default()).unwrap();
         legacy
@@ -3746,14 +3752,15 @@ mod tests {
             serde_json::from_value::<SettingsDraft>(legacy)
                 .unwrap()
                 .background_experiment,
-            BackgroundExperiment::Disabled
+            BackgroundExperiment::Rollout
         );
         assert_eq!(
             settings_from_data(&json!({"settings": {}})).background_experiment,
-            BackgroundExperiment::Disabled
+            BackgroundExperiment::Rollout
         );
         for (name, mode) in [
             ("disabled", BackgroundExperiment::Disabled),
+            ("rollout", BackgroundExperiment::Rollout),
             ("normal", BackgroundExperiment::Normal),
             (
                 "autostart-background",
@@ -3787,14 +3794,14 @@ mod tests {
             assert_eq!(
                 settings_from_data(&json!({"settings": {"backgroundExperiment": invalid.clone()}}))
                     .background_experiment,
-                BackgroundExperiment::Disabled
+                BackgroundExperiment::Rollout
             );
             assert_eq!(
                 settings_from_data(
                     &json!({"settingsV2": {"settings": {"backgroundExperiment": invalid.clone()}}})
                 )
                 .background_experiment,
-                BackgroundExperiment::Disabled
+                BackgroundExperiment::Rollout
             );
             let mut draft = serde_json::to_value(SettingsDraft::default()).unwrap();
             draft["backgroundExperiment"] = invalid;
@@ -3806,7 +3813,7 @@ mod tests {
     fn liquid_glass_experiment_defaults_and_round_trips() {
         assert_eq!(
             SettingsDraft::default().liquid_glass_experiment,
-            LiquidGlassExperiment::Disabled
+            LiquidGlassExperiment::Rollout
         );
         let draft = SettingsDraft {
             liquid_glass_experiment: LiquidGlassExperiment::EnableLiquidGlassUi,
@@ -3825,11 +3832,18 @@ mod tests {
                 .liquid_glass_experiment,
             LiquidGlassExperiment::EnableLiquidGlassUi
         );
+        let rollout = SettingsDraft::default();
+        assert_eq!(rollout.liquid_glass_experiment, LiquidGlassExperiment::Rollout);
+        assert_eq!(
+            settings_from_data(&json!({"settings": {"liquidGlassExperiment": "rollout"}}))
+                .liquid_glass_experiment,
+            LiquidGlassExperiment::Rollout
+        );
         for invalid in [json!("unknown"), json!(42), Value::Null] {
             assert_eq!(
                 settings_from_data(&json!({"settings": {"liquidGlassExperiment": invalid}}))
                     .liquid_glass_experiment,
-                LiquidGlassExperiment::Disabled
+                LiquidGlassExperiment::Rollout
             );
         }
     }

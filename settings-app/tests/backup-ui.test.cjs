@@ -21,11 +21,12 @@ test('import and export preserve cancellation, refresh restored settings, and bl
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => {
       window.mockCalls = [];
+      localStorage.setItem("blobui.experimentRollouts.v1", JSON.stringify({ version: 1, experiments: { background: 1100, fullscreen: 1100, liquidGlass: 1100 } }));
       window.__TAURI__ = { core: { invoke: async (command, args) => {
         window.mockCalls.push({ command, args });
         if (command === 'get_app_state') {
           if (window.failReload) throw Error('Fixture reload failure');
-          return { ready: true, onboardingComplete: true, theme: 'dark', settings: { fontFamily: window.imported ? 'Georgia' : 'Arial', backgroundExperiment: window.savedExperiment || 'disabled', developerMode: true }, hasSavedApiKey: false, apiIp: '127.0.0.1', apiPort: 31009 };
+          return { ready: true, onboardingComplete: true, theme: 'dark', settings: { fontFamily: window.imported ? 'Georgia' : 'Arial', backgroundExperiment: window.savedExperiment || 'rollout', developerMode: true }, hasSavedApiKey: false, apiIp: '127.0.0.1', apiPort: 31009 };
         }
         if (command === 'save_settings') { window.savedExperiment = args.settings.backgroundExperiment; return {}; }
         if (command === 'save_updater_settings') { window.savedStartupMode = args.settings.startupMode; return { ...args.settings, status: 'current' }; }
@@ -64,7 +65,7 @@ test('import and export preserve cancellation, refresh restored settings, and bl
     assert.equal(await page.locator('#advanced-app-panel #start-on-login').isVisible(), true);
     assert.equal(await page.locator('#startup-mode').count(), 0);
     await page.locator('#advanced-experiments-tab').click();
-    assert.equal(await page.locator('#background-experiment').getAttribute('value'), 'disabled');
+    assert.equal(await page.locator('#background-experiment').getAttribute('value'), 'rollout');
     await chooseExperiment('Background Button');
     await page.locator('#window-close').click();
     assert.equal(await page.evaluate(() => window.mockCalls.at(-1).command), 'quit_app');

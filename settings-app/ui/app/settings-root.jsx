@@ -92,7 +92,7 @@ function useSettingsApplication() {
 function SettingsScreens() {
   useSettingsApplication();
   const { page, preferenceTab, calendarTab, kanbanTab, advancedTab, settingsFields, customThemes, themeDirectory, customThemeDisabled, saveVisible, saveDisabled, discardDisabled, saveBusy,
-    documentationOpened, releaseNotesMedia, logRows, logSeverity, copyLogsCopied, logOpen, helpOpen, shortcutRows, creditsOpen, restartVisible, restartDisabled, developerModeDisabled, kanbanStyle, kanbanStyleDisabled, startupMode, startupModeDisabled, releaseChannel = "release", releaseChannelDisabled = true, backgroundExperiment, backgroundExperimentDisabled, fullscreenExperiment, fullscreenExperimentDisabled, liquidGlassExperiment, liquidGlassExperimentDisabled, liquidGlassActive, settingsControlsDisabled, calendarColorsDisabled,
+    documentationOpened, releaseNotesMedia, logRows, logSeverity, copyLogsCopied, logOpen, helpOpen, shortcutRows, creditsOpen, restartVisible, restartDisabled, developerModeDisabled, kanbanStyle, kanbanStyleDisabled, startupMode, startupModeDisabled, releaseChannel = "release", releaseChannelDisabled = true, backgroundExperiment, backgroundExperimentDisabled, backgroundExperimentEffective, fullscreenExperiment, fullscreenExperimentDisabled, fullscreenExperimentEffective, liquidGlassExperiment, liquidGlassExperimentDisabled, liquidGlassExperimentEffective, liquidGlassActive, experimentRollouts, settingsControlsDisabled, calendarColorsDisabled,
     blobuiVersionLabel, anytypeVersionLabel, updateNowVisible, updateNowDisabled, updateNowTitle,
     updateVersionText, updateStatusText, updateStatusError, checkUpdatesLabel, checkUpdatesDisabled,
     updaterControlsDisabled, automaticUpdatesChecked, automaticChecksChecked, backupActionsDisabled, blobBackupStatusText, blobBackupStatusError,
@@ -136,7 +136,7 @@ function SettingsScreens() {
               kanbanStyle={kanbanStyle} kanbanStyleDisabled={kanbanStyleDisabled || page !== "kanban-views" || kanbanTab !== 0}
               onKanbanStyleChange={value => app?.changeKanbanStyle(value)} formulaController={controllers.formula} />
           </div>
-          <div id="advanced-page" className="settings-page" hidden={page !== "advanced"}><Advanced startupMode={startupMode} startupModeDisabled={startupModeDisabled} onStartupModeChange={value => app?.changeStartupMode(value)} releaseChannel={releaseChannel} releaseChannelDisabled={releaseChannelDisabled} onReleaseChannelChange={value => app?.changeReleaseChannel(value)} backgroundExperiment={backgroundExperiment} backgroundExperimentDisabled={backgroundExperimentDisabled} onBackgroundExperimentChange={value => app?.changeBackgroundExperiment(value)} fullscreenExperiment={fullscreenExperiment} fullscreenExperimentDisabled={fullscreenExperimentDisabled} onFullscreenExperimentChange={value => app?.changeFullscreenExperiment(value)} liquidGlassExperiment={liquidGlassExperiment} liquidGlassExperimentDisabled={liquidGlassExperimentDisabled} onLiquidGlassExperimentChange={value => app?.changeLiquidGlassExperiment(value)} onLiquidGlassHelp={() => app?.openLiquidGlassExperimentHelp()} alwaysStartFullscreen={settingsFields["always-start-fullscreen"] === true} alwaysStartFullscreenDisabled={fullscreenExperiment !== "enable-full-screen"} onAlwaysStartFullscreenChange={checked => app?.changeSettingField("always-start-fullscreen", checked)}
+          <div id="advanced-page" className="settings-page" hidden={page !== "advanced"}><Advanced startupMode={startupMode} startupModeDisabled={startupModeDisabled} onStartupModeChange={value => app?.changeStartupMode(value)} releaseChannel={releaseChannel} releaseChannelDisabled={releaseChannelDisabled} onReleaseChannelChange={value => app?.changeReleaseChannel(value)} backgroundExperiment={backgroundExperiment} backgroundExperimentDisabled={backgroundExperimentDisabled} backgroundExperimentEffective={backgroundExperimentEffective} onBackgroundExperimentChange={value => app?.changeBackgroundExperiment(value)} fullscreenExperiment={fullscreenExperiment} fullscreenExperimentDisabled={fullscreenExperimentDisabled} fullscreenExperimentEffective={fullscreenExperimentEffective} onFullscreenExperimentChange={value => app?.changeFullscreenExperiment(value)} liquidGlassExperiment={liquidGlassExperiment} liquidGlassExperimentDisabled={liquidGlassExperimentDisabled} liquidGlassExperimentEffective={liquidGlassExperimentEffective} onLiquidGlassExperimentChange={value => app?.changeLiquidGlassExperiment(value)} experimentRollouts={experimentRollouts} onLiquidGlassHelp={() => app?.openLiquidGlassExperimentHelp()} alwaysStartFullscreen={settingsFields["always-start-fullscreen"] === true} alwaysStartFullscreenDisabled={fullscreenExperimentEffective !== "enable-full-screen"} onAlwaysStartFullscreenChange={checked => app?.changeSettingField("always-start-fullscreen", checked)}
             developerMode={settingsFields["developer-mode"] === true} developerModeDisabled={developerModeDisabled} onDeveloperModeChange={checked => app?.changeSettingField("developer-mode", checked)} selectedTab={advancedTab} onSelectTab={index => app?.selectAdvancedTab(index)}
             appSettings={appSettings} appSettingsActions={appSettingsActions} /></div>
           <div id="codex-page" className="settings-page" hidden={page !== "codex"}><CodexPage /></div>
@@ -186,18 +186,18 @@ function SettingsScreens() {
     onWindowBackground: () => app?.windowAction?.("run_in_background"),
     onWindowMinimize: () => app?.windowAction?.("minimize_window"),
     onWindowFullscreen: () => app?.toggleWindowFullscreen?.().catch(() => {}),
-    onWindowClose: () => app?.windowAction?.(["normal", "autostart-background"].includes(backgroundExperiment) ? "quit_app" : "hide_window"),
+    onWindowClose: () => app?.windowAction?.(["normal", "autostart-background"].includes(backgroundExperimentEffective) ? "quit_app" : "hide_window"),
   };
 
   return <>
-    {!LiquidFrame && <Titlebar backgroundExperiment={backgroundExperiment} fullscreenExperiment={fullscreenExperiment} />}
+    {!LiquidFrame && <Titlebar backgroundExperiment={backgroundExperimentEffective} fullscreenExperiment={fullscreenExperimentEffective} />}
     <Onboarding />
     <Credits open={creditsOpen} />
     {LiquidFrame ? React.createElement(LiquidFrame, {
       navigation,
       location: liquidLocation,
-      backgroundExperiment,
-      fullscreenExperiment,
+      backgroundExperiment: backgroundExperimentEffective,
+      fullscreenExperiment: fullscreenExperimentEffective,
       icons: liquidIcons,
       actions: liquidActions,
       helpItems: liquidHelpItems,

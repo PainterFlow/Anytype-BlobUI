@@ -2060,6 +2060,9 @@
 :root[data-liquid-glass="enabled"] .liquid-hint-warning svg {
   color: #f5d433;
 }
+:root[data-liquid-glass="enabled"] .liquid-hint-dev-info svg {
+  color: #40c8f5;
+}
 :root[data-liquid-glass="enabled"] .experiment-label-copy .liquid-hint-button,
 :root[data-liquid-glass="enabled"] .switch-copy .liquid-hint-button,
 :root[data-liquid-glass="enabled"] .settings-row .liquid-hint-button {

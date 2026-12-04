@@ -1,3 +1,5 @@
+import { resolveExperimentVariant } from "../experiment-rollouts.js";
+
 export const pageTitles = Object.freeze({
   preferences: "Preferences",
   accessibility: "Accessibility",
@@ -6,6 +8,15 @@ export const pageTitles = Object.freeze({
   advanced: "Advanced Settings",
   codex: "Anyblob",
 });
+
+const bootstrapSettings = typeof window !== "undefined" ? window.__BLOBUI_BOOTSTRAP_APP_STATE__?.settings || {} : {};
+const bootstrapRollouts = typeof window !== "undefined" ? window.__BLOBUI_EXPERIMENT_ROLLOUTS__?.values || {} : {};
+function initialExperiment(value, variants) {
+  return value === "rollout" || variants.includes(value) ? value : "rollout";
+}
+const initialBackgroundExperiment = initialExperiment(bootstrapSettings.backgroundExperiment, ["normal", "autostart-background"]);
+const initialFullscreenExperiment = initialExperiment(bootstrapSettings.fullscreenExperiment, ["fix-resizing", "enable-full-screen"]);
+const initialLiquidGlassExperiment = initialExperiment(bootstrapSettings.liquidGlassExperiment, ["enable-liquid-glass-ui"]);
 
 export function createSettingsView() {
   const listeners = new Set();
@@ -16,8 +27,10 @@ export function createSettingsView() {
     logRows: [], logSeverity: "info", copyLogsCopied: false, logOpen: false, helpOpen: false, shortcutRows: [],
     creditsOpen: false, restartVisible: false, restartDisabled: true, developerModeDisabled: true,
     startupMode: "off", startupModeDisabled: true,
-    backgroundExperiment: "disabled", backgroundExperimentDisabled: true,
-    liquidGlassExperiment: typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled" ? "enable-liquid-glass-ui" : "disabled", liquidGlassExperimentDisabled: true, liquidGlassActive: typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled",
+    backgroundExperiment: initialBackgroundExperiment, backgroundExperimentDisabled: true, backgroundExperimentEffective: resolveExperimentVariant("background", initialBackgroundExperiment, bootstrapRollouts.background),
+    fullscreenExperiment: initialFullscreenExperiment, fullscreenExperimentEffective: resolveExperimentVariant("fullscreen", initialFullscreenExperiment, bootstrapRollouts.fullscreen),
+    liquidGlassExperiment: initialLiquidGlassExperiment, liquidGlassExperimentEffective: resolveExperimentVariant("liquidGlass", initialLiquidGlassExperiment, bootstrapRollouts.liquidGlass), liquidGlassExperimentDisabled: true, liquidGlassActive: typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled",
+    experimentRollouts: { ...bootstrapRollouts },
     kanbanStyle: "default", kanbanStyleDisabled: true,
     saveVisible: false, saveDisabled: true, discardDisabled: true, saveBusy: false, settingsControlsDisabled: true, calendarColorsDisabled: true,
     blobuiVersionLabel: "BlobUI version", anytypeVersionLabel: "Anytype version",

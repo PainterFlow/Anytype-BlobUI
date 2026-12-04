@@ -154,6 +154,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
         releaseNotesFailed = true;
         setStatus("BlobUI could not save the release notes status. " + (error.message || String(error)), "error", true, error);
       });
+      if (!disposed) attemptLiquidGlassRolloutRestartPrompt();
     },
   });
   const helpErrorModal = createModalController({
@@ -199,6 +200,48 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   let startupRefreshTimer = null;
   const pageContent = document.querySelector("#liquid-settings-scroll-view") || document.querySelector(".page-content");
   const root = document.documentElement;
+  const experimentRolloutsApi = window.BlobUI?.ExperimentRollouts;
+  const experimentRolloutState = window.__BLOBUI_EXPERIMENT_ROLLOUTS__ || experimentRolloutsApi?.ensureExperimentRollouts?.() || { values: {}, created: {} };
+  window.__BLOBUI_EXPERIMENT_ROLLOUTS__ = experimentRolloutState;
+  const experimentRolloutValues = experimentRolloutState.values || {};
+  const experimentSelections = {
+    background: ["normal", "autostart-background"],
+    fullscreen: ["fix-resizing", "enable-full-screen"],
+    liquidGlass: ["enable-liquid-glass-ui"],
+  };
+  function experimentSelection(value, key) {
+    return experimentRolloutsApi?.normalizeExperimentSelection?.(value, experimentSelections[key])
+      || (value === "rollout" || experimentSelections[key].includes(value) ? value : "rollout");
+  }
+  function effectiveExperiment(key, selection) {
+    return experimentRolloutsApi?.resolveExperimentVariant?.(key, selection, experimentRolloutValues[key])
+      || (selection === "rollout" ? "disabled" : selection);
+  }
+  function effectiveBackgroundExperiment(settings = draft) {
+    return effectiveExperiment("background", experimentSelection(settings?.backgroundExperiment, "background"));
+  }
+  function effectiveFullscreenExperiment(settings = draft) {
+    return effectiveExperiment("fullscreen", experimentSelection(settings?.fullscreenExperiment, "fullscreen"));
+  }
+  function effectiveLiquidGlassExperiment(settings = draft) {
+    return effectiveExperiment("liquidGlass", experimentSelection(settings?.liquidGlassExperiment, "liquidGlass"));
+  }
+  function experimentViewPatch(settings = draft) {
+    return {
+      backgroundExperiment: experimentSelection(settings?.backgroundExperiment, "background"),
+      fullscreenExperiment: experimentSelection(settings?.fullscreenExperiment, "fullscreen"),
+      liquidGlassExperiment: experimentSelection(settings?.liquidGlassExperiment, "liquidGlass"),
+      backgroundExperimentEffective: effectiveBackgroundExperiment(settings),
+      fullscreenExperimentEffective: effectiveFullscreenExperiment(settings),
+      liquidGlassExperimentEffective: effectiveLiquidGlassExperiment(settings),
+    };
+  }
+  function liquidGlassRolloutActivationPending(settings = draft) {
+    const selection = experimentSelection(settings?.liquidGlassExperiment, "liquidGlass");
+    return selection === "rollout" && experimentRolloutState.created?.liquidGlass === true
+      && effectiveLiquidGlassExperiment({ liquidGlassExperiment: selection }) === "enable-liquid-glass-ui";
+  }
+  view.update({ experimentRollouts: { ...experimentRolloutValues } });
   const customThemeStyle = document.createElement("style");
   customThemeStyle.id = "custom-theme-preview";
   document.head?.append?.(customThemeStyle);
@@ -289,6 +332,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   let restartBusy = false;
   let restartRequired = false;
   let restartManuallyVisible = false;
+  let liquidGlassRolloutRestartPrompted = false;
   let hsv = { h: 300, s: 64, v: 87 };
   let themeHsv = { h: 12, s: 7, v: 10 };
   let lastCustomAccent = null;
@@ -660,7 +704,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   function syncUpdaterStartupControl() {
     if (!updaterDraft) return;
-    updaterDraft.startupMode = updaterStartupForExperiment(updaterDraft, draft?.backgroundExperiment);
+    updaterDraft.startupMode = updaterStartupForExperiment(updaterDraft, effectiveBackgroundExperiment());
     view.update({ startupMode: updaterDraft.startupMode });
   }
 
@@ -1004,6 +1048,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     } finally {
       releaseNotesLoading = false;
       if (continueWithAutomaticCheck) runAutomaticUpdateCheck();
+      attemptLiquidGlassRolloutRestartPrompt();
     }
   }
 
@@ -1245,7 +1290,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   function renderShortcutBindings() {
     view.update({ shortcutRows: shortcutActions.filter(([action]) =>
       (!developerShortcutActions.has(action) || developerModeEnabled())
-      && (action !== "toggleFullscreen" || draft?.fullscreenExperiment === "enable-full-screen")
+      && (action !== "toggleFullscreen" || effectiveFullscreenExperiment() === "enable-full-screen")
     ).map(([action, label, fixedBinding]) => {
       const binding = fixedBinding || shortcutBindings.find(item => item.action === action);
       return { action, label, fixed: Boolean(fixedBinding), disabled: !fixedBinding && !shortcutBindingsLoaded,
@@ -1545,9 +1590,9 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       collapsedCategories: settings.collapsedCategories === true,
       calendarColorsEnabled: settings.calendarColorsEnabled !== false,
       sidebarResizeMode: "standard",
-      backgroundExperiment: ["normal", "autostart-background"].includes(settings.backgroundExperiment) ? settings.backgroundExperiment : "disabled",
-      fullscreenExperiment: ["fix-resizing", "enable-full-screen"].includes(settings.fullscreenExperiment) ? settings.fullscreenExperiment : "disabled",
-      liquidGlassExperiment: settings.liquidGlassExperiment === "enable-liquid-glass-ui" ? "enable-liquid-glass-ui" : "disabled",
+      backgroundExperiment: experimentSelection(settings.backgroundExperiment, "background"),
+      fullscreenExperiment: experimentSelection(settings.fullscreenExperiment, "fullscreen"),
+      liquidGlassExperiment: experimentSelection(settings.liquidGlassExperiment, "liquidGlass"),
       alwaysStartFullscreen: settings.alwaysStartFullscreen === true,
       developerMode: settings.developerMode === true,
     };
@@ -1555,7 +1600,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   function assignDraftToForm(settings) {
     resolveLiquidGlassRuntime(settings);
-    const previousFullscreenExperiment = draft?.fullscreenExperiment;
+    const previousFullscreenExperiment = effectiveFullscreenExperiment();
     draft = normalizedSettings(settings);
     featureControllers.codex?.render();
     presentSettingsFields({
@@ -1570,13 +1615,18 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     root.dataset.reducedMotion = String(draft.reducedMotion);
     syncIncludeSelectionsPreview();
     syncFullscreenExperiment(previousFullscreenExperiment);
-    view.update({ kanbanStyle: draft.kanbanViewStyle, backgroundExperiment: draft.backgroundExperiment, liquidGlassExperiment: draft.liquidGlassExperiment });
+    if (draft.fullscreenExperiment === "rollout" && effectiveFullscreenExperiment() === "enable-full-screen"
+      && (draft.alwaysStartFullscreen || lowLevelState.fullscreen)) {
+      invoke("set_window_fullscreen", { fullscreen: true }).catch(() => {});
+    }
+    view.update({ kanbanStyle: draft.kanbanViewStyle, ...experimentViewPatch(draft) });
     window.BlobUI.SidebarResize?.setMode(draft.sidebarResizeMode);
     renderPicker(true);
     renderThemePicker(true);
     applyFontFamilies();
     syncBannerPreview();
     initialDraft = { ...draft };
+    if (liquidGlassRolloutActivationPending()) restartRequired = true;
     updateSaveButton();
   }
 
@@ -1696,6 +1746,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       } else void appReload.run({ checkUpdates: false, startup: true });
     }
     if (state.ready && !onboardingCompletionPending) void showReleaseNotesOrContinue();
+    attemptLiquidGlassRolloutRestartPrompt();
   }
 
   async function reloadTargetAppState({ reloadFormulas = false } = {}) {
@@ -1752,7 +1803,9 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   function resolveLiquidGlassRuntime(settings) {
     if (liquidGlassRuntimeResolved) return;
     liquidGlassRuntimeResolved = true;
-    liquidGlassRuntimeActive = settings?.liquidGlassExperiment === "enable-liquid-glass-ui";
+    const selection = experimentSelection(settings?.liquidGlassExperiment, "liquidGlass");
+    liquidGlassRuntimeActive = effectiveLiquidGlassExperiment({ liquidGlassExperiment: selection }) === "enable-liquid-glass-ui"
+      && !(selection === "rollout" && experimentRolloutState.created?.liquidGlass);
     liquidGlassThemePreference = preferredLiquidGlassTheme(settings);
     if (liquidGlassRuntimeActive) root.dataset.liquidGlass = "enabled";
     else delete root.dataset.liquidGlass;
@@ -2448,7 +2501,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   function changeStartupMode(value) {
     if (!updaterDraft || saveBusy || isInstallingUpdate() || !["off", "foreground", "background"].includes(value)) return;
     updaterDraft.startupMode = value;
-    if (draft?.backgroundExperiment === "autostart-background") updaterDraft.startupModeExperiment = value;
+    if (effectiveBackgroundExperiment() === "autostart-background") updaterDraft.startupModeExperiment = value;
     else updaterDraft.startupModeNormal = value === "background" ? "foreground" : value;
     view.update({ startupMode: value });
     markDirty();
@@ -2463,35 +2516,36 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   function syncFullscreenExperiment(previousExperiment) {
     if (!draft) return;
-    root.dataset.fullscreenExperiment = draft.fullscreenExperiment;
-    view.update({ fullscreenExperiment: draft.fullscreenExperiment });
+    const effective = effectiveFullscreenExperiment();
+    root.dataset.fullscreenExperiment = effective;
+    view.update({ fullscreenExperiment: draft.fullscreenExperiment, fullscreenExperimentEffective: effective });
     renderShortcutBindings();
-    if (previousExperiment !== draft.fullscreenExperiment) applyUiScale();
-    if (previousExperiment === "enable-full-screen" && draft.fullscreenExperiment !== "enable-full-screen") {
+    if (previousExperiment !== effective) applyUiScale();
+    if (previousExperiment === "enable-full-screen" && effective !== "enable-full-screen") {
       invoke("set_window_fullscreen", { fullscreen: false }).catch(() => {});
     }
   }
 
   function changeFullscreenExperiment(value) {
-    if (!draft || saveBusy || isInstallingUpdate() || !["disabled", "fix-resizing", "enable-full-screen"].includes(value)) return;
-    const previousExperiment = draft.fullscreenExperiment;
+    if (!draft || saveBusy || isInstallingUpdate() || !["disabled", "rollout", "fix-resizing", "enable-full-screen"].includes(value)) return;
+    const previousExperiment = effectiveFullscreenExperiment();
     draft.fullscreenExperiment = value;
     syncFullscreenExperiment(previousExperiment);
     markDirty();
   }
 
   function changeBackgroundExperiment(value) {
-    if (!draft || saveBusy || isInstallingUpdate() || !["disabled", "normal", "autostart-background"].includes(value)) return;
+    if (!draft || saveBusy || isInstallingUpdate() || !["disabled", "rollout", "normal", "autostart-background"].includes(value)) return;
     draft.backgroundExperiment = value;
     syncUpdaterStartupControl();
-    view.update({ backgroundExperiment: value });
+    view.update({ backgroundExperiment: value, backgroundExperimentEffective: effectiveBackgroundExperiment() });
     markDirty();
   }
 
   function changeLiquidGlassExperiment(value) {
-    if (!draft || saveBusy || isInstallingUpdate() || !["disabled", "enable-liquid-glass-ui"].includes(value)) return;
+    if (!draft || saveBusy || isInstallingUpdate() || !["disabled", "rollout", "enable-liquid-glass-ui"].includes(value)) return;
     draft.liquidGlassExperiment = value;
-    view.update({ liquidGlassExperiment: value });
+    view.update({ liquidGlassExperiment: value, liquidGlassExperimentEffective: effectiveLiquidGlassExperiment() });
     markDirty();
   }
 
@@ -2714,9 +2768,33 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     }
   }
 
+  function openRestartConfirmation(reason = "manual") {
+    const unsaved = hasUnsavedChanges();
+    const rollout = reason === "liquid-rollout";
+    el("restart-confirmation-message").textContent = rollout
+      ? unsaved
+        ? "Liquid Glass Glisse UI is enabled for your rollout group and applies after restarting BlobUI. Choose what to do with your unsaved changes first."
+        : "Liquid Glass Glisse UI is enabled for your rollout group. Restart BlobUI to apply it?"
+      : "You have unsaved changes. Choose what to do with them before BlobUI restarts.";
+    el("restart-discard").textContent = unsaved ? "Discard all changes" : "Not now";
+    el("restart-save").textContent = unsaved ? "Save changes and restart" : "Restart now";
+    restartConfirmationModal.open();
+  }
+
+  function attemptLiquidGlassRolloutRestartPrompt() {
+    if (liquidGlassRolloutRestartPrompted || !liquidGlassRolloutActivationPending() || !window.appReady) return false;
+    if (!onboarding.hidden || releaseNotesLoading || releaseNotesModal.isOpen()) return false;
+    if ([apiKeyRemovalModal, discardConfirmationModal, restartConfirmationModal, liquidGlassExperimentModal, documentationModal, helpErrorModal, keybindModal, blobImportModal, uninstallModal].some(modal => modal.isOpen?.())) return false;
+    liquidGlassRolloutRestartPrompted = true;
+    restartRequired = true;
+    updateSaveButton();
+    openRestartConfirmation("liquid-rollout");
+    return true;
+  }
+
   function requestRestart() {
     if (restartBusy || saveBusy || isInstallingUpdate() || blobFolderBusy || blobRestoreReloadFailed) return;
-    if (hasUnsavedChanges()) restartConfirmationModal.open();
+    if (hasUnsavedChanges()) openRestartConfirmation();
     else void restartNow();
   }
 
@@ -2725,12 +2803,17 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   listen(el("restart-discard"), "click", () => {
     if (saveBusy || isInstallingUpdate()) return;
     restartConfirmationModal.close({ restoreFocus: false });
+    if (!hasUnsavedChanges()) return;
     window.BlobUI.discardChanges();
     void restartNow();
   });
   listen(el("restart-save"), "click", async () => {
     if (saveBusy || isInstallingUpdate()) return;
     restartConfirmationModal.close({ restoreFocus: false });
+    if (!hasUnsavedChanges()) {
+      void restartNow();
+      return;
+    }
     await save();
     if (!hasUnsavedChanges()) void restartNow();
   });
@@ -2822,11 +2905,11 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   let appliedUiScale = 1;
   function automaticUiScale() {
-    if (!["fix-resizing", "enable-full-screen"].includes(draft?.fullscreenExperiment)) return 1;
+    if (!["fix-resizing", "enable-full-screen"].includes(effectiveFullscreenExperiment())) return 1;
     const width = window.innerWidth * appliedUiScale;
     let automatic = width >= 1500 ? 1.08 : width <= 850 ? 0.94 : 1;
     if (lowLevelState.fullscreen && width >= 1500) automatic += 0.04;
-    const manual = draft?.fullscreenExperiment === "enable-full-screen" ? lowLevelState.uiScale || 1 : 1;
+    const manual = effectiveFullscreenExperiment() === "enable-full-screen" ? lowLevelState.uiScale || 1 : 1;
     return Math.max(0.75, Math.min(1.65, automatic * manual));
   }
   function applyUiScale() {
@@ -2836,7 +2919,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     invoke("set_ui_zoom", { scale }).catch(() => {});
   }
   function changeUiScale(delta) {
-    if (draft?.fullscreenExperiment !== "enable-full-screen") return;
+    if (effectiveFullscreenExperiment() !== "enable-full-screen") return;
     const next = Math.max(0.8, Math.min(1.5, Math.round(((lowLevelState.uiScale || 1) + delta) * 20) / 20));
     if (next === lowLevelState.uiScale) return;
     lowLevelState = { ...lowLevelState, uiScale: next };
@@ -2871,7 +2954,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     }
   });
   listen(el("window-close"), "click", () => windowAction(
-    ["normal", "autostart-background"].includes(draft?.backgroundExperiment) ? "quit_app" : "hide_window"
+    ["normal", "autostart-background"].includes(effectiveBackgroundExperiment()) ? "quit_app" : "hide_window"
   ));
   listen(el("open-author"), "click", () => windowAction("open_author_profile"));
   listen(el("open-repository"), "click", () => windowAction("open_project_repository"));
@@ -3285,7 +3368,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       return;
     }
     if (blobImportModal.isOpen() || apiKeyRemovalModal.isOpen() || discardConfirmationModal.isOpen() || restartConfirmationModal.isOpen() || liquidGlassExperimentModal.isOpen() || keybindModal.isOpen()) return;
-    if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && draft?.fullscreenExperiment === "enable-full-screen") {
+    if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && effectiveFullscreenExperiment() === "enable-full-screen") {
       const zoomIn = ["Equal", "NumpadAdd"].includes(event.code) || event.key === "+";
       const zoomOut = ["Minus", "NumpadSubtract"].includes(event.code) || event.key === "-";
       if (zoomIn || zoomOut) {
@@ -3294,7 +3377,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
         return;
       }
     }
-    if (matches("toggleFullscreen") && draft?.fullscreenExperiment === "enable-full-screen") {
+    if (matches("toggleFullscreen") && effectiveFullscreenExperiment() === "enable-full-screen") {
       event.preventDefault();
       if (!event.repeat) el("window-fullscreen").click();
       return;

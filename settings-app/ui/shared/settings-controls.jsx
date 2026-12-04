@@ -41,8 +41,8 @@ export function SettingsSection({ className = "settings-group", children, ...att
   return <section className={className} {...attributes}>{children}</section>;
 }
 
-export function SettingsHeading({ id, title, description, help, onHelpClick, helpDialogId }) {
-  const helpControl = (help || onHelpClick) && <HelpTooltip label={`${title} help`} title={title} text={help} size="large" onClick={onHelpClick} dialogId={helpDialogId} />;
+export function SettingsHeading({ id, title, description, help, onHelpClick, helpDialogId, helpVariant = "info" }) {
+  const helpControl = (help || onHelpClick) && <HelpTooltip label={`${title} help`} title={title} text={help} size="large" variant={helpVariant} onClick={onHelpClick} dialogId={helpDialogId} />;
   return <div className="section-heading">
     <div className="section-heading-title">
       <h2 id={id}>{title}</h2>
