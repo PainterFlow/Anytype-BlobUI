@@ -1,0 +1,69 @@
+.integration-status-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.integration-status-check:last-child {
+  border-bottom: 0;
+}
+
+.integration-status-copy {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.integration-status-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.integration-status-value {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.integration-status-version,
+.integration-status-update-arrow,
+.integration-status-separator {
+  color: var(--text-secondary);
+}
+
+.integration-status-separator {
+  margin: 0 6px;
+}
+
+.integration-status-latest-version {
+  color: var(--color-green);
+}
+
+.integration-status-connected {
+  color: var(--text-secondary);
+}
+
+.integration-status-disconnected {
+  color: var(--color-red);
+}
+
+.integration-status-connecting {
+  color: var(--color-yellow);
+}
+
+.integration-status-not-installed,
+.integration-status-disabled {
+  color: var(--text-muted);
+}

@@ -13,6 +13,7 @@ use tauri::{Emitter, Manager};
 
 mod anyblob;
 mod anyblob_blobui;
+mod anyblob_integration;
 mod anyblob_content;
 mod anyblob_creation;
 mod anyblob_mentions;
@@ -3345,6 +3346,7 @@ pub fn app_main() {
             codex::discover_codex_spaces,
             codex::discover_anyblob_types,
             anyblob::anyblob_status,
+            anyblob_integration::anyblob_integration_status,
             anyblob::configure_anyblob,
             anyblob::configure_anyblob_agents_guide,
             calendar::load_calendar_rules,

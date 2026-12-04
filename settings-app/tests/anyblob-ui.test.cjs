@@ -15,13 +15,18 @@ test('Anyblob settings omit local project controls and open the setup guide in a
     const page=await browser.newPage({viewport:{width:1100,height:900},colorScheme:'dark'}),errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await page.addInitScript(()=>{
-      window.calls=[];window.enabled=false;window.agentsGuide=false;
+      window.calls=[];window.enabled=false;window.agentsGuide=false;window.integrationConnection='connected';
       window.__TAURI__={event:{listen:async()=>()=>{}},core:{invoke:async(name,args)=>{
         calls.push(name);
         if(name==='get_app_state')return{ready:true,onboardingComplete:true,theme:'dark',settings:{}};
         if(name==='get_updater_state')return{automaticChecksEnabled:false};
         if(name==='get_calendar_api_availability')return'available';
         if(name==='anyblob_status')return{enabled:window.enabled,agentsGuide:window.agentsGuide};
+        if(name==='anyblob_integration_status')return{
+          installed:true,enabled:window.enabled,version:'0.3.15',latestVersion:'1.4.0',updateAvailable:true,
+          connection:window.enabled?window.integrationConnection:'disabled',
+          errors:window.enabled&&window.integrationConnection==='disconnected'?[{error:'Anyblob is disconnected. Fixture Anytype API is offline.'}]:[]
+        };
         if(name==='configure_anyblob'){window.enabled=args.enabled;return{enabled:args.enabled};}
         if(name==='configure_anyblob_agents_guide'){window.agentsGuide=args.agentsGuide;return{agentsGuide:args.agentsGuide};}
         if(name==='save_settings')return{};
@@ -39,6 +44,33 @@ test('Anyblob settings omit local project controls and open the setup guide in a
     assert.equal(await panel.getByRole('button',{name:'Install',exact:true}).count(),0);
     assert.equal(await panel.getByRole('switch',{name:'Secure MCP Tunnel'}).count(),0);
     assert.equal(await panel.getByRole('heading',{name:'Remote Codex',exact:true}).count(),0);
+
+    const statusRow=panel.locator('.integration-status-check');
+    await statusRow.waitFor();
+    const placement=await page.evaluate(()=>{
+      const switchRow=document.getElementById('enable-anyblob').closest('.settings-row');
+      const statusRow=switchRow?.nextElementSibling;
+      return{
+        sameBox:switchRow?.parentElement?.classList.contains('anyblob-integration-settings')===true&&statusRow?.parentElement===switchRow.parentElement,
+        directlyBelow:statusRow?.classList.contains('integration-status-check')===true,
+      };
+    });
+    assert.deepEqual(placement,{sameBox:true,directlyBelow:true},'Anyblob Status is directly below its enable toggle in the same settings box.');
+    await page.waitForFunction(()=>document.querySelector('.integration-status-value')?.textContent.includes('0.3.15'));
+    const initialStatus=await statusRow.evaluate(row=>({
+      text:row.textContent,
+      statusClass:row.querySelector('.integration-status-state')?.className,
+      latestColor:getComputedStyle(row.querySelector('.integration-status-latest-version')).color,
+      baseColor:getComputedStyle(row.querySelector('.integration-status-version')).color,
+    }));
+    assert.match(initialStatus.text,/0\.3\.15 -> 1\.4\.0·Disabled/);
+    assert.match(initialStatus.statusClass,/integration-status-disabled/);
+    assert.notEqual(initialStatus.latestColor,initialStatus.baseColor,'The available update version is highlighted.');
+    const updateHelp=panel.getByRole('button',{name:'Anyblob update help'});
+    assert.equal(await updateHelp.count(),1);
+    await updateHelp.hover();
+    assert.equal(await page.locator('[role="tooltip"][data-open="true"]').textContent(),'You can update Anyblob in your Plugin Settings in the Codex app. Once you are there select the Marketplaces tab and press the upgrade button.');
+    await page.keyboard.press('Escape');
 
     assert.equal(await panel.getByRole('heading',{name:'Advanced Settings',exact:true}).count(),1);
     const headings=await panel.locator('.section-heading h2').allInnerTexts();
@@ -59,6 +91,20 @@ test('Anyblob settings omit local project controls and open the setup guide in a
     await page.locator('#save-button').waitFor({state:'hidden'});
     assert.equal(await page.evaluate(()=>window.enabled),true);
     assert.equal(await page.evaluate(()=>window.agentsGuide),true);
+
+    let statusChecks=await page.evaluate(()=>calls.filter(name=>name==='anyblob_integration_status').length);
+    await page.keyboard.press('Control+r');
+    await page.waitForFunction(previous=>calls.filter(name=>name==='anyblob_integration_status').length>previous,statusChecks);
+    await page.waitForFunction(()=>document.querySelector('.integration-status-value')?.textContent.includes('Connected'));
+    assert.match(await statusRow.textContent(),/0\.3\.15 -> 1\.4\.0·Connected/,'Ctrl+R rechecks the saved connection and update state.');
+
+    await page.evaluate(()=>{window.integrationConnection='disconnected';});
+    statusChecks=await page.evaluate(()=>calls.filter(name=>name==='anyblob_integration_status').length);
+    await page.keyboard.press('Control+r');
+    await page.waitForFunction(previous=>calls.filter(name=>name==='anyblob_integration_status').length>previous,statusChecks);
+    await page.waitForFunction(()=>document.querySelector('.integration-status-disconnected')!=null);
+    assert.match(await statusRow.textContent(),/Disconnected/);
+    assert.equal(await page.locator('#log-entries .log-entry.error').filter({hasText:'Anyblob is disconnected. Fixture Anytype API is offline.'}).count(),1,'Disconnected details are written to the app logs.');
 
     const helpButton=panel.getByRole('button',{name:'Anyblob help'});
     assert.equal(await helpButton.getAttribute('aria-describedby'),null);

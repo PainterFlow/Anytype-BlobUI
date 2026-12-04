@@ -40,6 +40,10 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
         if (name === 'discover_codex_spaces') return window.spaces;
         if (name === 'discover_anyblob_types') return { types: [], errors: [] };
         if (name === 'anyblob_status') return { enabled: true, agentsGuide: true };
+        if (name === 'anyblob_integration_status') return {
+          installed: true, enabled: true, version: '0.3.15', latestVersion: '1.4.0', updateAvailable: true,
+          connection: 'connected', errors: [],
+        };
         if (name === 'save_settings') { window.saved = args.settings; return {}; }
         return null;
       } } };
@@ -414,6 +418,18 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     await page.locator('#codex-nav').click();
     await page.waitForSelector('[aria-label="Enable AGENTS.md page help"]');
     await page.waitForFunction(() => document.getElementById('enable-agents-guide')?.getAttribute('aria-checked') === 'true');
+    await page.waitForFunction(() => document.querySelector('.integration-status-connected') != null);
+    const liquidIntegration = await page.evaluate(() => {
+      const row = document.querySelector('.integration-status-check');
+      return {
+        classes: row?.className || '',
+        text: row?.textContent || '',
+        display: row ? getComputedStyle(row).display : '',
+      };
+    });
+    assert.equal(liquidIntegration.classes, 'settings-row integration-status-check', 'Liquid Glass leaves the reusable integration status row unchanged.');
+    assert.match(liquidIntegration.text, /0\.3\.15 -> 1\.4\.0·Connected/);
+    assert.equal(liquidIntegration.display, 'flex');
     const attachedSwitchBefore = await page.evaluate(() => {
       const hint = document.querySelector('[aria-label="Enable AGENTS.md page help"]');
       const control = document.getElementById('enable-agents-guide');
