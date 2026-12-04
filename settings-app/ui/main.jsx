@@ -2,18 +2,25 @@ import React from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { ComponentCatalog } from "./screens/component-catalog.jsx";
+import * as ExperimentRollouts from "./experiment-rollouts.js";
 
 const root = createRoot(document.getElementById("settings-react-root"));
 const requestedWindow = new URLSearchParams(window.location.search).get("window");
 
 async function prepareLiquidGlassExperiment() {
   if (requestedWindow) return;
+  window.BlobUI = window.BlobUI || {};
+  window.BlobUI.ExperimentRollouts = ExperimentRollouts;
+  const rollouts = ExperimentRollouts.ensureExperimentRollouts();
+  window.__BLOBUI_EXPERIMENT_ROLLOUTS__ = rollouts;
   let enabled = window.__BLOBUI_LIQUID_GLASS_ENABLED__;
   if (typeof enabled !== "boolean") {
     try {
       const state = await window.__TAURI__?.core?.invoke?.("get_app_state");
       window.__BLOBUI_BOOTSTRAP_APP_STATE__ = state;
-      enabled = state?.settings?.liquidGlassExperiment === "enable-liquid-glass-ui";
+      const selection = state?.settings?.liquidGlassExperiment || "rollout";
+      const resolved = ExperimentRollouts.resolveExperimentVariant("liquidGlass", selection, rollouts.values.liquidGlass);
+      enabled = resolved === "enable-liquid-glass-ui" && !(selection === "rollout" && rollouts.created.liquidGlass);
     } catch {
       enabled = false;
     }

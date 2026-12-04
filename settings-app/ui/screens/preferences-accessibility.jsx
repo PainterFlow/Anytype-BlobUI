@@ -97,7 +97,7 @@ function CustomThemes({ values, onChange, themes = [], disabled = false }) {
   }, [guideOpen, guide]);
 
   return <SettingsSection className="settings-group custom-themes-group" aria-labelledby="custom-themes-heading">
-    <SettingsHeading id="custom-themes-heading" title="Custom Themes" helpDialogId="custom-themes-guide-dialog"
+    <SettingsHeading id="custom-themes-heading" title="Custom Themes" helpVariant="dev-info" helpDialogId="custom-themes-guide-dialog"
       onHelpClick={() => { setGuideError(false); setGuideOpen(true); }} />
     <SettingsGroup className="settings-list custom-theme-list">
       <Switch id="enable-custom-themes" label="Enable Custom Themes" className="kanban-setting-row native-accent-control settings-row"

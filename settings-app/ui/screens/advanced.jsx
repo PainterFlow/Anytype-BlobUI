@@ -12,6 +12,7 @@ import { SelectPicker } from "../shared/select-picker.jsx";
 import { Tabs } from "../shared/tabs.jsx";
 import { HelpTooltip } from "../shared/help-tooltip.jsx";
 import { AdaptiveButton } from "../shared/liquid-glass-adaptive.jsx";
+import { experimentRolloutSummary, resolveExperimentVariant } from "../experiment-rollouts.js";
 
 const advancedTabs = [
   { title: "API Key", tabId: "advanced-api-tab", panelId: "advanced-api-panel" },
@@ -22,9 +23,9 @@ const advancedTabs = [
 export function Advanced({
   selectedTab, onSelectTab, startupMode = "off", startupModeDisabled = true, onStartupModeChange,
   releaseChannel = "release", releaseChannelDisabled = true, onReleaseChannelChange,
-  backgroundExperiment = "disabled", backgroundExperimentDisabled = true, onBackgroundExperimentChange,
-  fullscreenExperiment = "disabled", fullscreenExperimentDisabled = true, onFullscreenExperimentChange,
-  liquidGlassExperiment = "disabled", liquidGlassExperimentDisabled = true, onLiquidGlassExperimentChange, onLiquidGlassHelp,
+  backgroundExperiment = "rollout", backgroundExperimentDisabled = true, onBackgroundExperimentChange, backgroundExperimentEffective,
+  fullscreenExperiment = "rollout", fullscreenExperimentDisabled = true, onFullscreenExperimentChange, fullscreenExperimentEffective,
+  liquidGlassExperiment = "rollout", liquidGlassExperimentDisabled = true, onLiquidGlassExperimentChange, liquidGlassExperimentEffective, onLiquidGlassHelp, experimentRollouts = {},
   alwaysStartFullscreen = false, alwaysStartFullscreenDisabled = true, onAlwaysStartFullscreenChange,
   developerMode = false, developerModeDisabled = true, onDeveloperModeChange,
   appSettings = {}, appSettingsActions = {},
@@ -42,6 +43,14 @@ export function Advanced({
     onCreateBlobBackup, onImportBlobBackup, onSelectAnytypeFolder, onInstallDirectoryInput,
     onClearCache, onUninstall,
   } = appSettingsActions;
+  const backgroundEffective = backgroundExperimentEffective ?? resolveExperimentVariant("background", backgroundExperiment, experimentRollouts.background);
+  const fullscreenEffective = fullscreenExperimentEffective ?? resolveExperimentVariant("fullscreen", fullscreenExperiment, experimentRollouts.fullscreen);
+  const rolloutHelp = (key, text) => {
+    const summary = experimentRolloutSummary(key, experimentRollouts[key]);
+    return summary ? `${text}
+
+${summary}` : text;
+  };
   const visibleTabs = developerMode ? advancedTabs : advancedTabs.filter(tab => tab.panelId !== "advanced-experiments-panel");
   const apiPanel = <SettingsSection>
       <SettingsHeading id="advanced-api-heading" title="API Key" description="Configure the local API connection used by BlobUI." />
@@ -155,15 +164,15 @@ export function Advanced({
               }}
               onChange={event => onInstallDirectoryInput?.(event.currentTarget.value)} />
           </SettingsRow>
-          {backgroundExperiment === "autostart-background" ? <SettingsRow className="native-accent-control settings-row accessibility-row">
-            <span className="experiment-label-copy"><span>Launch at startup</span><HelpTooltip variant="warning" label="Launch at startup warning" text={"While autostarting on it's own is completely save to use, the new option \"Autostart in background\" is experimental."} /></span>
+          {backgroundEffective === "autostart-background" ? <SettingsRow className="native-accent-control settings-row accessibility-row">
+            <span className="experiment-label-copy"><span>Launch at startup</span><HelpTooltip variant="dev-info" label="Launch at startup warning" text={"While autostarting on it's own is completely save to use, the new option \"Autostart in background\" is experimental."} /></span>
             <SelectPicker id="startup-mode" label="Launch at startup" value={startupMode} disabled={startupModeDisabled}
               options={[{ value: "off", label: "Don't autostart" }, { value: "foreground", label: "Autostart" }, { value: "background", label: "Autostart in background" }]}
               onChange={onStartupModeChange} />
           </SettingsRow> : <Switch id="start-on-login" label="Launch at startup" className="native-accent-control settings-row accessibility-row"
             checked={startupMode !== "off"} disabled={startupModeDisabled} onChange={checked => onStartupModeChange?.(checked ? "foreground" : "off")} />}
-          {fullscreenExperiment === "enable-full-screen" && <SettingsRow className="native-accent-control settings-row accessibility-row">
-            <span className="experiment-label-copy"><span>Always start in fullscreen</span><HelpTooltip variant="warning" label="Always start in fullscreen warning" text="Experimental option, when enabled it always starts the app in windowed mode. Expect bugs, but it should cause no actual issues." /></span>
+          {fullscreenEffective === "enable-full-screen" && <SettingsRow className="native-accent-control settings-row accessibility-row">
+            <span className="experiment-label-copy"><span>Always start in fullscreen</span><HelpTooltip variant="dev-info" label="Always start in fullscreen warning" text="Experimental option, when enabled it always starts the app in windowed mode. Expect bugs, but it should cause no actual issues." /></span>
             <Switch id="always-start-fullscreen" label="Always start in fullscreen" className="native-accent-control settings-row compact-switch-row" inputAttributes={{"aria-label":"Always start in fullscreen"}} checked={alwaysStartFullscreen} disabled={alwaysStartFullscreenDisabled} onChange={checked => onAlwaysStartFullscreenChange?.(checked)} />
           </SettingsRow>}
           <SettingsRow className="native-accent-control settings-row accessibility-row" label="Clear Cache">
@@ -200,31 +209,34 @@ export function Advanced({
       </div>
       <SettingsGroup>
         <SettingsRow className="native-accent-control settings-row accessibility-row">
-          <span className="experiment-label-copy"><span>Run in background</span><HelpTooltip label="Run in background help" text="Allows the app to run in the background to save performance and remove rarely used windows. Should have 0 risk using, variant 2 integrates it with autostarting." /></span>
+          <span className="experiment-label-copy"><span>Run in background</span><HelpTooltip label="Run in background help" text={rolloutHelp("background", "Allows the app to run in the background to save performance and remove rarely used windows. Should have 0 risk using, variant 2 integrates it with autostarting.")} /></span>
           <SelectPicker id="background-experiment" label="Run in background" value={backgroundExperiment}
             disabled={backgroundExperimentDisabled} descriptionId="experiments-warning" onChange={onBackgroundExperimentChange}
             options={[
               { value: "disabled", label: "Disabled" },
+              { value: "rollout", label: "Rollout" },
               { value: "normal", label: "Background Button" },
               { value: "autostart-background", label: "Autostart in Background" },
             ]} />
         </SettingsRow>
         <SettingsRow className="native-accent-control settings-row accessibility-row">
-          <span className="experiment-label-copy"><span>Re-introduce Fullscreen</span><HelpTooltip label="Re-introduce Fullscreen help" text="Fixes a few bugs with UI rescale in variant 1, variant 2 goes further and allows using re-introduces full windowed mode. Low risk using, expect UI bugs though." /></span>
+          <span className="experiment-label-copy"><span>Re-introduce Fullscreen</span><HelpTooltip label="Re-introduce Fullscreen help" text={rolloutHelp("fullscreen", "Fixes a few bugs with UI rescale in variant 1, variant 2 goes further and allows using re-introduces full windowed mode. Low risk using, expect UI bugs though.")} /></span>
           <SelectPicker id="fullscreen-experiment" label="Re-introduce Fullscreen" value={fullscreenExperiment}
             disabled={fullscreenExperimentDisabled} descriptionId="experiments-warning" onChange={onFullscreenExperimentChange}
             options={[
               { value: "disabled", label: "Disabled" },
+              { value: "rollout", label: "Rollout" },
               { value: "fix-resizing", label: "Fix Resizing" },
               { value: "enable-full-screen", label: "Enable Full Screen" },
             ]} />
         </SettingsRow>
         <SettingsRow className="native-accent-control settings-row accessibility-row">
-          <span className="experiment-label-copy"><span>Liquid Glass Glisse UI</span><HelpTooltip label="Liquid Glass Glisse UI help" text="Enables experimental Liquid Glass UI with Glisse. It applies after restarting BlobUI; expect visual glitches while the experiment evolves." /></span>
+          <span className="experiment-label-copy"><span>Liquid Glass Glisse UI</span><HelpTooltip label="Liquid Glass Glisse UI help" text={rolloutHelp("liquidGlass", "Enables experimental Liquid Glass UI with Glisse. It applies after restarting BlobUI; expect visual glitches while the experiment evolves.")} /></span>
           <SelectPicker id="liquid-glass-experiment" label="Liquid Glass Glisse UI" value={liquidGlassExperiment}
             disabled={liquidGlassExperimentDisabled} descriptionId="experiments-warning" onChange={onLiquidGlassExperimentChange}
             options={[
               { value: "disabled", label: "Disabled" },
+              { value: "rollout", label: "Rollout" },
               { value: "enable-liquid-glass-ui", label: "Enable Liquid Glass UI" },
             ]} />
         </SettingsRow>

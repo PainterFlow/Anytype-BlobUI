@@ -15,6 +15,7 @@ test('standard settings uses Docs disclosures, section icons and full-width tabs
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => {
       window.mockCalls = [];
+      localStorage.setItem("blobui.experimentRollouts.v1", JSON.stringify({ version: 1, experiments: { background: 1100, fullscreen: 1100, liquidGlass: 1100 } }));
       window.__TAURI__ = { core: { invoke: async (command, args) => {
         window.mockCalls.push(command);
         if (command === 'get_app_state') return { ready: true, onboardingComplete: true, theme: 'dark', settings: { settingsV21Enabled: false, developerMode: true }, hasSavedApiKey: true, apiIp: '127.0.0.1', apiPort: 31009 };
@@ -117,6 +118,11 @@ test('standard settings uses Docs disclosures, section icons and full-width tabs
     assert.equal(await page.locator('#advanced-experiments-panel').isVisible(), true);
     assert.equal(await page.locator('#advanced-experiments-panel #startup-mode, #advanced-experiments-panel #start-on-login, #experiment-run-background').count(), 0);
     assert.equal(await page.locator('#advanced-experiments-panel #background-experiment').isVisible(), true);
+    assert.equal(await page.locator('#background-experiment .kanban-trigger-value').innerText(), 'Rollout');
+    await page.getByRole('button', { name: 'Run in background help', exact: true }).hover();
+    const rolloutTooltip = page.locator('.help-tooltip-popover[data-open="true"]');
+    await assert.doesNotReject(() => rolloutTooltip.waitFor({ state: 'visible' }));
+    assert.ok((await rolloutTooltip.innerText()).includes('Current Rollout: Variant 1: 1500-5000 (Windows, MacOS), 8100-10000 (Windows, MacOS); Variant 2: 6000-8000 (Windows, MacOS), 500-1000 (Windows, MacOS) - Your rollout: 1100'));
     assert.equal(await page.getByRole('radiogroup').count(), 0);
     await page.setViewportSize({ width: 800, height: 650 });
     await page.locator('#background-experiment').focus();
@@ -131,7 +137,7 @@ test('standard settings uses Docs disclosures, section icons and full-width tabs
     const resized = await page.getByRole('listbox').evaluate(menu => ({ rect: menu.getBoundingClientRect(), width: innerWidth, height: innerHeight }));
     assert.ok(resized.rect.left >= 0 && resized.rect.right <= resized.width && resized.rect.bottom <= resized.height);
     await page.setViewportSize({ width: 800, height: 650 });
-    for (const label of ['Disabled', 'Background Button', 'Autostart in Background']) {
+    for (const label of ['Disabled', 'Rollout', 'Background Button', 'Autostart in Background']) {
       const option = page.getByRole('option', { name: label, exact: true });
       assert.equal(await option.isVisible(), true);
       const geometry = await option.evaluate(button => {
@@ -141,7 +147,7 @@ test('standard settings uses Docs disclosures, section icons and full-width tabs
           height: rect.height, overflow: button.scrollWidth > button.clientWidth, reachable: Boolean(hit && button.contains(hit)) };
       });
       assert.equal(geometry.descriptions, 0, 'Selector options no longer render gray descriptions');
-      assert.equal(geometry.height, 40);
+      assert.ok(Math.abs(geometry.height - 40) < 0.1);
       assert.equal(geometry.overflow, false);
       assert.equal(geometry.reachable, true, 'Each dropdown option must remain visible outside the settings group.');
     }

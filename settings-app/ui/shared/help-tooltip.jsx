@@ -4,6 +4,12 @@ import "../help-tooltip.css";
 
 const popoverGap = 7;
 
+function DevInfoIcon() {
+  return <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
+    <g transform="rotate(-45 10 10)"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" transform="scale(.82) translate(2 2)" /></g>
+  </svg>;
+}
+
 export function HelpTooltip({ label, text, size = "normal", variant = "info", icon = null, onClick, dialogId, title }) {
   const tooltipId = `help-tooltip-${useId()}`;
   const rootRef = useRef(null);
@@ -87,7 +93,7 @@ export function HelpTooltip({ label, text, size = "normal", variant = "info", ic
   }
 
   return <>
-    <span ref={rootRef} className={`help-tooltip${size === "large" ? " help-tooltip-large" : ""}${variant === "warning" ? " help-tooltip-warning" : ""}`} data-open={open}
+    <span ref={rootRef} className={`help-tooltip${size === "large" ? " help-tooltip-large" : ""}${variant === "warning" ? " help-tooltip-warning" : ""}${variant === "dev-info" ? " help-tooltip-dev-info" : ""}`} data-open={open}
       onPointerEnter={() => setHovered(true)} onPointerLeave={() => setHovered(false)}>
       <button type="button" className="help-tooltip-trigger" aria-label={label} aria-describedby={hasTooltip ? tooltipId : undefined}
         aria-haspopup={dialogId ? "dialog" : undefined} aria-controls={dialogId}
@@ -98,7 +104,7 @@ export function HelpTooltip({ label, text, size = "normal", variant = "info", ic
         }}
         data-action={onClick ? "" : undefined}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-        {icon || (variant === "warning"
+        {icon || (variant === "dev-info" ? <DevInfoIcon /> : variant === "warning"
           ? <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round"><circle cx="10" cy="10" r="8.25" /><path d="M10 5.7v5.1" /><path d="M10 14.2h.01" strokeWidth="1.65" /></svg>
           : <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="10" cy="10" r="8.25" />

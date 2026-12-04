@@ -110,7 +110,14 @@ const fileReaders = [];
 let delayFileRead = false;
 let copiedLogs = '';
 let copyError = false;
+const rolloutStorageData = new Map([['blobui.experimentRollouts.v1', JSON.stringify({ version: 1, experiments: { background: 1100, fullscreen: 1100, liquidGlass: 1100 } })]]);
+const rolloutStorage = {
+  getItem(key) { return rolloutStorageData.has(key) ? rolloutStorageData.get(key) : null; },
+  setItem(key, value) { rolloutStorageData.set(key, String(value)); },
+  removeItem(key) { rolloutStorageData.delete(key); },
+};
 const context = {
+  localStorage: rolloutStorage,
   Event,
   queueMicrotask,
   navigator: { clipboard: { async writeText(text) { if (copyError) throw new Error('Clipboard unavailable.'); copiedLogs = text; } } },
@@ -315,6 +322,11 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   context.window.VisibilityField = { bind: options => bindVisibilityField({ ...options, document: context.document }) };
   const modalController = require('../ui/shared/modal-controller.js');
   context.window.BlobUI = context.window.BlobUI || {};
+  const rolloutBundle = require('esbuild').buildSync({
+    entryPoints: [path.join(__dirname, '../ui/experiment-rollouts.js')],
+    bundle: true, format: 'iife', globalName: 'ExperimentRolloutsModule', platform: 'browser', write: false,
+  }).outputFiles[0].text;
+  vm.runInNewContext(rolloutBundle + '\nwindow.BlobUI.ExperimentRollouts = ExperimentRolloutsModule;', context);
   context.window.BlobUI.createModalController = options => modalController.createModalController({ ...options, environment: context.window });
   context.window.BlobUI.closeOpenModals = modalController.closeOpenModals;
   const { createEditSession } = require('../ui/state/edit-session.js');
@@ -403,7 +415,8 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
         element('save-button').classList.toggle('busy', patch.saveBusy);
         element('save-button.save-label').textContent = patch.saveBusy ? 'Saving…' : 'Save changes';
       }
-      if ('backgroundExperiment' in patch) { element('background-experiment').value = patch.backgroundExperiment; element('window-background').hidden = patch.backgroundExperiment === 'disabled'; }
+      if ('backgroundExperiment' in patch) element('background-experiment').value = patch.backgroundExperiment;
+      if ('backgroundExperimentEffective' in patch) element('window-background').hidden = patch.backgroundExperimentEffective === 'disabled';
       if ('copyLogsCopied' in patch) element('copy-logs').dataset.copied = String(patch.copyLogsCopied);
       if ('logOpen' in patch) {
         element('log-popup').hidden = !patch.logOpen;
@@ -658,12 +671,12 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   await flush();
   assert.equal(calls.at(-1), 'check_for_updates', 'The manual update action checks for updates.');
   assert.equal(element('check-updates-button').textContent, "You're up to date");
-  assert.equal(element('background-experiment').value, 'disabled');
+  assert.equal(element('background-experiment').value, 'rollout');
   assert.equal(element('window-background').hidden, true);
   context.testApp.changeBackgroundExperiment('normal');
   assert.equal(element('window-background').hidden, false, 'Normal previews the background action.');
   context.window.BlobUI.discardChanges();
-  assert.equal(element('background-experiment').value, 'disabled');
+  assert.equal(element('background-experiment').value, 'rollout');
   assert.equal(element('window-background').hidden, true, 'Undo restores the experiment preview.');
   context.testApp.changeBackgroundExperiment('autostart-background');
   await element('save-button').handlers.click();

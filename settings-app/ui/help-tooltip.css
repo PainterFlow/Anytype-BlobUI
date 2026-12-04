@@ -16,8 +16,10 @@
 .help-tooltip-trigger[data-action] { cursor: pointer; }
 .help-tooltip-large .help-tooltip-trigger svg { width: 20px; height: 20px; }
 .help-tooltip-warning .help-tooltip-trigger { color: #e7c315; }
+.help-tooltip-dev-info .help-tooltip-trigger { color: var(--color-sky); }
 .help-tooltip-trigger:hover, .help-tooltip-trigger:focus-visible { color: var(--text); }
 .help-tooltip-warning .help-tooltip-trigger:hover, .help-tooltip-warning .help-tooltip-trigger:focus-visible { color: #ffd84d; }
+.help-tooltip-dev-info .help-tooltip-trigger:hover, .help-tooltip-dev-info .help-tooltip-trigger:focus-visible { color: #73d4f8; }
 .help-tooltip-trigger:focus-visible { outline: none; }
 .help-tooltip-popover {
   position: fixed;
@@ -32,6 +34,7 @@
   background: var(--sidebar);
   color: var(--text);
   font: 12px/17px var(--font-interface);
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
   opacity: 0;
   visibility: hidden;
