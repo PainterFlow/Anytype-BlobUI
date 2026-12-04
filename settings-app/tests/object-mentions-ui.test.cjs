@@ -18,6 +18,7 @@ test('unified object mention type filter preserves drafts, icons, sections, and 
         if(name==='get_updater_state')return{automaticChecksEnabled:false};
         if(name==='get_calendar_api_availability')return'available';
         if(name==='anyblob_status')return{enabled:false};
+        if(name==='anyblob_integration_status')return{installed:false,enabled:false,version:null,latestVersion:null,updateAvailable:false,connection:'notInstalled',errors:[]};
         if(name==='discover_codex_spaces')return window.fixtureSpaces;
         if(name==='discover_anyblob_types'){
           window.typeRequests.push(args.spaceIds);

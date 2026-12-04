@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CopyTextField } from "./copy-text-field.jsx";
 import { HelpTooltip } from "./help-tooltip.jsx";
 import { ExpandableSearch } from "./search.jsx";
+import { IntegrationStatusCheck } from "./integration-status-check.jsx";
 import { ReadOnlyTextInput } from "./settings-controls.jsx";
 import { Tabs } from "./tabs.jsx";
 
@@ -141,5 +142,28 @@ describe("Settings controls", () => {
     expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
     fireEvent.click(trigger);
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders integration status versions, update arrows, and reusable update help", () => {
+    render(<IntegrationStatusCheck label="Anyblob Status" status="connected" version="0.3.15" latestVersion="1.4.0"
+      updateHelpLabel="Anyblob update help" updateHelpText="Update in Codex plugin settings." />);
+    const row = screen.getByText("Anyblob Status").closest(".integration-status-check");
+
+    expect(row.textContent).toContain("0.3.15 → 1.4.0");
+    expect(row.textContent).toContain("·Connected");
+    expect(row.querySelector(".integration-status-latest-version").textContent).toBe("1.4.0");
+    expect(row.querySelector(".integration-status-connected")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Anyblob update help" })).not.toBeNull();
+  });
+
+  it("omits the integration version and separator when it is not installed", () => {
+    render(<IntegrationStatusCheck label="Anyblob Status" status="not-installed" version="0.3.15" latestVersion="1.4.0"
+      updateHelpLabel="Anyblob update help" updateHelpText="Update in Codex plugin settings." />);
+    const row = screen.getByText("Anyblob Status").closest(".integration-status-check");
+
+    expect(row.textContent).toBe("Anyblob StatusNot installed");
+    expect(row.querySelector(".integration-status-separator")).toBeNull();
+    expect(row.querySelector(".integration-status-not-installed")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Anyblob update help" })).toBeNull();
   });
 });

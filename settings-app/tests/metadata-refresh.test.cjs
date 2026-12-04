@@ -46,6 +46,7 @@ test('startup and Ctrl+R refresh hidden catalogs and theme CSS without changing 
       if(name==='save_keyboard_shortcuts')return args.shortcuts;
       if(name==='get_updater_state')return {automaticChecksEnabled:false,automaticUpdatesEnabled:false};
       if(name==='anyblob_status')return {enabled:false};
+      if(name==='anyblob_integration_status')return {installed:true,enabled:false,version:'0.3.15',latestVersion:null,updateAvailable:false,connection:'disabled',errors:[]};
       if(name.startsWith('discover_')){
         const key=JSON.stringify([name,args.spaceIds]);
         if(!args.forceRefresh&&cache.has(key))return cache.get(key);
