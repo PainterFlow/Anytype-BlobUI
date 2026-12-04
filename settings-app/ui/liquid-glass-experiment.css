@@ -1923,3 +1923,236 @@
   color: var(--lg-muted);
   font-size: 12px;
 }
+
+/* Final Glisse parity pass: use native toolbar geometry rather than circular custom controls. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar {
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 7px 12px 9px;
+  align-items: center;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-location-slot {
+  top: 7px;
+  bottom: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-location {
+  line-height: 36px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group {
+  height: 36px !important;
+  min-height: 36px;
+  padding: 0 4px !important;
+  border-radius: 18px !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item {
+  width: auto !important;
+  min-width: 36px;
+  height: 28px !important;
+  min-height: 28px;
+  padding: 0 8px !important;
+  border-radius: 14px !important;
+  flex: 0 0 auto;
+  transform: none !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group > .lg-toolbar-item:only-child {
+  width: auto !important;
+  min-width: 36px;
+  height: 36px !important;
+  min-height: 36px;
+  margin-inline: -4px !important;
+  border-radius: 18px !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-menu {
+  display: flex;
+  align-items: center;
+  height: 36px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-menu > .lg-button,
+:root[data-liquid-glass="enabled"] .liquid-toolbar-hint .lg-button {
+  width: 36px !important;
+  min-width: 36px;
+  height: 36px !important;
+  min-height: 36px;
+  padding: 0 !important;
+  border-radius: 18px !important;
+  background-color: var(--lg-field-glass);
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-page-slot {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-page-slot:empty { display: none; }
+:root[data-liquid-glass="enabled"] .liquid-toolbar-hint { display: inline-flex; }
+@media (hover: hover) {
+  :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item:hover:not(:disabled) {
+    background-color: transparent !important;
+    background-image: linear-gradient(var(--lg-hover), var(--lg-hover)) !important;
+  }
+  :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-menu > .lg-button:hover:not(:disabled),
+  :root[data-liquid-glass="enabled"] .liquid-toolbar-hint .lg-button:hover:not(:disabled) {
+    background-color: var(--lg-field-glass) !important;
+    background-image: linear-gradient(var(--lg-hover), var(--lg-hover)) !important;
+  }
+}
+
+/* Reserve the classic scrollbar lane so filtering a list never changes the content width. */
+:root[data-liquid-glass="enabled"] .liquid-settings-scroll {
+  scrollbar-gutter: stable;
+}
+
+/* Glisse search fields are .lg-input roots; keep the glass on that wrapper and only size the inner control. */
+:root[data-liquid-glass="enabled"] .liquid-glass-search.lg-input {
+  width: 220px;
+  min-width: 220px;
+  max-width: min(240px, 100%);
+  flex: 0 1 220px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  gap: 8px;
+  border-radius: 18px;
+  background-color: var(--lg-field-glass) !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-glass-search.lg-input > input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  font-size: 13px;
+}
+:root[data-liquid-glass="enabled"] .liquid-glass-search .lg-input-icon {
+  color: var(--text);
+  opacity: 1;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls {
+  min-width: 0;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .liquid-reload-button.lg-button,
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .glisse-menu-picker-root .lg-menu > .lg-button {
+  width: 36px !important;
+  min-width: 36px;
+  height: 36px !important;
+  min-height: 36px;
+  border-radius: 18px !important;
+}
+
+/* The toolbar location owns the page title in the experiment; section titles at panel starts remain only for assistive technology. */
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-page [role="tabpanel"] > .section-heading:first-child > .section-heading-title,
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-page > .settings-section:first-of-type > .section-heading > .section-heading-title {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-page [role="tabpanel"] > .section-heading:first-child,
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-page > .settings-section:first-of-type > .section-heading {
+  min-height: 0;
+  margin-bottom: 8px;
+}
+
+/* Compatibility modals use Glisse's native title bar and close button; never paint the legacy pinned headers underneath. */
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .release-notes-heading,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .documentation-dialog-heading,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .calendar-modal-header,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .restart-warning-close,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal #keybinds-title {
+  display: none !important;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog .lg-modal-body,
+:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog .lg-modal-body,
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog .lg-modal-body,
+:root[data-liquid-glass="enabled"] .lg-dialog.calendar-rule-dialog .lg-modal-body {
+  padding-top: 68px !important;
+  scroll-padding-top: 68px !important;
+  scrollbar-gutter: stable;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar .lg-sheet-close,
+:root[data-liquid-glass="enabled"] .lg-sheet > .lg-sheet-close {
+  width: 40px !important;
+  min-width: 40px;
+  height: 40px !important;
+  min-height: 40px;
+  border-radius: 20px !important;
+}
+
+/* Liquid help/warning glyphs: the warning color is carried by the icon, not by the glass button. */
+:root[data-liquid-glass="enabled"] .liquid-hint-button {
+  flex: 0 0 auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-hint-button svg {
+  width: 17px;
+  height: 17px;
+}
+:root[data-liquid-glass="enabled"] .liquid-hint-warning svg {
+  color: #f5d433;
+}
+:root[data-liquid-glass="enabled"] .experiment-label-copy .liquid-hint-button,
+:root[data-liquid-glass="enabled"] .switch-copy .liquid-hint-button,
+:root[data-liquid-glass="enabled"] label .liquid-hint-button {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+:root[data-liquid-glass="enabled"] .liquid-hint-sheet .liquid-hint-text {
+  margin: 0;
+  color: var(--lg-foreground);
+  font-size: 14px;
+  line-height: 21px;
+  white-space: pre-wrap;
+}
+
+/* Menus keep the exact Glisse menu material and row metrics. */
+:root[data-liquid-glass="enabled"] .lg-menu-card {
+  overflow: visible;
+}
+:root[data-liquid-glass="enabled"] .lg-menu-card .lg-menu-surface {
+  border-radius: 20px;
+}
+:root[data-liquid-glass="enabled"] .lg-menu-card .lg-menu-item {
+  border-radius: 10px;
+}
+
+/* Logs controls are normal small Glisse buttons and must not animate their width when the panel opens. */
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .copy-logs.lg-button,
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .clear-logs.lg-button {
+  width: 28px !important;
+  min-width: 28px;
+  height: 28px !important;
+  min-height: 28px;
+  padding: 0 !important;
+  border-radius: 14px !important;
+  transition: none !important;
+}
+
+/* Avoid transient keycap repaints while the Glisse modal opening animation is compositing. */
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog .keybind-keycap,
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog .keybind-button {
+  transition: none !important;
+  transform: none !important;
+}
+
+/* Width is part of the same native Glisse toolbar geometry as height. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group > .lg-toolbar-item:only-child {
+  width: auto !important;
+  min-width: 36px !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-glass-search.lg-input {
+  width: 220px !important;
+  min-width: 220px !important;
+  max-width: min(240px, 100%) !important;
+  flex-basis: 220px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: 18px !important;
+}

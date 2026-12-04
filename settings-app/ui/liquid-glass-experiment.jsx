@@ -12,6 +12,7 @@ import {
   ScrollArea as GlisseScrollArea,
   SearchField as GlisseSearchField,
   Select as GlisseSelect,
+  Sheet as GlisseSheet,
   Sidebar as GlisseSidebar,
   SidebarContent as GlisseSidebarContent,
   SidebarGroup as GlisseSidebarGroup,
@@ -145,6 +146,28 @@ export const LiquidGlassCombobox = forwardRef(function LiquidGlassCombobox({ cla
 export const LiquidGlassSearchField = forwardRef(function LiquidGlassSearchField({ className, ...props }, ref) {
   return <GlisseSearchField ref={ref} className={classes("liquid-glass-search", className)} {...props} />;
 });
+
+function hintGlyph(variant) {
+  return variant === "warning"
+    ? <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M10 4.8v7" /><path d="M10 15.2h.01" strokeWidth="2.3" /></svg>
+    : <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d="M7.55 7.15a2.55 2.55 0 0 1 5 .43c0 1.77-2.55 1.93-2.55 3.72" /><path d="M10 15.2h.01" strokeWidth="2.15" /></svg>;
+}
+
+export function LiquidGlassHintButton({ label, title, text, variant = "info", size = "sm", className, onClick, ...props }) {
+  const [open, setOpen] = useState(false);
+  const hasSheet = !onClick && typeof text === "string" && text.length > 0;
+  return <>
+    <GlisseButton size={size} icon={hintGlyph(variant)} aria-label={label} title={label}
+      className={classes("liquid-hint-button", variant === "warning" && "liquid-hint-warning", className)}
+      onClick={event => {
+        if (onClick) onClick(event);
+        else if (hasSheet) setOpen(true);
+      }} {...props} />
+    {hasSheet && <GlisseSheet open={open} onOpenChange={setOpen} title={title} closeButton className="liquid-hint-sheet">
+      <p className="liquid-hint-text">{text}</p>
+    </GlisseSheet>}
+  </>;
+}
 
 export const LiquidGlassSelect = forwardRef(function LiquidGlassSelect({ className, ...props }, ref) {
   return <GlisseSelect ref={ref} className={classes("liquid-glass-select", className)} {...props} />;
@@ -377,6 +400,7 @@ export function LiquidGlassAppFrame({
     ...(restartItem ? [[restartItem]] : []),
     ...(logsItem ? [[logsItem]] : []),
     <GlisseMenu key="help" aria-label="Help and information" icon={icons.info} align="end" items={helpItems} />,
+    <div key="page-slot" id="liquid-toolbar-page-slot" className="liquid-toolbar-page-slot" />,
     ...(windowGroup.length ? [windowGroup] : []),
     [closeWindowItem],
   ];
@@ -435,8 +459,8 @@ export function LiquidGlassAppFrame({
       </div>
       <Glass id="log-popup" className="liquid-logs-panel" hidden={!logOpen} role="complementary" aria-labelledby="log-title">
         <div className="log-heading"><h2 id="log-title">Logs</h2><div className="log-heading-actions">
-          <GlisseButton id="copy-logs" size="sm" icon={copyLogsCopied ? icons.copied || icons.copy : icons.copy} aria-label={copyLogsCopied ? "Logs copied" : "Copy all logs"} title={copyLogsCopied ? "Logs copied" : "Copy all logs"} data-copied={String(copyLogsCopied)} />
-          <GlisseButton id="clear-logs" size="sm" icon={icons.clear} aria-label="Clear logs" title="Clear logs" />
+          <LiquidGlassButton id="copy-logs" size="sm" icon={copyLogsCopied ? icons.copied || icons.copy : icons.copy} aria-label={copyLogsCopied ? "Logs copied" : "Copy all logs"} title={copyLogsCopied ? "Logs copied" : "Copy all logs"} data-copied={String(copyLogsCopied)} />
+          <LiquidGlassButton id="clear-logs" size="sm" icon={icons.clear} aria-label="Clear logs" title="Clear logs" />
         </div></div>
         <div id="log-entries" className="log-entries app-scrollbar" role="log" aria-live="polite">
           {logRows.map(({ text, level }, index) => <p key={index} className={"log-entry " + level}>{text}</p>)}

@@ -3337,7 +3337,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     }
     if (event.key === "Escape" && view.getSnapshot().creditsOpen) {
       event.preventDefault();
-      closeCredits();
+      closeCredits(document.documentElement.dataset.liquidGlass !== "enabled");
       return;
     }
     if (event.key === "Escape" && !onboarding.hidden) {

@@ -5,7 +5,7 @@ import { ListView, ListViewRow, ListViewToolbar, groupListIntoSections } from ".
 import { DeleteIcon, SettingsHeading } from "../shared/settings-controls.jsx";
 import { useModalController } from "../shared/use-modal-controller.js";
 import { useScrollbar } from "../shared/use-scrollbar.js";
-import { AdaptiveButton } from "../shared/liquid-glass-adaptive.jsx";
+import { AdaptiveButton, liquidGlassControlsEnabled } from "../shared/liquid-glass-adaptive.jsx";
 
 
 function Toolbar({ prefix, label, records, spaceCatalog = [], onReload, locked, busy, selectedSpace, setSelectedSpace, query, setQuery, showFilter = true }) {
@@ -63,25 +63,36 @@ export function CalendarColors({ controller }) {
     deps: [snapshot.modal, snapshot.screen],
   });
 
+  const modalTitle = snapshot.screen === "calendars" ? "Choose calendar view" : snapshot.active?.name || "Color rules";
+  const dialogBody = <>
+    <header className="calendar-modal-header"><h2 id="calendar-rule-title">{modalTitle}</h2><AdaptiveButton ref={closeRef} type="button" className="neutral-icon-button calendar-modal-close" aria-label="Close color rules" onClick={() => modalRef.current?.close()}>×</AdaptiveButton></header>
+    <div className="calendar-modal-controls">{snapshot.screen === "calendars" && <Toolbar prefix="calendar-override" label="Search calendar views" records={controller.views().map(view => ({ spaceId: view.target.spaceId, space: view.space }))} spaceCatalog={snapshot.spaceCatalog || []} onReload={() => controller.refresh()} locked={snapshot.locked || snapshot.loading} busy={snapshot.discovering} selectedSpace="" setSelectedSpace={() => {}} query={overrideQuery} setQuery={setOverrideQuery} />}</div>
+    <div className="calendar-modal-content">
+      {snapshot.screen === "type" && snapshot.active && <>
+        <RuleRow dialogRef={dialogRef} controller={controller} label="Default" disabled={snapshot.locked || snapshot.loading || snapshot.loadFailed} />
+        {(controller.getSnapshot().state.types.find(item => item.spaceId === snapshot.active.spaceId && item.typeKey === snapshot.active.key)?.overrides || []).map((override, index) => {
+          const view = controller.viewFor(override.target);
+          return <RuleRow dialogRef={dialogRef} key={JSON.stringify(override.target) + index} controller={controller} label={view?.name || "Unavailable calendar"} override={override} disabled={snapshot.locked || snapshot.loading || snapshot.loadFailed} onRemove={() => controller.removeOverride(override)} />;
+        })}
+        <AdaptiveButton type="button" className="formula-button" disabled={snapshot.locked || snapshot.loading || !snapshot.discovered} onClick={() => controller.setScreen("calendars")}>Add override</AdaptiveButton>
+        {!(snapshot.active.properties || []).length && <p className="input-hint">This type has no available select or checkbox properties.</p>}
+      </>}
+      {snapshot.screen === "calendars" && <div className="calendar-view-results"><ListView sections={calendarViewSections} emptyMessage="No more accessible calendar views in this space." renderItem={view => <ListViewRow key={JSON.stringify(view.target)} icon={view.icon} title={view.name} meta={view.source} onClick={() => controller.addOverride(view)} />} /></div>}
+    </div>
+  </>;
   const legacyDialog = <div id="calendar-rule-backdrop" className="confirm-backdrop" hidden ref={backdropRef}>
     <section id="calendar-rule-dialog" className="confirm-dialog calendar-rule-dialog" role="dialog" aria-modal="true" aria-labelledby="calendar-rule-title" tabIndex={-1} ref={dialogRef} data-screen={snapshot.screen}>
-      <header className="calendar-modal-header"><h2 id="calendar-rule-title">{snapshot.screen === "calendars" ? "Choose calendar view" : snapshot.active?.name || "Color rules"}</h2><AdaptiveButton ref={closeRef} type="button" className="neutral-icon-button calendar-modal-close" aria-label="Close color rules" onClick={() => modalRef.current?.close()}>×</AdaptiveButton></header>
-      <div className="calendar-modal-controls">{snapshot.screen === "calendars" && <Toolbar prefix="calendar-override" label="Search calendar views" records={controller.views().map(view => ({ spaceId: view.target.spaceId, space: view.space }))} spaceCatalog={snapshot.spaceCatalog || []} onReload={() => controller.refresh()} locked={snapshot.locked || snapshot.loading} busy={snapshot.discovering} selectedSpace="" setSelectedSpace={() => {}} query={overrideQuery} setQuery={setOverrideQuery} />}</div>
-      <div className="calendar-modal-content">
-        {snapshot.screen === "type" && snapshot.active && <>
-          <RuleRow dialogRef={dialogRef} controller={controller} label="Default" disabled={snapshot.locked || snapshot.loading || snapshot.loadFailed} />
-          {(controller.getSnapshot().state.types.find(item => item.spaceId === snapshot.active.spaceId && item.typeKey === snapshot.active.key)?.overrides || []).map((override, index) => {
-            const view = controller.viewFor(override.target);
-            return <RuleRow dialogRef={dialogRef} key={JSON.stringify(override.target) + index} controller={controller} label={view?.name || "Unavailable calendar"} override={override} disabled={snapshot.locked || snapshot.loading || snapshot.loadFailed} onRemove={() => controller.removeOverride(override)} />;
-          })}
-          <AdaptiveButton type="button" className="formula-button" disabled={snapshot.locked || snapshot.loading || !snapshot.discovered} onClick={() => controller.setScreen("calendars")}>Add override</AdaptiveButton>
-          {!(snapshot.active.properties || []).length && <p className="input-hint">This type has no available select or checkbox properties.</p>}
-        </>}
-        {snapshot.screen === "calendars" && <div className="calendar-view-results"><ListView sections={calendarViewSections} emptyMessage="No more accessible calendar views in this space." renderItem={view => <ListViewRow key={JSON.stringify(view.target)} icon={view.icon} title={view.name} meta={view.source} onClick={() => controller.addOverride(view)} />} /></div>}
-      </div>
+      {dialogBody}
     </section>
   </div>;
-  const portal = createPortal(legacyDialog, document.body);
+  const LiquidCompat = liquidGlassControlsEnabled() ? window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassCompatModal : null;
+  const portal = createPortal(LiquidCompat ? <>
+    <div id="calendar-rule-backdrop" className="confirm-backdrop" hidden ref={backdropRef} />
+    <LiquidCompat hostId="calendar-rule-dialog" dialogRef={dialogRef} liquidTitle={modalTitle} id="calendar-rule-dialog"
+      className="confirm-dialog calendar-rule-dialog" role="dialog" aria-modal="true" aria-labelledby="calendar-rule-title" tabIndex={-1} hidden={!snapshot.modal} data-screen={snapshot.screen}>
+      {dialogBody}
+    </LiquidCompat>
+  </> : legacyDialog, document.body);
 
   return <>
     <SettingsHeading title="Color by property" help="Rules use the optional Anytype Local API v2 connection. Calendar popups without a matching view use the type default or legacy Calendar Color." />

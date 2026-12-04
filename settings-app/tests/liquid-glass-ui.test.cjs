@@ -66,8 +66,8 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     });
     const toolbarSurfaceHeights = await page.locator('.liquid-settings-toolbar .lg-toolbar-group, .liquid-settings-toolbar .lg-menu > .lg-button')
       .evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
-    assert.ok(toolbarSurfaceHeights.length > 0 && toolbarSurfaceHeights.every(height => height === 32),
-      'Toolbar groups and standalone controls share the same 32px height.');
+    assert.ok(toolbarSurfaceHeights.length > 0 && toolbarSurfaceHeights.every(height => height === 36),
+      `Toolbar groups and standalone controls share the same 36px height: ${JSON.stringify(toolbarSurfaceHeights)}`);
     assert.equal(await page.locator('html').getAttribute('data-fullscreen-experiment'), 'enable-full-screen',
       'The Liquid Glass fixture runs with the Full screen experiment enabled.');
     const toolbarGeometry = await page.evaluate(() => {
@@ -95,14 +95,14 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       const sidebar = document.querySelector('.liquid-settings-shell .lg-sidebar-panel');
       return { controls, singleGroups, sidebarTop: sidebar.getBoundingClientRect().top };
     });
-    assert.ok(toolbarGeometry.controls.every(control => control.width === 32 && control.height === 32 && control.radius === '50%'),
-      'Warning, info, minimize, fullscreen and close toolbar controls are aligned circular Glisse controls.');
+    assert.ok(toolbarGeometry.controls.every(control => control.width === 36 && [28, 36].includes(control.height) && ['14px', '18px'].includes(control.radius)),
+      'Warning, info, minimize, fullscreen and close toolbar controls are aligned native Glisse toolbar controls.');
     assert.ok(toolbarGeometry.controls.every(control => control.iconWidth === 20 && control.iconHeight === 20),
-      'Toolbar icons use the larger 20px size.');
+      'Toolbar icons use the standard 20px toolbar icon size.');
     assert.ok(toolbarGeometry.controls.every((control, index) => control.iconCenterDx === 0 && control.iconCenterDy === (index === 0 ? -0.75 : 0)),
       'Toolbar SVG boxes are centered in their buttons, with an optical correction for the warning glyph.');
-    assert.ok(toolbarGeometry.singleGroups.every(group => group.width === 32 && group.height === 32 && group.radius === '50%'),
-      'Single-action Glisse toolbar groups are circular rather than pill-shaped.');
+    assert.ok(toolbarGeometry.singleGroups.every(group => group.width === 36 && group.height === 36 && group.radius === '18px'),
+      'Single-action Glisse toolbar groups are native 36px toolbar pills.');
     assert.equal(toolbarGeometry.sidebarTop, 12, 'The Glisse sidebar panel has a 12px top inset.');
     const logIcon = await page.locator('#log-button > svg').evaluate(svg => {
       const bounds = svg.getBBox();
@@ -158,15 +158,15 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     });
     assert.equal(listToolbar.isGlisseSearch, true, 'Relocated search remains a Glisse glass input.');
     assert.notEqual(listToolbar.searchBackground, 'rgba(0, 0, 0, 0)', 'The Glisse search surface keeps its visible fill.');
-    assert.deepEqual(listToolbar.search, { width: 180, height: 32 }, 'The search pill matches toolbar control height at a compact width.');
+    assert.deepEqual(listToolbar.search, { width: 220, height: 36 }, 'The search pill matches toolbar control height at a wider Glisse width.');
     assert.ok(listToolbar.filterPosition.left < listToolbar.reloadPosition.left && listToolbar.reloadPosition.left < listToolbar.searchPosition.left,
       'Filter and reload precede the list search on the left side.');
     assert.ok(Math.abs(listToolbar.titlePosition.center - listToolbar.toolbarPosition.center) <= 1,
       'The title stays centered in the toolbar independently of its controls.');
     assert.ok(listToolbar.searchPosition.right < listToolbar.titlePosition.left && listToolbar.titlePosition.right < listToolbar.logsPosition.left,
       'The title separates left list actions from the normal right-side controls.');
-    assert.deepEqual(listToolbar.reload, { width: 32, height: 32 }, 'Reload matches the other circular toolbar buttons.');
-    assert.deepEqual(listToolbar.reloadIcon, { width: 20, height: 20 }, 'Reload uses the standard toolbar icon size.');
+    assert.deepEqual(listToolbar.reload, { width: 36, height: 36 }, 'Reload matches the other toolbar buttons.');
+    assert.deepEqual(listToolbar.reloadIcon, { width: 20, height: 20 }, 'Reload uses the standard 20px toolbar icon size.');
     assert.equal(listToolbar.listBeforeLogs, true, 'List controls precede Logs and update actions.');
     assert.equal(listToolbar.listBeforeHelp, true, 'List controls precede the standard toolbar actions.');
     assert.equal(listToolbar.listBeforeMinimize, true, 'List controls precede the window toolbar controls.');
@@ -193,7 +193,7 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     assert.equal(await page.locator('.liquid-settings-toolbar #discard-button').isVisible(), true, 'Dirty settings expose Undo beside Save.');
     const dirtyToolbarHeights = await page.locator('.liquid-settings-toolbar .lg-toolbar-group, .liquid-settings-toolbar .lg-menu > .lg-button')
       .evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
-    assert.ok(dirtyToolbarHeights.every(height => height === 32), 'Dirty-state toolbar groups keep the same height.');
+    assert.ok(dirtyToolbarHeights.every(height => height === 36), 'Dirty-state toolbar groups keep the same height.');
 
     await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'Space Banner' }).click();
     await page.waitForTimeout(350);
@@ -258,7 +258,7 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     assert.equal(keybindCloseHit.receivesPointer, true, 'The native Glisse close button sits above the translucent title band.');
     assert.ok(Number(keybindCloseHit.modalBarZIndex) > 4, 'The native Glisse modal bar sits above custom title overlays.');
     assert.equal(keybindCloseHit.legacyHeadingDisplay, 'none', 'The legacy title does not cover the native modal bar.');
-    assert.equal(keybindCloseHit.radius, '50%', 'The keyboard shortcuts Glisse X has a circular hit target.');
+    assert.equal(keybindCloseHit.radius, '20px', 'The keyboard shortcuts Glisse X has the native 40px Glisse hit target.');
     assert.ok(keybindCloseHit.rightInset >= 0 && keybindCloseHit.rightInset <= 12, 'The keyboard shortcuts Glisse X sits at the far corner.');
     await keybindClose.click();
     await page.waitForTimeout(1200);
@@ -298,8 +298,8 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       };
     });
     assert.deepEqual(restartToolbarGeometry, {
-      width: 32, height: 32, radius: '50%', iconWidth: 20, iconHeight: 20, iconCenterDx: 0, iconCenterDy: 0,
-    }, 'The Restart control is a round, centered Glisse toolbar button.');
+      width: 36, height: 36, radius: '18px', iconWidth: 20, iconHeight: 20, iconCenterDx: 0, iconCenterDy: 0,
+    }, 'The Restart control is a native centered Glisse toolbar button.');
     await toolbarRestart.click();
     await page.waitForSelector('#restart-confirmation-dialog[open]');
     const restartClose = page.locator('#restart-confirmation-dialog .lg-sheet-close');
@@ -320,7 +320,7 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     assert.ok(restartCloseHit.rightInset >= 0 && restartCloseHit.rightInset <= 12, 'Restart confirmation X sits at the modal far corner.');
     assert.equal(restartCloseHit.legacyCloseDisplay, 'none', 'The legacy left-side X is hidden in the experiment.');
     assert.equal(restartCloseHit.legacyTitleDisplay, 'none', 'The legacy body heading does not duplicate the Glisse Modal title.');
-    assert.equal(restartCloseHit.radius, '50%', 'Restart confirmation X is circular.');
+    assert.equal(restartCloseHit.radius, '20px', 'Restart confirmation X uses the native 40px Glisse shape.');
     await restartClose.click();
     await page.waitForFunction(() => document.getElementById('restart-confirmation-backdrop').hidden);
 
