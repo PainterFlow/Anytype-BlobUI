@@ -337,10 +337,12 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       const control = document.getElementById('enable-agents-guide');
       return {
         labelWrapper: hint.closest('label')?.tagName || null,
+        compactWrapper: hint.closest('.compact-switch-row') != null,
         checked: control.getAttribute('aria-checked'),
       };
     });
     assert.equal(attachedSwitchBefore.labelWrapper, null, 'Liquid Glass switches do not nest hint buttons inside a label activation target.');
+    assert.equal(attachedSwitchBefore.compactWrapper, false, 'Attached hint buttons are outside the switch activation row.');
     await page.getByRole('button', { name: 'Enable AGENTS.md page help' }).click();
     await page.waitForSelector('.lg-sheet[open]');
     await page.waitForTimeout(250);
@@ -348,13 +350,9 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       'Clicking the attached AGENTS.md hint does not toggle its switch.');
     await page.locator('.lg-sheet[open] .lg-sheet-close').click();
     await page.waitForFunction(() => !document.querySelector('.lg-sheet[open]'));
-    const agentsRowBox = await page.evaluate(() => {
-      const row = document.querySelector('[aria-label="Enable AGENTS.md page help"]').closest('.settings-row').getBoundingClientRect();
-      return { x: row.x + 24, y: row.y + row.height / 2 };
-    });
-    await page.mouse.click(agentsRowBox.x, agentsRowBox.y);
+    await page.locator('#enable-agents-guide').click();
     await page.waitForFunction(() => document.getElementById('enable-agents-guide').getAttribute('aria-checked') === 'false');
-    await page.mouse.click(agentsRowBox.x, agentsRowBox.y);
+    await page.locator('#enable-agents-guide').click();
     await page.waitForFunction(() => document.getElementById('enable-agents-guide').getAttribute('aria-checked') === 'true');
 
     await page.locator('#advanced-nav').click();

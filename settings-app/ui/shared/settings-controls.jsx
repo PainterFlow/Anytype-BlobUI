@@ -1,4 +1,4 @@
-import React, { useId, useLayoutEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HelpTooltip } from "./help-tooltip.jsx";
 import { AdaptiveButton, AdaptiveInputControl, AdaptiveSwitchControl, liquidGlassControlsEnabled } from "./liquid-glass-adaptive.jsx";
@@ -101,22 +101,18 @@ export function SettingsRow({ className = "settings-row", label, description, de
 export function Switch({ id, label, description, className = "native-accent-control settings-row", inputAttributes, checked, disabled, onChange }) {
   const liquidGlass = liquidGlassControlsEnabled();
   const control = useRef(null);
-  const labelId = useId();
-  const RowElement = liquidGlass ? "div" : "label";
-  const hasExplicitName = inputAttributes?.["aria-label"] || inputAttributes?.["aria-labelledby"];
   function activateFromRow(event) {
     if (!liquidGlass || disabled || event.target.closest("button, input")) return;
     event.preventDefault();
     control.current?.click();
   }
-  return <RowElement className={className} {...(liquidGlass ? {} : { htmlFor: id })} onClick={activateFromRow}>
-    <span id={liquidGlass ? labelId : undefined}>{label}</span>
+  return <label className={className} htmlFor={id} onClick={activateFromRow}>
+    <span>{label}</span>
     <AdaptiveSwitchControl ref={control} id={id} aria-describedby={description?.id}
-      {...(liquidGlass && !hasExplicitName ? { "aria-labelledby": labelId } : {})}
       {...inputAttributes} checked={checked} disabled={disabled} onChange={onChange} />
     {!liquidGlass && <span className="switch-track" aria-hidden="true" />}
     {description && <span className="sr-only" id={description.id}>{description.text}</span>}
-  </RowElement>;
+  </label>;
 }
 
 export function TextField({ label, inputAttributes }) {
