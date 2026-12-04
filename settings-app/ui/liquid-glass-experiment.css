@@ -795,6 +795,12 @@
 :root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-content {
   padding-top: 52px;
 }
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item {
+  flex: 0 0 auto;
+  width: 32px;
+  min-width: 32px;
+  max-width: 32px;
+}
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar #save-button { color: var(--accent); }
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar #discard-button:hover:not(:disabled),
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar #restart-button { color: var(--color-red); }
