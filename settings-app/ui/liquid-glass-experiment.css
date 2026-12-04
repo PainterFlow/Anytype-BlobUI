@@ -2190,3 +2190,25 @@
 :root[data-liquid-glass="enabled"] .lg-scroller.is-scrolling {
   opacity: 1;
 }
+
+/* Singleton Glisse toolbar groups keep the same circular geometry as the window controls. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:has(> .lg-toolbar-item:only-child) {
+  box-sizing: border-box !important;
+  width: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  height: 36px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:has(> .lg-toolbar-item:only-child) > .lg-toolbar-item {
+  box-sizing: border-box !important;
+  width: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+}
