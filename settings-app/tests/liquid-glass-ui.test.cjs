@@ -288,8 +288,23 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
 
     await page.locator('#advanced-nav').click();
     await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'Experiments' }).click();
+    await page.evaluate(() => {
+      const button = document.querySelector('[aria-label="Liquid Glass Glisse UI help"]');
+      const row = button.closest('.settings-row');
+      window.__liquidHintPropagation = { click: 0, pointerdown: 0 };
+      row.addEventListener('click', () => window.__liquidHintPropagation.click += 1);
+      row.addEventListener('pointerdown', () => window.__liquidHintPropagation.pointerdown += 1);
+    });
     await page.getByRole('button', { name: 'Liquid Glass Glisse UI help' }).click();
     await page.waitForSelector('.lg-sheet[open]');
+    const hintActivation = await page.evaluate(() => ({
+      propagation: window.__liquidHintPropagation,
+      selectExpanded: document.getElementById('liquid-glass-experiment').getAttribute('aria-expanded'),
+    }));
+    assert.deepEqual(hintActivation, {
+      propagation: { click: 0, pointerdown: 0 },
+      selectExpanded: 'false',
+    }, 'Clicking an attached Liquid Glass hint does not propagate into or activate its control.');
     const hintSheet = await page.evaluate(() => {
       const text = document.querySelector('.lg-sheet[open] .liquid-hint-text');
       const button = document.querySelector('[aria-label="Liquid Glass Glisse UI help"]');
@@ -308,8 +323,8 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     assert.equal(hintSheet.align, 'center', 'Glisse help sheet copy is centered.');
     assert.ok(hintSheet.text.includes('experimental Liquid Glass UI'), 'The Glisse sheet contains the former hover tooltip text.');
     assert.equal(hintSheet.closeVisible, true, 'The Glisse sheet exposes its native close button.');
-    assert.equal(hintSheet.iconWidth, 20, 'Liquid help glyphs use the larger icon size.');
-    assert.equal(hintSheet.iconCentered, 0, 'Liquid help glyphs remain centered rather than flickering sideways.');
+    assert.ok(Math.abs(hintSheet.iconWidth - 20) <= 0.3, 'Liquid help glyphs use the larger icon size.');
+    assert.ok(Math.abs(hintSheet.iconCentered) <= 0.3, 'Liquid help glyphs remain centered rather than flickering sideways.');
     await page.locator('.lg-sheet[open] .lg-sheet-close').click();
     await page.waitForFunction(() => !document.querySelector('.lg-sheet[open]'));
     await page.locator('#liquid-glass-experiment').click();

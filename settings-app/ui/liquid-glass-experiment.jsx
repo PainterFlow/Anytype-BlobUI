@@ -155,14 +155,36 @@ function hintGlyph(variant) {
 
 export function LiquidGlassHintButton({ label, title, text, variant = "info", size = "sm", className, onClick, ...props }) {
   const [open, setOpen] = useState(false);
+  const buttonRef = useRef(null);
+  const actionRef = useRef({ onClick, hasSheet: false });
   const hasSheet = !onClick && typeof text === "string" && text.length > 0;
+  actionRef.current = { onClick, hasSheet };
+  useEffect(() => {
+    const button = buttonRef.current;
+    if (!button) return undefined;
+    const isolate = event => {
+      const keyEvent = event.type === "keydown" || event.type === "keyup";
+      if (keyEvent && event.key !== "Enter" && event.key !== " ") return;
+      event.stopPropagation();
+      if (event.type !== "click") return;
+      event.preventDefault();
+      const action = actionRef.current;
+      if (action.onClick) action.onClick(event);
+      else if (action.hasSheet) setOpen(true);
+    };
+    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "click"]) {
+      button.addEventListener(type, isolate);
+    }
+    return () => {
+      for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "click"]) {
+        button.removeEventListener(type, isolate);
+      }
+    };
+  }, []);
   return <>
-    <LiquidGlassButton size={size} icon={hintGlyph(variant)} aria-label={label} title={label}
+    <LiquidGlassButton ref={buttonRef} size={size} icon={hintGlyph(variant)} aria-label={label} title={label}
       className={classes("liquid-hint-button", variant === "warning" && "liquid-hint-warning", className)}
-      onClick={event => {
-        if (onClick) onClick(event);
-        else if (hasSheet) setOpen(true);
-      }} {...props} />
+      {...props} />
     {hasSheet && <GlisseSheet open={open} onOpenChange={setOpen} title={title} closeButton className="liquid-hint-sheet">
       <p className="liquid-hint-text">{text}</p>
     </GlisseSheet>}
