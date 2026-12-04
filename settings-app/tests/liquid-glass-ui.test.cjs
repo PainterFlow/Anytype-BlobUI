@@ -39,6 +39,7 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
         if (name === 'get_calendar_api_availability') return 'available';
         if (name === 'discover_codex_spaces') return window.spaces;
         if (name === 'discover_anyblob_types') return { types: [], errors: [] };
+        if (name === 'anyblob_status') return { enabled: true, agentsGuide: true };
         if (name === 'save_settings') { window.saved = args.settings; return {}; }
         return null;
       } } };
@@ -327,6 +328,37 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     assert.ok(Math.abs(hintSheet.iconCentered) <= 0.3, 'Liquid help glyphs remain centered rather than flickering sideways.');
     await page.locator('.lg-sheet[open] .lg-sheet-close').click();
     await page.waitForFunction(() => !document.querySelector('.lg-sheet[open]'));
+
+    await page.locator('#codex-nav').click();
+    await page.waitForSelector('[aria-label="Enable AGENTS.md page help"]');
+    await page.waitForFunction(() => document.getElementById('enable-agents-guide')?.getAttribute('aria-checked') === 'true');
+    const attachedSwitchBefore = await page.evaluate(() => {
+      const hint = document.querySelector('[aria-label="Enable AGENTS.md page help"]');
+      const control = document.getElementById('enable-agents-guide');
+      return {
+        labelWrapper: hint.closest('label')?.tagName || null,
+        checked: control.getAttribute('aria-checked'),
+      };
+    });
+    assert.equal(attachedSwitchBefore.labelWrapper, null, 'Liquid Glass switches do not nest hint buttons inside a label activation target.');
+    await page.getByRole('button', { name: 'Enable AGENTS.md page help' }).click();
+    await page.waitForSelector('.lg-sheet[open]');
+    await page.waitForTimeout(250);
+    assert.equal(await page.evaluate(() => document.getElementById('enable-agents-guide').getAttribute('aria-checked')), attachedSwitchBefore.checked,
+      'Clicking the attached AGENTS.md hint does not toggle its switch.');
+    await page.locator('.lg-sheet[open] .lg-sheet-close').click();
+    await page.waitForFunction(() => !document.querySelector('.lg-sheet[open]'));
+    const agentsRowBox = await page.evaluate(() => {
+      const row = document.querySelector('[aria-label="Enable AGENTS.md page help"]').closest('.settings-row').getBoundingClientRect();
+      return { x: row.x + 24, y: row.y + row.height / 2 };
+    });
+    await page.mouse.click(agentsRowBox.x, agentsRowBox.y);
+    await page.waitForFunction(() => document.getElementById('enable-agents-guide').getAttribute('aria-checked') === 'false');
+    await page.mouse.click(agentsRowBox.x, agentsRowBox.y);
+    await page.waitForFunction(() => document.getElementById('enable-agents-guide').getAttribute('aria-checked') === 'true');
+
+    await page.locator('#advanced-nav').click();
+    await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'Experiments' }).click();
     await page.locator('#liquid-glass-experiment').click();
     await page.locator('.lg-combobox-option').filter({ hasText: 'Disabled' }).click();
     const toolbarRestart = page.locator('.liquid-settings-toolbar #restart-button');

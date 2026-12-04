@@ -2099,7 +2099,7 @@
 }
 :root[data-liquid-glass="enabled"] .experiment-label-copy .liquid-hint-button,
 :root[data-liquid-glass="enabled"] .switch-copy .liquid-hint-button,
-:root[data-liquid-glass="enabled"] label .liquid-hint-button {
+:root[data-liquid-glass="enabled"] .settings-row .liquid-hint-button {
   margin-left: 6px;
   vertical-align: middle;
 }
