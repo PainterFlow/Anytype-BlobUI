@@ -381,6 +381,13 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       propagation: { click: 0, pointerdown: 0 },
       selectExpanded: 'false',
     }, 'Clicking an attached Liquid Glass hint does not propagate into or activate its control.');
+    await page.waitForFunction(() => {
+      const button = document.querySelector('[aria-label="Liquid Glass Glisse UI help"]');
+      const icon = button?.querySelector('svg');
+      if (!button || !icon || button.hasAttribute('data-pressed')) return false;
+      const layoutWidth = Number.parseFloat(getComputedStyle(icon).width);
+      return Math.abs(icon.getBoundingClientRect().width - layoutWidth) <= 0.05;
+    });
     const hintSheet = await page.evaluate(() => {
       const text = document.querySelector('.lg-sheet[open] .liquid-hint-text');
       const button = document.querySelector('[aria-label="Liquid Glass Glisse UI help"]');

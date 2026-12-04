@@ -172,11 +172,11 @@ export function LiquidGlassHintButton({ label, title, text, variant = "info", si
       if (action.onClick) action.onClick(event);
       else if (action.hasSheet) setOpen(true);
     };
-    for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "click"]) {
+    for (const type of ["pointerdown", "mousedown", "mouseup", "keydown", "click"]) {
       button.addEventListener(type, isolate);
     }
     return () => {
-      for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "keydown", "keyup", "click"]) {
+      for (const type of ["pointerdown", "mousedown", "mouseup", "keydown", "click"]) {
         button.removeEventListener(type, isolate);
       }
     };
