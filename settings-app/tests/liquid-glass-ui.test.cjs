@@ -131,10 +131,22 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
         const rect = element.getBoundingClientRect();
         return { width: rect.width, height: rect.height };
       };
+      const horizontal = element => {
+        const rect = element.getBoundingClientRect();
+        return { left: rect.left, right: rect.right, center: rect.left + rect.width / 2 };
+      };
+      const toolbar = document.querySelector('.liquid-settings-toolbar');
+      const title = document.querySelector('.liquid-toolbar-location');
       return {
         isGlisseSearch: searchSurface?.classList.contains('lg-glass') && searchSurface?.classList.contains('lg-input'),
         searchBackground: searchSurface && getComputedStyle(searchSurface).backgroundColor,
         search: bounds(searchSurface),
+        filterPosition: horizontal(document.querySelector('#formula-filter')),
+        reloadPosition: horizontal(reload),
+        searchPosition: horizontal(searchSurface),
+        titlePosition: horizontal(title),
+        toolbarPosition: horizontal(toolbar),
+        logsPosition: horizontal(document.querySelector('#log-button')),
         reload: bounds(reload),
         reloadIcon: bounds(icon),
         listBeforeLogs: follows('#log-button'),
@@ -147,6 +159,12 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     assert.equal(listToolbar.isGlisseSearch, true, 'Relocated search remains a Glisse glass input.');
     assert.notEqual(listToolbar.searchBackground, 'rgba(0, 0, 0, 0)', 'The Glisse search surface keeps its visible fill.');
     assert.deepEqual(listToolbar.search, { width: 180, height: 32 }, 'The search pill matches toolbar control height at a compact width.');
+    assert.ok(listToolbar.filterPosition.left < listToolbar.reloadPosition.left && listToolbar.reloadPosition.left < listToolbar.searchPosition.left,
+      'Filter and reload precede the list search on the left side.');
+    assert.ok(Math.abs(listToolbar.titlePosition.center - listToolbar.toolbarPosition.center) <= 1,
+      'The title stays centered in the toolbar independently of its controls.');
+    assert.ok(listToolbar.searchPosition.right < listToolbar.titlePosition.left && listToolbar.titlePosition.right < listToolbar.logsPosition.left,
+      'The title separates left list actions from the normal right-side controls.');
     assert.deepEqual(listToolbar.reload, { width: 32, height: 32 }, 'Reload matches the other circular toolbar buttons.');
     assert.deepEqual(listToolbar.reloadIcon, { width: 20, height: 20 }, 'Reload uses the standard toolbar icon size.');
     assert.equal(listToolbar.listBeforeLogs, true, 'List controls precede Logs and update actions.');

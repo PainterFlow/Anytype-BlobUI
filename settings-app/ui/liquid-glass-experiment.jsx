@@ -369,10 +369,9 @@ export function LiquidGlassAppFrame({
     onSelect: () => actions.onWindowClose?.(),
   };
   const toolbarItems = [
-    "spacer",
+    <div key="list-slot" id="liquid-toolbar-list-slot" className="liquid-toolbar-list-slot" />,
     <div key="location" className="liquid-toolbar-location" aria-live="polite">{location}</div>,
     "spacer",
-    <div key="list-slot" id="liquid-toolbar-list-slot" className="liquid-toolbar-list-slot" />,
     ...(editItems ? [editItems] : []),
     ...(updateItem ? [[updateItem]] : []),
     ...(restartItem ? [[restartItem]] : []),

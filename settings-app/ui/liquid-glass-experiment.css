@@ -1663,11 +1663,14 @@
   -webkit-backdrop-filter: none;
 }
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-slot:has(.liquid-toolbar-location) {
-  position: static;
-  transform: none;
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  transform: translateX(-50%);
   min-width: 0;
-  max-width: 38vw;
-  pointer-events: auto;
+  max-width: min(44vw, 520px);
+  pointer-events: none;
 }
 :root[data-liquid-glass="enabled"] .liquid-toolbar-location {
   line-height: 32px;
@@ -1749,7 +1752,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-inline-start: 14px;
+  margin-inline-start: 0;
   background: transparent !important;
   box-shadow: none !important;
   backdrop-filter: none !important;

@@ -49,21 +49,21 @@ export function ListViewToolbar({
     setRelocate(!inModal && !hidden);
   });
 
-  const controls = <>
-    <LiquidListSearch id={prefix + "-search"} label={searchLabel} placeholder={searchLabel} value={query} onChange={onQueryChange} disabled={locked} />
-    <AdaptiveButton id={prefix + "-reload"} className="liquid-reload-button" aria-label={reloadLabel} title={reloadLabel} disabled={locked || busy} aria-busy={String(busy)} onClick={onReload}><ReloadIcon /></AdaptiveButton>
-    {showFilter && <SelectPicker id={prefix + "-filter"} rootId={prefix + "-filter-control"} menuId={prefix + "-filter-options"}
+  const searchControl = <LiquidListSearch id={prefix + "-search"} label={searchLabel} placeholder={searchLabel} value={query} onChange={onQueryChange} disabled={locked} />;
+  const reloadControl = <AdaptiveButton id={prefix + "-reload"} className="liquid-reload-button" aria-label={reloadLabel} title={reloadLabel} disabled={locked || busy} aria-busy={String(busy)} onClick={onReload}><ReloadIcon /></AdaptiveButton>;
+  const filterControl = showFilter && <SelectPicker id={prefix + "-filter"} rootId={prefix + "-filter-control"} menuId={prefix + "-filter-options"}
       rootClassName="formula-filter-control" label={filterLabel} title={active && selectedOption ? filterLabel + ": " + selectedOption.label : filterLabel}
       icon={selectedOption?.icon ? <SelectorOptionIcon icon={selectedOption.icon} /> : <FilterIcon />} pressed={active}
       triggerClassName={active ? "is-filtered" : ""} disabled={locked || busy} options={filterOptions} value={filterValue}
-      multiple={filterMultiple} closeOnSelect={filterCloseOnSelect} onChange={onFilterChange} portalRef={portalRef} />}
-  </>;
+      multiple={filterMultiple} closeOnSelect={filterCloseOnSelect} onChange={onFilterChange} portalRef={portalRef} />;
+  const controls = <>{searchControl}{reloadControl}{filterControl}</>;
+  const liquidControls = <>{filterControl}{reloadControl}{searchControl}</>;
 
   if (liquid) {
     if (relocate && slot) {
       return <>
         <div ref={hostRef} className="liquid-list-toolbar-source" hidden />
-        {createPortal(<div className={["liquid-toolbar-list-controls", "formula-toolbar", className].filter(Boolean).join(" ")}>{controls}</div>, slot)}
+        {createPortal(<div className={["liquid-toolbar-list-controls", "formula-toolbar", className].filter(Boolean).join(" ")}>{liquidControls}</div>, slot)}
       </>;
     }
     return <div ref={hostRef} className={["formula-toolbar", className].filter(Boolean).join(" ")}>{controls}</div>;
