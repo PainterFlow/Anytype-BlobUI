@@ -2212,3 +2212,14 @@
   padding: 0 !important;
   border-radius: 50% !important;
 }
+
+/* Toolbar groups must not use liquid press deformation; it makes the small icons shimmer. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item svg {
+  --lg-press-stretch: none;
+  --lg-press-translate: none;
+  --lg-press-scale: none;
+  transform: none !important;
+  scale: none !important;
+}
