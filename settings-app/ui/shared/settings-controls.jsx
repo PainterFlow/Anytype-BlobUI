@@ -1,5 +1,6 @@
-import React from "react";
+import React, { useRef } from "react";
 import { HelpTooltip } from "./help-tooltip.jsx";
+import { AdaptiveButton, AdaptiveInputControl, AdaptiveSwitchControl, liquidGlassControlsEnabled } from "./liquid-glass-adaptive.jsx";
 
 export function Button({ type = "button", variant, className, children, ...attributes }) {
   const classes = [variant && `button-${variant}`, className].filter(Boolean).join(" ");
@@ -7,7 +8,9 @@ export function Button({ type = "button", variant, className, children, ...attri
 }
 
 export function Checkbox({ id, shape = "round", className, ...attributes }) {
+  const GlassCheckbox = liquidGlassControlsEnabled() && window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassCheckbox;
   const classes = ["checkbox-input", `checkbox-${shape}`, className].filter(Boolean).join(" ");
+  if (GlassCheckbox) return <GlassCheckbox id={id} className={classes} {...attributes} />;
   return <input id={id} type="checkbox" className={classes} {...attributes} />;
 }
 
@@ -39,10 +42,11 @@ export function SettingsSection({ className = "settings-group", children, ...att
 }
 
 export function SettingsHeading({ id, title, description, help, onHelpClick, helpDialogId }) {
+  const helpControl = (help || onHelpClick) && <HelpTooltip label={`${title} help`} title={title} text={help} size="large" onClick={onHelpClick} dialogId={helpDialogId} />;
   return <div className="section-heading">
     <div className="section-heading-title">
       <h2 id={id}>{title}</h2>
-      {(help || onHelpClick) && <HelpTooltip label={`${title} help`} text={help} size="large" onClick={onHelpClick} dialogId={helpDialogId} />}
+      {helpControl}
     </div>
     {description != null && <p>{description}</p>}
   </div>;
@@ -64,12 +68,18 @@ export function SettingsRow({ className = "settings-row", label, description, de
 }
 
 export function Switch({ id, label, description, className = "native-accent-control settings-row", inputAttributes, checked, disabled, onChange }) {
-  return <label className={className} htmlFor={id}>
+  const liquidGlass = liquidGlassControlsEnabled();
+  const control = useRef(null);
+  function activateFromRow(event) {
+    if (!liquidGlass || disabled || event.target.closest("button, input")) return;
+    event.preventDefault();
+    control.current?.click();
+  }
+  return <label className={className} htmlFor={id} onClick={activateFromRow}>
     <span>{label}</span>
-    <input id={id} type="checkbox" role="switch" aria-describedby={description?.id}
-      {...inputAttributes} checked={checked} disabled={disabled}
-      onChange={onChange && (event => onChange(event.currentTarget.checked, event))} />
-    <span className="switch-track" aria-hidden="true" />
+    <AdaptiveSwitchControl ref={control} id={id} aria-describedby={description?.id}
+      {...inputAttributes} checked={checked} disabled={disabled} onChange={onChange} />
+    {!liquidGlass && <span className="switch-track" aria-hidden="true" />}
     {description && <span className="sr-only" id={description.id}>{description.text}</span>}
   </label>;
 }
@@ -77,17 +87,17 @@ export function Switch({ id, label, description, className = "native-accent-cont
 export function TextField({ label, inputAttributes }) {
   return <label className="input-field" htmlFor={inputAttributes.id}>
     <span>{label}</span>
-    <input {...inputAttributes} />
+    <AdaptiveInputControl {...inputAttributes} />
   </label>;
 }
 
 export function ReadOnlyTextInput({ inputAttributes }) {
   const className = ["read-only-text-input", inputAttributes.className].filter(Boolean).join(" ");
-  return <input {...inputAttributes} className={className} readOnly />;
+  return <AdaptiveInputControl {...inputAttributes} className={className} readOnly />;
 }
 
 export function FolderPathInput({ className = "", ...attributes }) {
-  return <input {...attributes} className={`color-text-input ${className}`.trim()} type="text" readOnly
+  return <AdaptiveInputControl {...attributes} className={`color-text-input ${className}`.trim()} type="text" readOnly
     role="button" aria-haspopup="dialog" autoComplete="off" spellCheck={false} maxLength={1024} />;
 }
 
@@ -96,14 +106,14 @@ export function RevealableTextField({ label, inputAttributes, buttonAttributes, 
   return <div className={className}>
     <label htmlFor={inputAttributes.id}>{label}</label>
     <div id={fieldId} className="visibility-field" data-filled={Boolean(inputAttributes.value ?? inputAttributes.defaultValue)}>
-      {readOnly ? <ReadOnlyTextInput inputAttributes={inputAttributes} /> : <input {...inputAttributes} />}
-      <button type="button" {...buttonAttributes}>
+      {readOnly ? <ReadOnlyTextInput inputAttributes={inputAttributes} /> : <AdaptiveInputControl {...inputAttributes} />}
+      <AdaptiveButton type="button" {...buttonAttributes}>
         <svg className="visibility-icon" viewBox="0 0 20 20" aria-hidden="true">
           <path className="visibility-eye" d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5Z" />
           <circle className="visibility-eye" cx="10" cy="10" r="2.25" />
           <path className="visibility-slash" d="m3 3 14 14" />
         </svg>
-      </button>
+      </AdaptiveButton>
     </div>
   </div>;
 }

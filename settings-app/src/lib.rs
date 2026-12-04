@@ -193,7 +193,11 @@ struct SettingsDraft {
     #[serde(default)]
     fullscreen_experiment: FullscreenExperiment,
     #[serde(default)]
+    liquid_glass_experiment: LiquidGlassExperiment,
+    #[serde(default)]
     always_start_fullscreen: bool,
+    #[serde(default)]
+    developer_mode: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -212,6 +216,14 @@ enum FullscreenExperiment {
     Disabled,
     FixResizing,
     EnableFullScreen,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum LiquidGlassExperiment {
+    #[default]
+    Disabled,
+    EnableLiquidGlassUi,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
@@ -1042,6 +1054,22 @@ fn simulate_update() -> Result<updater::UpdaterState, String> {
 }
 
 #[tauri::command]
+fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
+    let executable = env::current_exe().map_err(|error| error.to_string())?;
+    storage::reject_reparse_path(&executable)?;
+    // The replacement instance waits for this process to exit before it
+    // starts, so the single-instance handoff cannot swallow the relaunch.
+    std::process::Command::new(&executable)
+        .arg("--relaunch-after")
+        .arg(std::process::id().to_string())
+        .spawn()
+        .map_err(|_| "Could not start the replacement BlobUI Settings instance.".to_string())?;
+    app.exit(0);
+    #[allow(unreachable_code)]
+    Ok(())
+}
+
+#[tauri::command]
 fn uninstall_blobui(app: tauri::AppHandle) -> Result<(), String> {
     let (_save, _updater) = acquire_save_and_updater_guards()?;
     let install = resolve_install_directory(&app_data_directory())?;
@@ -1505,6 +1533,44 @@ fn open_component_catalog_window(app: &tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn open_liquid_glass_catalog(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || open_liquid_glass_catalog_window(&app))
+        .await
+        .map_err(|_| "The Liquid Glass component catalog task stopped unexpectedly.".to_string())?
+}
+
+fn open_liquid_glass_catalog_window(app: &tauri::AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("liquid-glass-catalog") {
+        window.show().map_err(|error| error.to_string())?;
+        window.unminimize().map_err(|error| error.to_string())?;
+        window.set_focus().map_err(|error| error.to_string())?;
+        return Ok(());
+    }
+    let url = tauri::WebviewUrl::App("index.html?window=liquid-glass-catalog".into());
+    let window = tauri::WebviewWindowBuilder::new(app, "liquid-glass-catalog", url)
+        .title("Liquid Glass component catalog")
+        .inner_size(1120.0, 820.0)
+        .min_inner_size(880.0, 640.0)
+        .center()
+        .resizable(true)
+        .decorations(false)
+        .visible(false)
+        .on_navigation(handle_webview_navigation)
+        .on_new_window(|url, _features| {
+            handle_webview_new_window(&url);
+            tauri::webview::NewWindowResponse::Deny
+        })
+        .build()
+        .map_err(|error| format!("Could not open the Liquid Glass component catalog: {error}"))?;
+    window
+        .set_theme(Some(tauri::Theme::Dark))
+        .map_err(|error| error.to_string())?;
+    window.show().map_err(|error| error.to_string())?;
+    window.set_focus().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
 fn hide_window(app: tauri::AppHandle) -> Result<(), String> {
     enter_background(&app)
 }
@@ -1611,6 +1677,7 @@ fn load_app_state() -> Result<AppState, String> {
             .unwrap_or_default();
         has_saved_api_key = credential_exists && configured_api_state.unwrap_or(true);
         let mut settings = settings_from_data(&data);
+        hotkey::set_developer_mode(settings.developer_mode);
         themes::clear_missing_selected_theme(&settings_directory, &mut settings.theme_preset);
         (true, settings, None)
     } else {
@@ -1676,6 +1743,7 @@ fn save_settings_with_calendar_rules(
     rules: Option<calendar::Configuration>,
 ) -> Result<SaveResult, String> {
     let settings = validate_settings(settings)?;
+    hotkey::set_developer_mode(settings.developer_mode);
     let install = resolve_install_directory(&app_data_directory())?;
     let (_, data_path, css_path, credential_path) = save_paths(&install)?;
     let runtime = resolve_runtime_directory_for_install(&install)?;
@@ -2201,6 +2269,7 @@ fn apply_settings(data: &mut Value, install: &Path, settings: &SettingsDraft) {
         "sidebarResizeMode": settings.sidebar_resize_mode,
         "backgroundExperiment": settings.background_experiment,
         "fullscreenExperiment": settings.fullscreen_experiment,
+        "liquidGlassExperiment": settings.liquid_glass_experiment,
         "alwaysStartFullscreen": settings.always_start_fullscreen,
     });
     let mut codex_values = json!(settings.codex_integration);
@@ -2231,6 +2300,9 @@ fn apply_settings(data: &mut Value, install: &Path, settings: &SettingsDraft) {
             target.insert(name.clone(), value.clone());
         }
     }
+    if let Some(target) = data["settings"].as_object_mut() {
+        target.insert("developerMode".into(), json!(settings.developer_mode));
+    }
 }
 
 /// Preserve the old reader's precedence and keep unknown envelope metadata.
@@ -2251,7 +2323,8 @@ fn consolidate_legacy_settings(data: &mut serde_json::Map<String, Value>) -> boo
                 | "bannerImage"
                 | "kanbanViewStyle"
                 | "sidebarResizeMode"
-                | "backgroundExperiment" => value.is_string(),
+                | "backgroundExperiment"
+                | "liquidGlassExperiment" => value.is_string(),
                 "reducedMotion"
                 | "includeSelections"
                 | "tabHoverEffect"
@@ -2611,6 +2684,13 @@ fn validate_font_family(value: &str, label: &str) -> Result<String, String> {
     Ok(value.to_string())
 }
 
+fn developer_mode_default() -> bool {
+    resolve_install_directory(&app_data_directory())
+        .and_then(|install| resolve_runtime_directory_for_install(&install))
+        .map(|runtime| updater::is_development_runtime(&runtime))
+        .unwrap_or(false)
+}
+
 fn settings_from_data(data: &Value) -> SettingsDraft {
     let normalized = data.get("settings").unwrap_or(&Value::Null);
     let local = data
@@ -2720,6 +2800,9 @@ fn settings_from_data(data: &Value) -> SettingsDraft {
         always_start_fullscreen: read_bool(local, "alwaysStartFullscreen")
             .or_else(|| read_bool(Some(normalized), "alwaysStartFullscreen"))
             .unwrap_or(false),
+        developer_mode: read_bool(local, "developerMode")
+            .or_else(|| read_bool(Some(normalized), "developerMode"))
+            .unwrap_or_else(developer_mode_default),
         fullscreen_experiment: match read_string(local, "fullscreenExperiment")
             .or_else(|| read_string(Some(normalized), "fullscreenExperiment"))
             .as_deref()
@@ -2727,6 +2810,13 @@ fn settings_from_data(data: &Value) -> SettingsDraft {
             Some("fix-resizing") => FullscreenExperiment::FixResizing,
             Some("enable-full-screen") => FullscreenExperiment::EnableFullScreen,
             _ => FullscreenExperiment::Disabled,
+        },
+        liquid_glass_experiment: match read_string(local, "liquidGlassExperiment")
+            .or_else(|| read_string(Some(normalized), "liquidGlassExperiment"))
+            .as_deref()
+        {
+            Some("enable-liquid-glass-ui") => LiquidGlassExperiment::EnableLiquidGlassUi,
+            _ => LiquidGlassExperiment::Disabled,
         },
         sidebar_resize_mode: match read_string(local, "sidebarResizeMode")
             .or_else(|| read_string(Some(normalized), "sidebarResizeMode"))
@@ -3188,8 +3278,51 @@ fn consume_pending_launch_request_in(directory: &Path, name: &str) -> bool {
     }
 }
 
+fn await_relaunch_parent_exit() {
+    let arguments: Vec<String> = env::args().collect();
+    let Some(position) = arguments
+        .iter()
+        .position(|argument| argument == "--relaunch-after")
+    else {
+        return;
+    };
+    let Some(pid) = arguments
+        .get(position + 1)
+        .and_then(|value| value.parse::<u32>().ok())
+    else {
+        return;
+    };
+    wait_for_relaunch_parent_exit(pid);
+}
+
+#[cfg(windows)]
+fn wait_for_relaunch_parent_exit(pid: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+    };
+    unsafe {
+        let process = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if !process.is_null() {
+            WaitForSingleObject(process, 5000);
+            CloseHandle(process);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn wait_for_relaunch_parent_exit(pid: u32) {
+    for _ in 0..50 {
+        if unsafe { libc::kill(pid as i32, 0) } != 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 pub fn app_main() {
     configure_webview_profile();
+    await_relaunch_parent_exit();
     SHOW_ONBOARDING.store(
         env::args().any(|argument| argument == "--onboarding" || argument == "-n"),
         Ordering::Release,
@@ -3252,6 +3385,7 @@ pub fn app_main() {
             check_for_updates,
             apply_update,
             simulate_update,
+            restart_app,
             uninstall_blobui,
             minimize_window,
             toggle_window_fullscreen,
@@ -3262,6 +3396,7 @@ pub fn app_main() {
             record_window_size,
             clear_cache,
             open_component_catalog,
+            open_liquid_glass_catalog,
             hide_window,
             run_in_background,
             onboarding_ready,
@@ -3275,7 +3410,7 @@ pub fn app_main() {
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "component-catalog" {
+                if matches!(window.label(), "component-catalog" | "liquid-glass-catalog") {
                     return;
                 }
                 api.prevent_close();
@@ -3400,7 +3535,9 @@ impl Default for SettingsDraft {
             sidebar_resize_mode: SidebarResizeMode::Off,
             background_experiment: BackgroundExperiment::Disabled,
             fullscreen_experiment: FullscreenExperiment::Disabled,
+            liquid_glass_experiment: LiquidGlassExperiment::Disabled,
             always_start_fullscreen: false,
+            developer_mode: false,
         }
     }
 }
@@ -3660,6 +3797,38 @@ mod tests {
             let mut draft = serde_json::to_value(SettingsDraft::default()).unwrap();
             draft["backgroundExperiment"] = invalid;
             assert!(serde_json::from_value::<SettingsDraft>(draft).is_err());
+        }
+    }
+
+    #[test]
+    fn liquid_glass_experiment_defaults_and_round_trips() {
+        assert_eq!(
+            SettingsDraft::default().liquid_glass_experiment,
+            LiquidGlassExperiment::Disabled
+        );
+        let draft = SettingsDraft {
+            liquid_glass_experiment: LiquidGlassExperiment::EnableLiquidGlassUi,
+            ..SettingsDraft::default()
+        };
+        let mut data = json!({});
+        apply_settings(&mut data, Path::new("fixture"), &draft);
+        assert_eq!(data["settings"]["liquidGlassExperiment"], "enable-liquid-glass-ui");
+        assert_eq!(
+            settings_from_data(&data).liquid_glass_experiment,
+            LiquidGlassExperiment::EnableLiquidGlassUi
+        );
+        assert_eq!(
+            serde_json::from_value::<SettingsDraft>(serde_json::to_value(&draft).unwrap())
+                .unwrap()
+                .liquid_glass_experiment,
+            LiquidGlassExperiment::EnableLiquidGlassUi
+        );
+        for invalid in [json!("unknown"), json!(42), Value::Null] {
+            assert_eq!(
+                settings_from_data(&json!({"settings": {"liquidGlassExperiment": invalid}}))
+                    .liquid_glass_experiment,
+                LiquidGlassExperiment::Disabled
+            );
         }
     }
 

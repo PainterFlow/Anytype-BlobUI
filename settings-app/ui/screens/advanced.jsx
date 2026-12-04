@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  Button,
   FolderPathInput,
   SettingsGroup,
   SettingsHeading,
@@ -12,6 +11,7 @@ import {
 import { SelectPicker } from "../shared/select-picker.jsx";
 import { Tabs } from "../shared/tabs.jsx";
 import { HelpTooltip } from "../shared/help-tooltip.jsx";
+import { AdaptiveButton } from "../shared/liquid-glass-adaptive.jsx";
 
 const advancedTabs = [
   { title: "API Key", tabId: "advanced-api-tab", panelId: "advanced-api-panel" },
@@ -24,7 +24,9 @@ export function Advanced({
   releaseChannel = "release", releaseChannelDisabled = true, onReleaseChannelChange,
   backgroundExperiment = "disabled", backgroundExperimentDisabled = true, onBackgroundExperimentChange,
   fullscreenExperiment = "disabled", fullscreenExperimentDisabled = true, onFullscreenExperimentChange,
+  liquidGlassExperiment = "disabled", liquidGlassExperimentDisabled = true, onLiquidGlassExperimentChange, onLiquidGlassHelp,
   alwaysStartFullscreen = false, alwaysStartFullscreenDisabled = true, onAlwaysStartFullscreenChange,
+  developerMode = false, developerModeDisabled = true, onDeveloperModeChange,
   appSettings = {}, appSettingsActions = {},
 }) {
   const {
@@ -40,9 +42,8 @@ export function Advanced({
     onCreateBlobBackup, onImportBlobBackup, onSelectAnytypeFolder, onInstallDirectoryInput,
     onClearCache, onUninstall,
   } = appSettingsActions;
-  return <Tabs id="advanced-tabs" label="Advanced settings" items={advancedTabs}
-    selected={selectedTab} onSelect={onSelectTab} useChildPanels>
-    <SettingsSection>
+  const visibleTabs = developerMode ? advancedTabs : advancedTabs.filter(tab => tab.panelId !== "advanced-experiments-panel");
+  const apiPanel = <SettingsSection>
       <SettingsHeading id="advanced-api-heading" title="API Key" description="Configure the local API connection used by BlobUI." />
       <SettingsGroup className="settings-list advanced-fields">
         <RevealableTextField label="Anytype API key" inputAttributes={{
@@ -97,9 +98,9 @@ export function Advanced({
       </SettingsGroup>
       <p id="advanced-api-key-hint" className="accessibility-note">Enter a new key to replace the saved key. Clear the masked value to remove it.</p>
       <p id="advanced-api-error" className="field-error" role="alert" aria-live="polite" />
-    </SettingsSection>
+    </SettingsSection>;
 
-    <SettingsSection>
+  const appPanel = <SettingsSection>
       <SettingsSection aria-labelledby="updates-heading">
         <div className="section-heading">
           <div className="section-heading-title"><h2 id="updates-heading">Updates</h2></div>
@@ -110,7 +111,7 @@ export function Advanced({
               <p id="update-version" className="update-version">{updateVersionText}</p>
               <p id="update-status" className={updateStatusError ? "update-status error" : "update-status"} role="status" aria-live="polite">{updateStatusText}</p>
             </div>
-            <Button id="check-updates-button" className="banner-image-button update-check-button" disabled={checkUpdatesDisabled} onClick={onCheckUpdates}>{checkUpdatesLabel}</Button>
+            <AdaptiveButton id="check-updates-button" className="banner-image-button update-check-button" disabled={checkUpdatesDisabled} onClick={onCheckUpdates}>{checkUpdatesLabel}</AdaptiveButton>
           </div>
         </SettingsGroup>
         <div className="section-heading update-settings-heading"><p>Choose how BlobUI checks for and installs updates.</p></div>
@@ -131,10 +132,10 @@ export function Advanced({
         <SettingsHeading id="backup-heading" title="Backup and import" />
         <SettingsGroup className="settings-list app-backup-box">
           <SettingsRow className="settings-row app-backup-row" label="Export settings" description="Create a dated copy of the complete BlobUI folder, including settings and calculations." descriptionAttributes={{ className: "app-backup-description" }}>
-            <Button id="create-blob-backup-button" className="banner-image-button blob-backup-button" disabled={backupActionsDisabled} onClick={onCreateBlobBackup}>Export</Button>
+            <AdaptiveButton id="create-blob-backup-button" className="banner-image-button blob-backup-button" disabled={backupActionsDisabled} onClick={onCreateBlobBackup}>Export</AdaptiveButton>
           </SettingsRow>
           <SettingsRow className="settings-row app-backup-row" label="Import settings">
-            <Button id="import-blob-backup-button" className="banner-image-button blob-backup-button" disabled={backupActionsDisabled} onClick={onImportBlobBackup}>Import</Button>
+            <AdaptiveButton id="import-blob-backup-button" className="banner-image-button blob-backup-button" disabled={backupActionsDisabled} onClick={onImportBlobBackup}>Import</AdaptiveButton>
           </SettingsRow>
         </SettingsGroup>
         <p id="blob-backup-status" className={blobBackupStatusError ? "update-status blob-backup-status error" : "update-status blob-backup-status"} role="status" aria-live="polite">{blobBackupStatusText}</p>
@@ -166,18 +167,28 @@ export function Advanced({
             <Switch id="always-start-fullscreen" label="Always start in fullscreen" className="native-accent-control settings-row compact-switch-row" inputAttributes={{"aria-label":"Always start in fullscreen"}} checked={alwaysStartFullscreen} disabled={alwaysStartFullscreenDisabled} onChange={checked => onAlwaysStartFullscreenChange?.(checked)} />
           </SettingsRow>}
           <SettingsRow className="native-accent-control settings-row accessibility-row" label="Clear Cache">
-            <Button id="clear-cache-button" className="banner-image-button clear-cache-button" disabled={clearCacheDisabled} onClick={onClearCache}>Clear Cache</Button>
+            <AdaptiveButton id="clear-cache-button" className="banner-image-button clear-cache-button" disabled={clearCacheDisabled} onClick={onClearCache}>Clear Cache</AdaptiveButton>
           </SettingsRow>
         </SettingsGroup>
         <SettingsGroup className="settings-list app-uninstall-box">
           <SettingsRow className="settings-row app-backup-row" label="Uninstall BlobUI">
-            <Button id="uninstall-button" className="banner-image-button danger-button uninstall-button" disabled={uninstallDisabled} onClick={onUninstall}>Uninstall</Button>
+            <AdaptiveButton id="uninstall-button" className="banner-image-button danger-button uninstall-button" destructive disabled={uninstallDisabled} onClick={onUninstall}>Uninstall</AdaptiveButton>
           </SettingsRow>
         </SettingsGroup>
         <p id="updater-settings-error" className="field-error" role="alert" aria-live="polite">{updaterSettingsError}</p>
       </SettingsSection>
-    </SettingsSection>
-    <SettingsSection aria-labelledby="experiments-heading">
+      <SettingsSection aria-labelledby="ultra-advanced-heading">
+        <SettingsHeading id="ultra-advanced-heading" title="Ultra Advanced" />
+        <SettingsGroup>
+          <SettingsRow className="native-accent-control settings-row accessibility-row">
+            <span className="experiment-label-copy"><span>Enable Developer Mode</span><HelpTooltip label="Enable Developer Mode help" text="Beware of issues, enabling developer mode on it's own shouldn't do anything harmfull." /></span>
+            <Switch id="developer-mode" label="Enable Developer Mode" className="native-accent-control settings-row compact-switch-row" inputAttributes={{ "aria-label": "Enable Developer Mode" }} checked={developerMode} disabled={developerModeDisabled} onChange={checked => onDeveloperModeChange?.(checked)} />
+          </SettingsRow>
+        </SettingsGroup>
+      </SettingsSection>
+    </SettingsSection>;
+
+  const experimentsPanel = <SettingsSection aria-labelledby="experiments-heading">
 
       <div className="section-heading">
         <h2 id="experiments-heading">Experiments</h2>
@@ -208,7 +219,18 @@ export function Advanced({
               { value: "enable-full-screen", label: "Enable Full Screen" },
             ]} />
         </SettingsRow>
+        <SettingsRow className="native-accent-control settings-row accessibility-row">
+          <span className="experiment-label-copy"><span>Liquid Glass Glisse UI</span><HelpTooltip label="Liquid Glass Glisse UI help" text="Enables experimental Liquid Glass UI with Glisse. It applies after restarting BlobUI; expect visual glitches while the experiment evolves." /></span>
+          <SelectPicker id="liquid-glass-experiment" label="Liquid Glass Glisse UI" value={liquidGlassExperiment}
+            disabled={liquidGlassExperimentDisabled} descriptionId="experiments-warning" onChange={onLiquidGlassExperimentChange}
+            options={[
+              { value: "disabled", label: "Disabled" },
+              { value: "enable-liquid-glass-ui", label: "Enable Liquid Glass UI" },
+            ]} />
+        </SettingsRow>
       </SettingsGroup>
-    </SettingsSection>
-  </Tabs>;
+    </SettingsSection>;
+  const panels = developerMode ? [apiPanel, appPanel, experimentsPanel] : [apiPanel, appPanel];
+  return <Tabs id="advanced-tabs" label="Advanced settings" items={visibleTabs}
+    selected={Math.min(selectedTab, visibleTabs.length - 1)} onSelect={onSelectTab} useChildPanels>{panels}</Tabs>;
 }

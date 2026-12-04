@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useScrollbar } from "../shared/use-scrollbar.js";
 import { createModalController } from "../shared/modal-controller.js";
 import { attachMarkdownImages, attachVideoPlayer, destroyMarkdownImages, destroyVideoPlayers, loadMarkdownImage, loadMarkdownVideo, mediaAliases, parseMediaManifest, renderMarkdown } from "../services/markdown-service.js";
+import { AdaptiveButton } from "../shared/liquid-glass-adaptive.jsx";
 const imageCache = new Map();
 let mediaManifestPromise;
 
@@ -112,11 +113,11 @@ export function DeveloperGuideReader({ visible = false }) {
     <main ref={contentRef} id="documentation-content" className="documentation-content" aria-label="Developer guide" tabIndex={-1}>
       {loadError ? <div id="documentation-load-error" className="documentation-load-error" role="alert">
         <p>Dev Guide could not be loaded.</p>
-        <button id="documentation-retry" type="button" className="banner-image-button" onClick={() => {
+        <AdaptiveButton id="documentation-retry" type="button" className="banner-image-button" onClick={() => {
           setPayload(null);
           setLoadError(false);
           setAttempt(value => value + 1);
-        }}>Try again</button>
+        }}>Try again</AdaptiveButton>
       </div> : payload ? <MarkdownView id="documentation-article" className="documentation-article dev-guide-article markdown-content"
         aria-label="Developer guide" markdown={payload.markdown} images={payload.images} videos={payload.videos} />
         : <p className="documentation-article-loading" role="status">Loading Dev Guide…</p>}

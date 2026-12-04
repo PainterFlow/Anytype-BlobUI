@@ -108,7 +108,14 @@ export function CalculationEditor({ controller }) {
       <div className="formula-variable-actions">
         <SelectPicker key={viewKey} menuId="formula-property-options" label={current.pendingProperty ? "Choose aggregation" : "Insert property"}
           caption={current.pendingProperty ? "Choose aggregation" : "Insert property"}
-          rootClassName="formula-property-picker" inactive={!current.sourceMode}
+          rootClassName="formula-property-picker" inactive={false}
+          beforeOpen={event => {
+            if (current.sourceMode) return true;
+            if (event?.type === "keydown") return false;
+            controller.toggleCalculatorSource();
+            window.setTimeout(() => document.querySelector(".formula-property-picker .kanban-select-trigger")?.click(), 0);
+            return false;
+          }}
           disabled={current.locked} preservePointerFocus restoreFocusOnSelect={false}
           emptyMessage="No number or boolean properties in this view"
           options={current.pendingProperty

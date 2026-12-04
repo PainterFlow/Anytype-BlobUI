@@ -1,0 +1,2182 @@
+:root[data-liquid-glass="enabled"] {
+  --lg-foreground: var(--text);
+  --lg-muted: var(--text-secondary);
+  --lg-glass: color-mix(in srgb, var(--input-bg) 58%, transparent);
+  --lg-glass-active: color-mix(in srgb, var(--active) 76%, transparent);
+  --lg-field-glass: color-mix(in srgb, var(--input-bg) 46%, transparent);
+  --lg-field-glass-active: color-mix(in srgb, var(--active) 72%, transparent);
+  --lg-field-saturate: 1.55;
+  --lg-field-gain: 1.04;
+  --lg-field-shine: .045;
+  --lg-field-outline: color-mix(in srgb, var(--text) 10%, transparent);
+  --lg-field-shade: rgb(0 0 0 / .24);
+  --lg-field-inner: transparent;
+  --lg-surface: color-mix(in srgb, var(--input-bg) 58%, transparent);
+  --lg-surface-edge: color-mix(in srgb, var(--text) 15%, transparent);
+  --lg-edge: color-mix(in srgb, var(--text) 11%, transparent);
+  --lg-drop: rgb(0 0 0 / .2);
+  --lg-highlight: color-mix(in srgb, var(--text) 10%, transparent);
+  --lg-hover: var(--hover);
+  --lg-selection: var(--active);
+  --lg-fill: var(--accent);
+  --lg-on: var(--accent);
+  --lg-ring: color-mix(in srgb, var(--text) 35%, transparent);
+  --lg-track: color-mix(in srgb, var(--text-secondary) 28%, transparent);
+  --lg-rail: color-mix(in srgb, var(--text-secondary) 24%, transparent);
+  --lg-segment-thumb: color-mix(in srgb, var(--active) 88%, transparent);
+  --lg-segment-label: var(--text);
+  --lg-segment-lens: color-mix(in srgb, var(--text) 5%, transparent);
+  --lg-tab-selection: color-mix(in srgb, var(--active) 88%, transparent);
+  --lg-tab-well: color-mix(in srgb, var(--active) 76%, transparent);
+  --lg-separator: var(--line);
+  --lg-shadow: rgb(0 0 0 / .38);
+  --lg-blur: 18px;
+  --lg-rim-shine: .055;
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--text-secondary);
+  background-color: var(--lg-field-glass);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button::before {
+  content: none;
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button[aria-expanded="true"] {
+  color: var(--text);
+  background-color: var(--lg-field-glass-active);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.save-button.lg-button,
+:root[data-liquid-glass="enabled"] .sidebar-action.update-now-button.lg-button,
+:root[data-liquid-glass="enabled"] .sidebar-action.save-button.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .sidebar-action.update-now-button.lg-button:hover:not(:disabled) {
+  color: var(--accent);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.restart-button.lg-button,
+:root[data-liquid-glass="enabled"] .sidebar-action.restart-button.lg-button:hover:not(:disabled) {
+  color: var(--color-red);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.log-button.lg-button[data-severity="error"],
+:root[data-liquid-glass="enabled"] .sidebar-action.log-button.lg-button[data-severity="error"]:hover:not(:disabled) {
+  color: var(--color-red);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.log-button.lg-button[data-severity="warning"],
+:root[data-liquid-glass="enabled"] .sidebar-action.log-button.lg-button[data-severity="warning"]:hover:not(:disabled) {
+  color: var(--color-yellow);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.discard-button.lg-button:hover:not(:disabled) {
+  color: var(--color-red);
+}
+
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-liquid-glass="enabled"] .log-popup.lg-glass,
+:root[data-liquid-glass="enabled"] .help-popup.lg-glass {
+  border: 0;
+  background-color: var(--lg-surface);
+  box-shadow: inset 0 0 0 .5px var(--lg-surface-edge), 0 12px 32px var(--lg-shadow);
+}
+
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button,
+:root[data-liquid-glass="enabled"] .help-item.lg-button,
+:root[data-liquid-glass="enabled"] .help-credit.lg-button {
+  justify-content: flex-start;
+  width: 100%;
+  color: var(--text);
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-liquid-glass="enabled"] .help-item.lg-button .lg-drawn,
+:root[data-liquid-glass="enabled"] .help-credit.lg-button .lg-drawn {
+  display: none;
+}
+
+:root[data-liquid-glass="enabled"] .help-item.lg-button {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 9px;
+  border-radius: 8px;
+}
+
+:root[data-liquid-glass="enabled"] .help-item.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .help-item.lg-button:focus-visible {
+  background-color: var(--active);
+}
+
+:root[data-liquid-glass="enabled"] .help-item.lg-button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-liquid-glass="enabled"] .help-credit.lg-button,
+:root[data-liquid-glass="enabled"] .help-credit.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .help-credit.lg-button:focus-visible {
+  width: auto;
+  height: auto;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: #777;
+  background-color: transparent;
+  font-size: 11px;
+  line-height: 15px;
+  text-align: left;
+}
+
+:root[data-liquid-glass="enabled"] .help-credit.lg-button:hover:not(:disabled) {
+  color: #999;
+}
+
+:root[data-liquid-glass="enabled"] .copy-logs.lg-button,
+:root[data-liquid-glass="enabled"] .clear-logs.lg-button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+:root[data-liquid-glass="enabled"] .copy-logs.lg-button > svg,
+:root[data-liquid-glass="enabled"] .clear-logs.lg-button > svg {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-tabs.lg-tab-bar {
+  --lg-tab-width: 136px;
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin: -8px auto 28px;
+  border-bottom: 0;
+  overflow: visible;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-tabs.lg-tab-bar::after {
+  content: none;
+}
+
+:root[data-liquid-glass="enabled"] .kanban-select-trigger.lg-button {
+  min-width: 100px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--text);
+  background-color: color-mix(in srgb, var(--input-bg) 34%, transparent);
+  font-size: 16px;
+  line-height: 22px;
+}
+
+:root[data-liquid-glass="enabled"] .kanban-select-trigger.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .kanban-select-trigger.lg-button[aria-expanded="true"] {
+  background-color: color-mix(in srgb, var(--active) 64%, transparent);
+}
+
+:root[data-liquid-glass="enabled"] .neutral-icon-button.lg-button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--text-secondary);
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu.lg-glass {
+  --lg-blur: 24px;
+  padding: 4px;
+  border: 0;
+  border-radius: 12px;
+  background-color: color-mix(in srgb, var(--input-bg) 52%, transparent);
+  box-shadow: inset 0 0 0 .5px var(--lg-surface-edge), 0 14px 36px var(--lg-shadow);
+  transform-origin: right top;
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu.lg-glass[data-side="top"] {
+  transform-origin: right bottom;
+}
+
+:root[data-liquid-glass="enabled"] .kanban-select-menu.lg-glass {
+  transform: translateY(-3px) scale(.96);
+  transition: opacity 150ms ease-out, transform 150ms cubic-bezier(.2, .8, .2, 1), --page-scrollbar-color .15s ease;
+}
+
+:root[data-liquid-glass="enabled"] .kanban-select-menu.lg-glass[data-state="open"] {
+  transform: translateY(0) scale(1);
+}
+
+:root[data-liquid-glass="enabled"] .kanban-select-menu.lg-glass[data-state="closing"] {
+  transform: translateY(-2px) scale(.97);
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: transparent;
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option[aria-selected="true"] {
+  background: transparent;
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text);
+}
+
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option[aria-selected="true"] > svg {
+  color: var(--text);
+  opacity: 1;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-selector-field {
+  background: transparent;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-selector-field .lg-input {
+  --lg-control-size: 48px;
+  max-width: none;
+  border-radius: 18px;
+  font-size: 16px;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-selector-field .lg-input input {
+  min-height: 48px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-selector-field > .selector-arrow {
+  z-index: 2;
+}
+
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button,
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-glass {
+  color: var(--text);
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button .lg-drawn,
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-glass .lg-drawn {
+  display: none;
+}
+
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button {
+  height: auto;
+  min-height: 56px;
+  padding: 12px;
+  border-radius: 10px;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button:focus-visible,
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button[data-active="true"],
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-glass[data-active="true"] {
+  background-color: color-mix(in srgb, var(--active) 72%, transparent);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button:disabled {
+  opacity: .45;
+}
+
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider {
+  --lg-slider-height: 32px;
+  height: var(--lg-slider-height);
+  margin: 0 0 4px;
+}
+
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider input {
+  height: var(--lg-slider-height);
+}
+
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider .lg-slider-track {
+  inset-block-start: calc(var(--lg-slider-height) / 2 + 1px);
+}
+
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider .lg-slider-thumb {
+  top: calc((var(--lg-slider-height) - 40px) / 2);
+}
+
+:root[data-liquid-glass="enabled"] .native-accent-control > .lg-switch {
+  margin-left: auto;
+}
+
+:root[data-liquid-glass="enabled"] .banner-image-button.lg-button {
+  --lg-control-size: 48px;
+  --lg-control-pad: 18px;
+  --lg-control-font: 16px;
+  min-height: 48px;
+  color: var(--text);
+}
+
+:root[data-liquid-glass="enabled"] .banner-reset-button.lg-button {
+  --lg-control-size: 36px;
+  --lg-control-pad: 10px;
+  --lg-control-font: 13px;
+  min-height: 36px;
+  color: var(--text-secondary);
+  background-color: color-mix(in srgb, var(--input-bg) 24%, transparent);
+}
+
+:root[data-liquid-glass="enabled"] .update-check-button.lg-button,
+:root[data-liquid-glass="enabled"] .blob-backup-button.lg-button,
+:root[data-liquid-glass="enabled"] .clear-cache-button.lg-button,
+:root[data-liquid-glass="enabled"] .uninstall-button.lg-button {
+  --lg-control-size: 40px;
+  --lg-control-pad: 16px;
+  --lg-control-font: 15px;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 20px;
+  line-height: 20px;
+}
+
+:root[data-liquid-glass="enabled"] .danger-button.lg-button[data-destructive] {
+  --lg-button-fill: color-mix(in srgb, var(--lg-destructive) 58%, transparent);
+  color: #fff !important;
+  background-color: var(--lg-button-fill) !important;
+  background-image: var(--lg-rim, none) !important;
+}
+
+:root[data-liquid-glass="enabled"] .danger-button.lg-button[data-destructive]:hover:not(:disabled) {
+  color: #fff !important;
+  background-color: color-mix(in srgb, var(--lg-button-fill) 88%, #fff) !important;
+  background-image: var(--lg-rim, none) !important;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-tabs.lg-tab-bar > .lg-tab-bar-glass {
+  background-image: none !important;
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--text) 8%, transparent), 0 1px 2px rgb(0 0 0 / .12) !important;
+}
+
+:root[data-liquid-glass="enabled"] .advanced-tabs.lg-tab-bar .lg-tab {
+  flex: none;
+  min-width: 0;
+  padding: 0;
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+
+:root[data-liquid-glass="enabled"] .codex-space-bottom {
+  grid-template-columns: max-content minmax(0, 1fr) 62px minmax(104px, 168px) minmax(104px, 168px);
+}
+
+:root[data-liquid-glass="enabled"] .codex-files-switch {
+  width: 62px;
+}
+
+/* Stable Liquid Glass controls */
+:root[data-liquid-glass="enabled"] .lg-button {
+  --lg-press-stretch: none;
+}
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button,
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button[data-morphing] {
+  justify-content: flex-start;
+  overflow: visible;
+}
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button,
+:root[data-liquid-glass="enabled"] .help-item.lg-button,
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button,
+:root[data-liquid-glass="enabled"] .neutral-icon-button.lg-button,
+:root[data-liquid-glass="enabled"] .copy-logs.lg-button,
+:root[data-liquid-glass="enabled"] .clear-logs.lg-button {
+  --lg-press-stretch: none;
+  --lg-press-translate: none;
+}
+
+/* Glisse text inputs inside the existing settings rows */
+:root[data-liquid-glass="enabled"] .lg-input {
+  min-width: 0;
+}
+:root[data-liquid-glass="enabled"] .input-field .lg-input:not(.liquid-glass-combobox),
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input,
+:root[data-liquid-glass="enabled"] .install-directory-input-row .lg-input,
+:root[data-liquid-glass="enabled"] .connection-fields .lg-input,
+:root[data-liquid-glass="enabled"] .color-editor .lg-input {
+  height: 48px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--lg-field-glass) 66%, transparent);
+}
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input {
+  flex: 1;
+  width: auto;
+  max-width: none;
+  height: 46px;
+}
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input input {
+  height: 100%;
+}
+:root[data-liquid-glass="enabled"] .read-only-text-input.lg-input input,
+:root[data-liquid-glass="enabled"] .color-text-input.lg-input input {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Liquid Glass surfaces and picker motion */
+:root[data-liquid-glass="enabled"] .log-popup,
+:root[data-liquid-glass="enabled"] .help-popup {
+  border: 0;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--lg-surface) 72%, transparent);
+  box-shadow: 0 20px 54px rgb(0 0 0 / 0.42), inset 0 0 0 .5px var(--lg-edge), inset 0 1px 0 rgb(255 255 255 / 0.10);
+  -webkit-backdrop-filter: blur(28px) saturate(1.55);
+  backdrop-filter: blur(28px) saturate(1.55);
+}
+:root[data-liquid-glass="enabled"] .logs-popup,
+:root[data-liquid-glass="enabled"] .help-popup {
+  overflow: hidden;
+}
+:root[data-liquid-glass="enabled"] .advanced-selector-menu.selector-menu {
+  --lg-blur: 26px;
+  --lg-saturate: 1.7;
+  border: 0;
+  background: color-mix(in srgb, var(--lg-surface) 68%, transparent);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.40), inset 0 0 0 .5px var(--lg-edge), inset 0 1px 0 rgb(255 255 255 / 0.10);
+}
+:root[data-liquid-glass="enabled"] .advanced-selector-menu.selector-menu[data-state="opening"] {
+  transform: translateY(-5px) scale(0.72);
+  filter: blur(5px);
+}
+:root[data-liquid-glass="enabled"] .advanced-selector-menu.selector-menu[data-state="open"] {
+  transition-timing-function: cubic-bezier(0.18, 1.22, 0.28, 1);
+}
+
+/* Remove legacy input shells when the inner control is real Glisse. */
+:root[data-liquid-glass="enabled"] .visibility-field,
+:root[data-liquid-glass="enabled"] .copy-text-field {
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+}
+:root[data-liquid-glass="enabled"] .visibility-field:has(input:not(:disabled):is(:hover, :focus)) {
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] .visibility-field .visibility-toggle {
+  display: none;
+}
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input,
+:root[data-liquid-glass="enabled"] .copy-text-field .lg-input {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+  height: 48px;
+}
+:root[data-liquid-glass="enabled"] .input-field .lg-input input,
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input input,
+:root[data-liquid-glass="enabled"] .copy-text-field .lg-input input,
+:root[data-liquid-glass="enabled"] .color-editor .lg-input input {
+  width: auto;
+  max-width: none;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] .input-field .lg-input,
+:root[data-liquid-glass="enabled"] .color-text-input.lg-input {
+  width: min(54%, 420px);
+  max-width: 420px;
+  padding-inline: 14px;
+}
+:root[data-liquid-glass="enabled"] .visibility-field .lg-input {
+  width: 100%;
+  padding-inline: 14px;
+}
+
+/* True Glisse combobox fields used for single-choice pickers. */
+:root[data-liquid-glass="enabled"] .glisse-picker-root .lg-combobox {
+  width: 100%;
+  max-width: 420px;
+}
+:root[data-liquid-glass="enabled"] .glisse-picker-root .lg-combobox-field.lg-input {
+  height: 32px;
+  border-radius: 10px;
+  background-color: color-mix(in srgb, var(--input-bg) 34%, transparent);
+}
+:root[data-liquid-glass="enabled"] .advanced-row .glisse-picker-root .lg-combobox {
+  width: min(54%, 420px);
+  margin-left: auto;
+}
+:root[data-liquid-glass="enabled"] .glisse-picker-root .lg-combobox-field input {
+  font-size: 14px;
+}
+
+/* Rich multi-select menus mimic Glisse combobox cards instead of the legacy opaque menu. */
+:root[data-liquid-glass="enabled"] .selector-menu.lg-glass,
+:root[data-liquid-glass="enabled"] .advanced-selector-menu.selector-menu {
+  --lg-blur: 12px;
+  padding: 6px;
+  border: 0;
+  border-radius: 20px;
+  background-color: rgb(34 34 34 / .52);
+  -webkit-backdrop-filter: blur(12px) saturate(1.5) !important;
+  backdrop-filter: blur(12px) saturate(1.5) !important;
+  box-shadow: inset 0 0 0 .5px var(--lg-edge), 0 12px 40px var(--lg-shadow) !important;
+}
+:root[data-liquid-glass="enabled"][data-theme="light"] .selector-menu.lg-glass,
+:root[data-liquid-glass="enabled"][data-theme="light"] .advanced-selector-menu.selector-menu {
+  background-color: rgb(248 248 248 / .58);
+}
+:root[data-liquid-glass="enabled"] .selector-menu .kanban-select-option {
+  border-radius: 14px;
+}
+
+/* Keep row content visible during presses and make icon-only controls mechanically stable. */
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button,
+:root[data-liquid-glass="enabled"] .catalog-list-row.lg-button[data-morphing] {
+  overflow: visible !important;
+  --lg-press-scale: none;
+}
+:root[data-liquid-glass="enabled"] .sidebar-action.lg-button {
+  width: 32px;
+  height: 32px;
+  --lg-press-scale: none;
+}
+
+/* Hue is a spectrum, not the accent fill. */
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider .lg-slider-track {
+  background: linear-gradient(90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+:root[data-liquid-glass="enabled"] .hue-slider.lg-slider .lg-slider-fill {
+  background: transparent;
+}
+
+/* Experiment shell: Glisse sidebar + transparent toolbar, not the legacy reskin. */
+:root[data-liquid-glass="enabled"] .window-titlebar {
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] .window-titlebar::before,
+:root[data-liquid-glass="enabled"] .window-title {
+  display: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell {
+  height: calc(100vh - 36px);
+  min-height: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+:root[data-liquid-glass="enabled"] .liquid-sidebar-heading {
+  font-size: 14px;
+  font-weight: 650;
+}
+:root[data-liquid-glass="enabled"] .liquid-nav-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--text-secondary);
+}
+:root[data-liquid-glass="enabled"] .liquid-nav-icon svg {
+  width: 18px;
+  height: 18px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-inset {
+  min-height: 0;
+  background: var(--bg);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar {
+  position: absolute;
+  z-index: 12;
+  top: 7px;
+  left: 14px;
+  right: 14px;
+  min-height: 42px;
+  padding: 0;
+  background: transparent;
+  pointer-events: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar > * {
+  pointer-events: auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-title {
+  padding-left: 2px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-scroll {
+  min-height: 0;
+  background: var(--bg);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .main-content {
+  display: block;
+  width: auto;
+  min-height: 100%;
+  overflow: visible;
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .page-content {
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-content {
+  padding-top: 18px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .page-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+/* Sections are sidebar children in the experiment, so the in-page segmented strips are removed. */
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .advanced-tabs,
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .advanced-tabs.lg-tab-bar {
+  display: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-modal .log-heading-actions {
+  position: absolute;
+  top: 12px;
+  right: 44px;
+  display: flex;
+  gap: 6px;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-modal .log-entries {
+  max-height: min(480px, 62vh);
+  margin-top: 8px;
+  overflow-y: auto;
+}
+:root[data-liquid-glass="enabled"] .window-controls {
+  margin-left: auto;
+}
+
+/* Glisse overlay compatibility: legacy backdrops are only open-state carriers. */
+:root[data-liquid-glass="enabled"] .liquid-glass-modal-host {
+  display: none !important;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.confirm-dialog {
+  --lg-dialog-width: 440px;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.formula-calculator-dialog {
+  --lg-modal-width: min(860px, calc(100vw - 64px));
+  --lg-modal-height: min(760px, calc(100vh - 64px));
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog {
+  --lg-modal-width: 720px;
+  --lg-modal-height: min(760px, calc(100vh - 64px));
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog {
+  --lg-modal-width: 480px;
+  --lg-modal-height: min(680px, calc(100vh - 64px));
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.help-error-dialog {
+  --lg-modal-width: 440px;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog .confirm-close.lg-button {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 14px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog .restart-confirm-close.lg-button {
+  right: auto;
+  left: 14px;
+}
+:root[data-liquid-glass="enabled"] .liquid-menu-check {
+  display: inline-block;
+  width: 16px;
+  color: var(--accent);
+}
+
+:root[data-liquid-glass="enabled"] .liquid-settings-shell {
+  height: 100vh;
+  min-height: 100vh;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar {
+  --lg-sidebar-glass: color-mix(in srgb, color-mix(in srgb, var(--bg) 91%, black) 84%, transparent);
+  --lg-highlight: color-mix(in srgb, var(--text) 8%, transparent);
+  --lg-selection: color-mix(in srgb, var(--text) 12%, transparent);
+  --lg-sidebar-selection: color-mix(in srgb, var(--text) 12%, transparent);
+  --lg-sidebar-icon: color-mix(in srgb, var(--text) 72%, transparent);
+  overflow: visible;
+  padding: 0 0 8px 8px;
+  padding-inline-end: 24px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-panel.lg-glass {
+  top: 0;
+  max-height: 100vh;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-content {
+  padding-top: 46px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-menu-button > svg,
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-menu-sub-button > svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--lg-sidebar-icon);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-menu-button[data-active] > svg,
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-menu-sub-button[data-active] > svg {
+  color: var(--text);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-menu-button,
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-menu-sub-button {
+  overflow: hidden;
+  pointer-events: auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-menu-button > span:last-child,
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-menu-sub-button > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar > .sidebar-resizer {
+  pointer-events: auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-inset {
+  height: 100vh;
+  min-height: 0;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar {
+  top: 4px;
+  left: 12px;
+  right: 12px;
+  z-index: 24;
+  min-height: 40px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-slot:has(.liquid-toolbar-location) {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-location {
+  max-width: min(44vw, 520px);
+  overflow: hidden;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 40px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-scroll {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-content {
+  padding-top: 52px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #save-button { color: var(--accent); }
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #discard-button:hover:not(:disabled),
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #restart-button { color: var(--color-red); }
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #update-now-button { color: #de50de; }
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #log-button[data-severity="error"],
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #window-close { color: var(--color-red); }
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #log-button[data-severity="warning"] { color: var(--color-yellow); }
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item > svg {
+  flex: none;
+  transform: none !important;
+}
+
+:root[data-liquid-glass="enabled"] .liquid-logs-panel {
+  position: absolute;
+  z-index: 30;
+  top: 48px;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 28px));
+  max-height: min(560px, calc(100vh - 68px));
+  padding: 14px;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 .5px var(--lg-edge), 0 18px 52px var(--lg-shadow);
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-panel[hidden] { display: none; }
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .log-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .log-heading h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 22px;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .log-heading-actions {
+  display: flex;
+  gap: 6px;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .log-entries {
+  min-height: 120px;
+  max-height: 460px;
+  margin: 0;
+  overflow-y: auto;
+}
+
+:root[data-liquid-glass="enabled"] .lg-dialog.confirm-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.help-error-dialog {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: clip;
+  background: none;
+  box-shadow: none;
+  animation: none;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.confirm-dialog:not([open]),
+:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog:not([open]),
+:root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog:not([open]),
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog:not([open]),
+:root[data-liquid-glass="enabled"] .lg-dialog.help-error-dialog:not([open]) {
+  display: none;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.confirm-dialog[open],
+:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog[open],
+:root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog[open],
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog[open],
+:root[data-liquid-glass="enabled"] .lg-dialog.help-error-dialog[open] {
+  display: grid;
+  place-items: center;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-track,
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+:root[data-liquid-glass="enabled"] .visibility-field {
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] .visibility-field:has(input:not(:disabled):is(:hover, :focus)) {
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] .visibility-field > .lg-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:root[data-liquid-glass="enabled"] .visibility-field .visibility-toggle.lg-button {
+  display: inline-flex;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  opacity: 1;
+  pointer-events: auto;
+}
+:root[data-liquid-glass="enabled"] .visibility-field .visibility-toggle.lg-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+:root[data-liquid-glass="enabled"] .glisse-picker-root .lg-select {
+  width: 100%;
+  max-width: 100%;
+}
+:root[data-liquid-glass="enabled"] .glisse-picker-root .lg-select select {
+  width: 100%;
+}
+
+/* Uniform toolbar control sizing: every standalone item is a 32px circle, group rows align. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item {
+  min-width: 32px;
+  height: 32px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item > svg {
+  width: 17px;
+  height: 17px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-menu > .lg-button {
+  width: 32px;
+  height: 32px;
+}
+
+/* Read-only combobox based selects look like the Glisse select: no text cursor, centered chevron. */
+:root[data-liquid-glass="enabled"] .liquid-readonly-select input {
+  cursor: default;
+  caret-color: transparent;
+  user-select: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-readonly-select input::selection {
+  background: transparent;
+}
+
+/* Combobox dropdown rows: icon, aligned checkmark column, muted space suffix. */
+:root[data-liquid-glass="enabled"] .liquid-combobox-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+:root[data-liquid-glass="enabled"] .liquid-combobox-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-combobox-icon svg,
+:root[data-liquid-glass="enabled"] .liquid-combobox-icon img {
+  width: 16px;
+  height: 16px;
+}
+:root[data-liquid-glass="enabled"] .liquid-combobox-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-liquid-glass="enabled"] .liquid-combobox-space {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* Logs panel: real Glisse buttons, not oversized icons. */
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .log-heading-actions .lg-button {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 50%;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item {
+  border-radius: 50%;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .log-heading-actions .lg-button > svg {
+  width: 15px;
+  height: 15px;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-panel #clear-logs {
+  color: var(--color-red);
+}
+
+/* ---- Round 2 polish ---- */
+
+/* Modal close buttons: real liquid-glass circular buttons with a properly sized X. */
+:root[data-liquid-glass="enabled"] .lg-dialog .confirm-close.lg-button,
+:root[data-liquid-glass="enabled"] .lg-dialog .restart-confirm-close.lg-button {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 50%;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog .confirm-close.lg-button svg,
+:root[data-liquid-glass="enabled"] .lg-dialog .restart-confirm-close.lg-button svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+/* The liquid keybind editor rows use legacy styling again; nothing to override here. */
+
+/* What's New navigation: centered arrow pair with breathing room above the dialog edge. */
+:root[data-liquid-glass="enabled"] .release-notes-dialog .release-notes-navigation {
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 0 4px;
+}
+:root[data-liquid-glass="enabled"] .release-notes-dialog .release-notes-navigation::before,
+:root[data-liquid-glass="enabled"] .release-notes-dialog .release-notes-navigation::after {
+  display: none;
+}
+:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0;
+}
+:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button svg {
+  width: 18px;
+  height: 18px;
+}
+:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button[hidden] {
+  display: inline-flex;
+}
+
+/* Dev guide: never scroll horizontally inside the liquid modal. */
+:root[data-liquid-glass="enabled"] .documentation-dialog .documentation-content,
+:root[data-liquid-glass="enabled"] .documentation-dialog .lg-modal-body,
+:root[data-liquid-glass="enabled"] .documentation-dialog {
+  overflow-x: hidden;
+}
+:root[data-liquid-glass="enabled"] .documentation-dialog pre,
+:root[data-liquid-glass="enabled"] .documentation-content pre {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Uninstall destructive button: brighter than the dimmed legacy red. */
+:root[data-liquid-glass="enabled"] #uninstall-button.lg-button,
+:root[data-liquid-glass="enabled"] .uninstall-confirm-button.lg-button,
+:root[data-liquid-glass="enabled"] .lg-button[data-liquid-destructive="true"] {
+  color: #ff6b61;
+  --lg-rim: color-mix(in srgb, #ff6b61 34%, transparent);
+}
+:root[data-liquid-glass="enabled"] #uninstall-button.lg-button:hover,
+:root[data-liquid-glass="enabled"] .uninstall-confirm-button.lg-button:hover {
+  color: #ff8577;
+}
+
+/* Visibility (spoiler) toggle: slightly larger eye icon in liquid mode. */
+:root[data-liquid-glass="enabled"] .visibility-field .visibility-toggle.lg-button > svg {
+  width: 19px;
+  height: 19px;
+}
+
+
+/* Full-size list views: compact controls live inline; the toolbar copies are separate. */
+:root[data-liquid-glass="enabled"] .list-view-toolbar .lg-input-shell {
+  max-width: 260px;
+}
+:root[data-liquid-glass="enabled"] .list-view-toolbar .filter-picker-button.lg-button > svg,
+:root[data-liquid-glass="enabled"] .list-view-toolbar .kanban-select-trigger.lg-button > svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---- Round 2: toolbar slot + credits + misc ---- */
+
+/* The list-view control slot sits left of the centered location title. */
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-slot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-slot:empty {
+  display: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .lg-input-shell {
+  width: 180px;
+  max-width: 180px;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .liquid-reload-button.lg-button {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  max-width: 32px;
+  padding: 0;
+  border-radius: 50%;
+  flex: 0 0 32px;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .liquid-reload-button.lg-button > svg {
+  width: 20px;
+  height: 20px;
+}
+/* When relocated, list toolbars no longer reserve space inside the page. */
+:root[data-liquid-glass="enabled"] .liquid-list-toolbar-source[hidden] {
+  display: none;
+}
+
+/* Liquid list search bars: compact glisse search field in page-level toolbars. */
+:root[data-liquid-glass="enabled"] .formula-toolbar .liquid-glass-search,
+:root[data-liquid-glass="enabled"] .formula-toolbar .lg-input-shell {
+  max-width: 240px;
+}
+:root[data-liquid-glass="enabled"] .formula-toolbar .liquid-reload-button.lg-button {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  max-width: 32px;
+  padding: 0;
+  border-radius: 50%;
+  flex: 0 0 32px;
+}
+:root[data-liquid-glass="enabled"] .formula-toolbar .liquid-reload-button.lg-button > svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Credits overlay covers the whole window including the toolbar region. */
+:root[data-liquid-glass="enabled"] .credits {
+  inset: 0;
+  z-index: 90;
+}
+
+/* Transparent toolbar: groups keep their own pill glass, the bar itself stays clear. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar.lg-toolbar,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-slot {
+  background: transparent;
+  background-image: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar.lg-glass {
+  background: transparent;
+  background-image: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar.lg-glass::after,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar.lg-glass::before {
+  display: none;
+}
+
+/* Sidebar rows: icon glyph centered in a fixed box, label hugs the icon. */
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-menu-button > span:last-child,
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-menu-sub-button > span:last-child {
+  flex: 0 1 auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-menu-sub-button {
+  justify-content: flex-start;
+}
+
+/* ---- Round 3 fixes ---- */
+
+/* Only the Anytype API key keeps a spoiler toggle; IP/port are not secrets. */
+:root[data-liquid-glass="enabled"] #advanced-api-ip-visibility,
+:root[data-liquid-glass="enabled"] #advanced-api-port-visibility {
+  display: none;
+}
+
+/* No keyboard-focus ring on selects, comboboxes or text inputs in the liquid shell. */
+:root[data-liquid-glass="enabled"] .lg-combobox-field:focus-within,
+:root[data-liquid-glass="enabled"] .lg-input:focus-within,
+:root[data-liquid-glass="enabled"] .lg-input-shell:focus-within,
+:root[data-liquid-glass="enabled"] input:focus-visible,
+:root[data-liquid-glass="enabled"] .lg-combobox input:focus-visible {
+  outline: none;
+}
+:root[data-liquid-glass="enabled"] .lg-input input:focus {
+  outline: none;
+}
+
+/* Scrollbars behave like non-liquid: thin and transparent until hovered/scrolled. */
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background: transparent;
+  background-clip: padding-box;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-thumb:hover,
+:root[data-liquid-glass="enabled"] *:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--scroll-thumb) 55%, transparent);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-track {
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Modals are opaque glass, never transparent. */
+:root[data-liquid-glass="enabled"] .lg-modal-card,
+:root[data-liquid-glass="enabled"] .lg-dialog-card {
+  --lg-glass: color-mix(in srgb, var(--bg) 88%, white 4%);
+  background-color: color-mix(in srgb, var(--bg) 88%, white 4%);
+}
+
+/* One scrollbar per modal: the card itself never scrolls, only its body. */
+:root[data-liquid-glass="enabled"] .lg-dialog-card,
+:root[data-liquid-glass="enabled"] .lg-modal-card {
+  overflow: hidden;
+}
+
+/* Modal close X: larger glyph inside the circular button. */
+:root[data-liquid-glass="enabled"] .lg-dialog .confirm-close.lg-button svg,
+:root[data-liquid-glass="enabled"] .lg-dialog .restart-confirm-close.lg-button svg,
+:root[data-liquid-glass="enabled"] .lg-dialog .calendar-modal-close.lg-button svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.9;
+}
+
+/* Toolbar: slightly taller with blur behind it. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar {
+  min-height: 46px;
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar.lg-toolbar,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-slot {
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+}
+
+/* The toolbar hover artifacts: disable the press highlight radial on toolbar items. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item::after,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-menu > .lg-button::after {
+  display: none;
+}
+
+/* What's New arrows: round glisse-style icon buttons, not plain ovals. */
+:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  max-width: 34px;
+  padding: 0;
+  flex: none;
+  border-radius: 50%;
+  font-size: 0;
+}
+
+/* Logs header buttons: only the icon tint is red, never the whole button.
+   Copy button shows its copied state clearly. */
+:root[data-liquid-glass="enabled"] .liquid-logs-panel #clear-logs {
+  color: inherit;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-panel #clear-logs > svg {
+  color: var(--color-red);
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-panel #copy-logs[data-copied="true"] > svg {
+  color: var(--color-green, #4ec94e);
+}
+
+/* List toolbar controls match the height of the other liquid buttons. */
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .lg-input-shell,
+:root[data-liquid-glass="enabled"] .formula-toolbar .lg-input-shell {
+  height: 30px;
+  min-height: 30px;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls input,
+:root[data-liquid-glass="enabled"] .formula-toolbar .lg-input-shell input {
+  font-size: 13px;
+}
+
+/* Filter trigger: no phantom icon slot when the selected option has no icon. */
+:root[data-liquid-glass="enabled"] .formula-filter-control .lg-combobox-field .liquid-combobox-icon:empty,
+:root[data-liquid-glass="enabled"] .formula-filter-control .kanban-select-trigger .selector-option-icon:empty {
+  display: none;
+}
+
+/* Picker popup icons: hard size cap so space/type icons render at row size. */
+:root[data-liquid-glass="enabled"] .lg-combobox-option .selector-option-icon,
+:root[data-liquid-glass="enabled"] .lg-combobox-option .selector-option-icon svg,
+:root[data-liquid-glass="enabled"] .lg-combobox-option .selector-option-icon img,
+:root[data-liquid-glass="enabled"] .lg-combobox-option svg,
+:root[data-liquid-glass="enabled"] .lg-combobox-option img {
+  width: 16px;
+  height: 16px;
+  max-width: 16px;
+  max-height: 16px;
+  flex: none;
+}
+:root[data-liquid-glass="enabled"] .lg-menu-item svg {
+  width: 16px;
+  height: 16px;
+  max-width: 16px;
+  max-height: 16px;
+}
+
+/* Menu/popup borders stay subtle like real glisse menus. */
+:root[data-liquid-glass="enabled"] .lg-menu-card,
+:root[data-liquid-glass="enabled"] .lg-combobox-card {
+  --lg-edge: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+/* Uninstall destructive button: brighter red. */
+:root[data-liquid-glass="enabled"] #uninstall-button.lg-button,
+:root[data-liquid-glass="enabled"] .uninstall-confirm-button.lg-button,
+:root[data-liquid-glass="enabled"] #uninstall-confirm.lg-button {
+  color: #ff7d73;
+}
+:root[data-liquid-glass="enabled"] #uninstall-button.lg-button:hover,
+:root[data-liquid-glass="enabled"] #uninstall-confirm.lg-button:hover {
+  color: #ff9a90;
+}
+
+/* Sidebar top padding so the panel clears the taller toolbar. */
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-content {
+  padding-top: 52px;
+}
+
+/* List controls relocate to the RIGHT side of the toolbar (before the window controls). */
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-slot {
+  order: 2;
+}
+
+
+/* === Round 3 polish === */
+
+/* Spoiler buttons belong only on the API key field; IP/port are plain text. */
+:root[data-liquid-glass="enabled"] #advanced-api-ip-visibility,
+:root[data-liquid-glass="enabled"] #advanced-api-port-visibility {
+  display: none;
+}
+
+/* No thick keyboard-focus rings on liquid inputs, selects, comboboxes, search fields. */
+:root[data-liquid-glass="enabled"] .lg-input:focus-visible,
+:root[data-liquid-glass="enabled"] .lg-input:focus-within,
+:root[data-liquid-glass="enabled"] .lg-combobox-field:focus-within,
+:root[data-liquid-glass="enabled"] .lg-combobox input:focus-visible,
+:root[data-liquid-glass="enabled"] .lg-search-field:focus-within,
+:root[data-liquid-glass="enabled"] .lg-search-field input:focus-visible,
+:root[data-liquid-glass="enabled"] .lg-select select:focus-visible,
+:root[data-liquid-glass="enabled"] input:focus-visible,
+:root[data-liquid-glass="enabled"] select:focus-visible {
+  outline: none;
+}
+
+/* Window close: only the icon tint is red, not the whole button surface. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #window-close {
+  color: var(--color-red);
+}
+
+/* Toolbar: slightly taller, real blur, clearer separation. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar {
+  min-height: 44px;
+  top: 6px;
+  backdrop-filter: blur(22px) saturate(1.4);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-location {
+  line-height: 44px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-content {
+  padding-top: 58px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-content {
+  padding-top: 56px;
+}
+
+/* Sidebar: breathing room between window top and first item. */
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-panel.lg-glass {
+  top: 6px;
+  max-height: calc(100vh - 6px);
+}
+
+/* Modal surfaces must be opaque glass, not transparent. */
+:root[data-liquid-glass="enabled"] .lg-dialog .lg-dialog-card,
+:root[data-liquid-glass="enabled"] .lg-dialog .lg-modal-card,
+:root[data-liquid-glass="enabled"] .lg-modal-card {
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(34px) saturate(1.5);
+  -webkit-backdrop-filter: blur(34px) saturate(1.5);
+}
+
+/* Modal close X: larger hit target and icon. */
+:root[data-liquid-glass="enabled"] .lg-dialog .confirm-close.lg-button {
+  width: 32px;
+  height: 32px;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog .confirm-close.lg-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Single scrollbar inside modals: only the scrollable body scrolls. */
+:root[data-liquid-glass="enabled"] .lg-dialog .lg-modal-card,
+:root[data-liquid-glass="enabled"] .lg-dialog .lg-dialog-card {
+  overflow: hidden;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog .lg-modal-body {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+:root[data-liquid-glass="enabled"] .lg-menu-item:hover,
+:root[data-liquid-glass="enabled"] .lg-menu-item[data-highlighted],
+:root[data-liquid-glass="enabled"] .lg-combobox-option:hover,
+:root[data-liquid-glass="enabled"] .lg-combobox-option[data-highlighted] {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+/* Menu items without icons must not reserve icon space. */
+:root[data-liquid-glass="enabled"] .lg-menu-item-icon:empty {
+  display: none;
+  width: 0;
+  margin: 0;
+}
+
+/* List search field matches the height of the circular toolbar buttons. */
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-slot .lg-search-field,
+:root[data-liquid-glass="enabled"] .list-toolbar .lg-search-field {
+  min-height: 32px;
+  height: 32px;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-slot .lg-search-field input,
+:root[data-liquid-glass="enabled"] .list-toolbar .lg-search-field input {
+  height: 30px;
+  min-height: 30px;
+  font-size: 13px;
+}
+
+/* Brighter destructive uninstall action. */
+:root[data-liquid-glass="enabled"] #uninstall-button,
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .button-destructive.lg-button {
+  color: #ff6f6f;
+}
+
+/* Scrollbars: match the classic look, just thinner and translucent. */
+
+/* Toolbar press animation: keep icons steady inside their buttons. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item {
+  overflow: visible;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item svg {
+  transform: none !important;
+  scale: none !important;
+}
+
+
+/* Icons inside liquid menus, combobox rows and logs panel render at a fixed size. */
+:root[data-liquid-glass="enabled"] .lg-menu-item svg,
+:root[data-liquid-glass="enabled"] .lg-menu-item img,
+:root[data-liquid-glass="enabled"] .liquid-menu-option svg,
+:root[data-liquid-glass="enabled"] .liquid-menu-option img {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+:root[data-liquid-glass="enabled"] .lg-menu-item {
+  gap: 8px;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .log-heading-actions .lg-button {
+  width: 30px;
+  height: 30px;
+}
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .log-heading-actions .lg-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+
+
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog #keybinds-title {
+  display: block;
+}
+
+/* ================= Round 4: scrollbars, modals, toolbar layout ================= */
+
+/* --- Scrollbars: invisible at rest, fade in while scrolling, no arrows, no duplicates --- */
+:root[data-liquid-glass="enabled"] .lg-modal-body,
+:root[data-liquid-glass="enabled"] .page-content,
+:root[data-liquid-glass="enabled"] .lg-combobox-list,
+:root[data-liquid-glass="enabled"] .documentation-content,
+:root[data-liquid-glass="enabled"] .release-notes-content,
+:root[data-liquid-glass="enabled"] .log-entries,
+:root[data-liquid-glass="enabled"] .lg-sidebar-panel .lg-scroll-area,
+:root[data-liquid-glass="enabled"] pre {
+  --page-scrollbar-color: transparent;
+  transition: --page-scrollbar-color .18s ease;
+}
+:root[data-liquid-glass="enabled"] .is-scrolling {
+  --page-scrollbar-color: color-mix(in srgb, var(--scroll-thumb) 78%, transparent);
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-track,
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-corner {
+  background: transparent;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-thumb {
+  border-radius: 5px;
+  border: 2.5px solid transparent;
+  background: var(--page-scrollbar-color, transparent);
+  background-clip: padding-box;
+}
+:root[data-liquid-glass="enabled"] *::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* --- Modals: opaque glass card, dimmed backdrop, exactly one scroller --- */
+:root[data-liquid-glass="enabled"] .lg-dialog::backdrop {
+  background: rgb(0 0 0 / 0.30);
+}
+:root[data-liquid-glass="enabled"] .lg-dialog .lg-modal-card,
+:root[data-liquid-glass="enabled"] .lg-dialog .lg-dialog-card {
+  position: relative;
+  overflow: hidden;
+  background-color: color-mix(in srgb, var(--bg) 93%, white 3%);
+  box-shadow: inset 0 0 0 .5px var(--lg-edge), 0 24px 68px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(30px) saturate(1.5);
+  -webkit-backdrop-filter: blur(30px) saturate(1.5);
+}
+/* The fullscreen dialog host never scrolls; legacy per-dialog overflow is overridden. */
+:root[data-liquid-glass="enabled"] .lg-dialog.confirm-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog,
+:root[data-liquid-glass="enabled"] .lg-dialog.help-error-dialog {
+  overflow: hidden;
+  padding: 0;
+}
+/* Exactly one scroller: the modal body. Inner content never scrolls on its own. */
+:root[data-liquid-glass="enabled"] .lg-dialog .lg-modal-body {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog .release-notes-content,
+:root[data-liquid-glass="enabled"] .lg-dialog .documentation-content,
+:root[data-liquid-glass="enabled"] .lg-dialog .markdown-content,
+:root[data-liquid-glass="enabled"] .lg-dialog .keybinds-content {
+  overflow: visible;
+  max-height: none;
+}
+
+:root[data-liquid-glass="enabled"] .lg-dialog .release-notes-heading,
+:root[data-liquid-glass="enabled"] .lg-dialog .documentation-dialog-heading,
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog #keybinds-title {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  display: block;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 16px 56px 12px 22px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(26px) saturate(1.4);
+  -webkit-backdrop-filter: blur(26px) saturate(1.4);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  box-shadow: 0 .5px 0 color-mix(in srgb, var(--lg-edge) 80%, transparent);
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar {
+  z-index: 6;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog .lg-modal-body {
+  padding-top: 74px;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog .lg-modal-body {
+  padding-top: 70px;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog .lg-modal-body {
+  padding-top: 66px;
+}
+/* The close button belongs to the same band. */
+:root[data-liquid-glass="enabled"] .lg-dialog .confirm-close.lg-button {
+  z-index: 5;
+  top: 12px;
+  right: 12px;
+}
+
+/* --- What's New arrows: truly circular, never stretched --- */
+:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button {
+  box-sizing: border-box;
+  width: 34px;
+  min-width: 34px;
+  max-width: 34px;
+  height: 34px;
+  padding: 0;
+  flex: none;
+  border-radius: 50%;
+  font-size: 0;
+}
+
+/* --- Toolbar: flush to the window top, no overlapping center title --- */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar {
+  top: 0;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  padding: 7px 12px 0;
+  min-height: 46px;
+  gap: 8px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-slot:has(.liquid-toolbar-location) {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  transform: translateX(-50%);
+  min-width: 0;
+  max-width: min(44vw, 520px);
+  pointer-events: none;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-location {
+  line-height: 32px;
+}
+/* Uniform square-ish items: padding never stretches icon buttons. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item {
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 16px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item:only-child {
+  height: 32px;
+  margin-inline: 0;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group {
+  box-sizing: border-box;
+  height: 32px;
+  min-height: 32px;
+  padding-block: 0;
+}
+/* List controls: small gap after the normal controls, compact search field. */
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-slot {
+  margin-inline-start: 10px;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .lg-search-field,
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .lg-input {
+  box-sizing: border-box;
+  width: 180px;
+  max-width: 180px;
+  height: 32px;
+  min-height: 32px;
+  border-radius: 16px;
+}
+
+/* --- Uninstall: clearly red, not muddy --- */
+:root[data-liquid-glass="enabled"] #uninstall-button.lg-button {
+  background: color-mix(in srgb, #ff3b30 34%, transparent);
+  color: #ff8480;
+}
+:root[data-liquid-glass="enabled"] #uninstall-button.lg-button:hover:not(:disabled) {
+  background: color-mix(in srgb, #ff3b30 46%, transparent);
+  color: #ff9995;
+}
+
+
+/* Log icon paths need explicit stroke coloring or they fill solid black. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #log-button > svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+
+/* Guaranteed hover feedback for window controls and toolbar items.
+   Glisse's own hover gradient can be suppressed inside the drag region. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item:hover:not(:disabled) {
+  background-image: linear-gradient(var(--lg-hover, rgb(255 255 255 / 0.08)), var(--lg-hover, rgb(255 255 255 / 0.08))) !important;
+}
+
+
+/* List controls follow the standard toolbar actions and keep their own Glisse surfaces. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: 0;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot:empty {
+  display: none;
+}
+
+/* --- Round 5: glisse-native rendering, legacy parts hidden --- */
+
+/* Legacy in-body modal headers and close buttons are superseded by the glisse
+   modal bar (title + native close button). */
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .confirm-close,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .calendar-modal-header,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .documentation-dialog-heading,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .release-notes-heading > h2,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal.keybinds-dialog #keybinds-title {
+  display: none !important;
+}
+
+/* Window close: only the glyph is red; hover is glisse's own. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:last-child .lg-toolbar-item {
+  color: var(--color-red);
+}
+
+/* Changelog navigation arrows: fixed circular size, never stretched. */
+:root[data-liquid-glass="enabled"] .release-notes-navigation {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding-block-start: 8px;
+}
+:root[data-liquid-glass="enabled"] .release-notes-navigation .release-notes-nav-button,
+:root[data-liquid-glass="enabled"] .release-notes-navigation .lg-button {
+  flex: none !important;
+  width: 34px !important;
+  min-width: 34px !important;
+  max-width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+}
+:root[data-liquid-glass="enabled"] .release-notes-navigation svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Compact Glisse search field shares the toolbar buttons' height and retains its glass fill. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot .liquid-glass-search {
+  box-sizing: border-box;
+  width: 180px;
+  min-width: 180px;
+  max-width: 180px;
+  height: 32px;
+  min-height: 32px;
+  flex: 0 0 180px;
+  border-radius: 16px;
+  background-color: var(--lg-field-glass);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot .liquid-glass-search > input {
+  box-sizing: border-box;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  height: 30px;
+  min-height: 30px;
+  flex: 1 1 auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot form,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .liquid-toolbar-list-slot .lg-search {
+  width: auto;
+  flex: none;
+}
+
+/* Keep single-action toolbar groups circular and aligned with Glisse's menu trigger. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:has(> .lg-toolbar-item:only-child) {
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 50%;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:has(> .lg-toolbar-item:only-child) > .lg-toolbar-item,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-menu > .lg-button {
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  border-radius: 50%;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item > svg {
+  width: 20px;
+  height: 20px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar #log-button[data-severity="error"] > svg {
+  translate: 0 -0.75px;
+}
+
+/* Glisse's modal close control always belongs in the far, top-right corner. */
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar > .lg-sheet-close {
+  box-sizing: border-box;
+  grid-column: 3 !important;
+  justify-self: end !important;
+  align-self: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar > .lg-sheet-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Restart confirmation also uses Glisse's native Modal header and X. */
+:root[data-liquid-glass="enabled"] .lg-dialog#restart-confirmation-dialog {
+  --lg-modal-width: 440px;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal#restart-confirmation-dialog #restart-confirmation-title {
+  display: none !important;
+}
+
+/* Give the sidebar glass a visible inset from the fullscreen window edge. */
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar-panel.lg-glass {
+  top: 0;
+  max-height: calc(100vh - 20px);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .lg-sidebar {
+  padding-block-start: 12px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group .lg-toolbar-item {
+  border-radius: 50%;
+}
+
+/* Combobox rows: icon and trailing space-name suffix in glisse's native row layout. */
+:root[data-liquid-glass="enabled"] .lg-combobox-option .liquid-combobox-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+:root[data-liquid-glass="enabled"] .lg-combobox-option .liquid-combobox-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+:root[data-liquid-glass="enabled"] .lg-combobox-option .liquid-combobox-icon svg,
+:root[data-liquid-glass="enabled"] .lg-combobox-option .liquid-combobox-icon img {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+:root[data-liquid-glass="enabled"] .lg-combobox-option .liquid-combobox-space {
+  flex: none;
+  color: var(--lg-muted);
+  font-size: 12px;
+}
+
+/* Final Glisse parity pass: use native toolbar geometry rather than circular custom controls. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar {
+  box-sizing: border-box;
+  min-height: 52px;
+  padding: 7px 12px 9px;
+  align-items: center;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-location-slot {
+  top: 7px;
+  bottom: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-location {
+  line-height: 36px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group {
+  height: 36px !important;
+  min-height: 36px;
+  padding: 0 4px !important;
+  border-radius: 18px !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item {
+  width: auto !important;
+  min-width: 36px;
+  height: 28px !important;
+  min-height: 28px;
+  padding: 0 8px !important;
+  border-radius: 14px !important;
+  flex: 0 0 auto;
+  transform: none !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group > .lg-toolbar-item:only-child {
+  width: auto !important;
+  min-width: 36px;
+  height: 36px !important;
+  min-height: 36px;
+  margin-inline: -4px !important;
+  border-radius: 18px !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-menu {
+  display: flex;
+  align-items: center;
+  height: 36px;
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-menu > .lg-button,
+:root[data-liquid-glass="enabled"] .liquid-toolbar-hint .lg-button {
+  width: 36px !important;
+  min-width: 36px;
+  height: 36px !important;
+  min-height: 36px;
+  padding: 0 !important;
+  border-radius: 18px !important;
+  background-color: var(--lg-field-glass);
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-page-slot {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-page-slot:empty { display: none; }
+:root[data-liquid-glass="enabled"] .liquid-toolbar-hint { display: inline-flex; }
+@media (hover: hover) {
+  :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item:hover:not(:disabled) {
+    background-color: transparent !important;
+    background-image: linear-gradient(var(--lg-hover), var(--lg-hover)) !important;
+  }
+  :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-menu > .lg-button:hover:not(:disabled),
+  :root[data-liquid-glass="enabled"] .liquid-toolbar-hint .lg-button:hover:not(:disabled) {
+    background-color: var(--lg-field-glass) !important;
+    background-image: linear-gradient(var(--lg-hover), var(--lg-hover)) !important;
+  }
+}
+
+/* Reserve the classic scrollbar lane so filtering a list never changes the content width. */
+:root[data-liquid-glass="enabled"] .liquid-settings-scroll {
+  scrollbar-gutter: stable;
+}
+
+/* Glisse search fields are .lg-input roots; keep the glass on that wrapper and only size the inner control. */
+:root[data-liquid-glass="enabled"] .liquid-glass-search.lg-input {
+  width: 220px;
+  min-width: 220px;
+  max-width: min(240px, 100%);
+  flex: 0 1 220px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 12px;
+  gap: 8px;
+  border-radius: 18px;
+  background-color: var(--lg-field-glass) !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-glass-search.lg-input > input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  font-size: 13px;
+}
+:root[data-liquid-glass="enabled"] .liquid-glass-search .lg-input-icon {
+  color: var(--text);
+  opacity: 1;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls {
+  min-width: 0;
+}
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .liquid-reload-button.lg-button,
+:root[data-liquid-glass="enabled"] .liquid-toolbar-list-controls .glisse-menu-picker-root .lg-menu > .lg-button {
+  width: 36px !important;
+  min-width: 36px;
+  height: 36px !important;
+  min-height: 36px;
+  border-radius: 18px !important;
+}
+
+/* Compatibility modals use Glisse's native title bar and close button; never paint the legacy pinned headers underneath. */
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .release-notes-heading,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .documentation-dialog-heading,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .calendar-modal-header,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .restart-warning-close,
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal #keybinds-title {
+  display: none !important;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.release-notes-dialog .lg-modal-body,
+:root[data-liquid-glass="enabled"] .lg-dialog.documentation-dialog .lg-modal-body,
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog .lg-modal-body,
+:root[data-liquid-glass="enabled"] .lg-dialog.calendar-rule-dialog .lg-modal-body {
+  padding-top: 68px !important;
+  scroll-padding-top: 68px !important;
+  scrollbar-gutter: stable;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar .lg-sheet-close,
+:root[data-liquid-glass="enabled"] .lg-sheet > .lg-sheet-close {
+  width: 40px !important;
+  min-width: 40px;
+  height: 40px !important;
+  min-height: 40px;
+  border-radius: 20px !important;
+}
+
+/* Liquid help/warning glyphs: the warning color is carried by the icon, not by the glass button. */
+:root[data-liquid-glass="enabled"] .liquid-hint-button {
+  flex: 0 0 auto;
+}
+:root[data-liquid-glass="enabled"] .liquid-hint-button svg {
+  width: 17px;
+  height: 17px;
+}
+:root[data-liquid-glass="enabled"] .liquid-hint-warning svg {
+  color: #f5d433;
+}
+:root[data-liquid-glass="enabled"] .experiment-label-copy .liquid-hint-button,
+:root[data-liquid-glass="enabled"] .switch-copy .liquid-hint-button,
+:root[data-liquid-glass="enabled"] .settings-row .liquid-hint-button {
+  margin-left: 6px;
+  vertical-align: middle;
+}
+:root[data-liquid-glass="enabled"] .liquid-hint-sheet .liquid-hint-text {
+  margin: 0;
+  color: var(--lg-foreground);
+  font-size: 14px;
+  line-height: 21px;
+  white-space: pre-wrap;
+}
+
+/* Menus keep the exact Glisse menu material and row metrics. */
+:root[data-liquid-glass="enabled"] .lg-menu-card {
+  overflow: visible;
+}
+:root[data-liquid-glass="enabled"] .lg-menu-card .lg-menu-surface {
+  border-radius: 20px;
+}
+:root[data-liquid-glass="enabled"] .lg-menu-card .lg-menu-item {
+  border-radius: 10px;
+}
+
+/* Logs controls are normal small Glisse buttons and must not animate their width when the panel opens. */
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .copy-logs.lg-button,
+:root[data-liquid-glass="enabled"] .liquid-logs-panel .clear-logs.lg-button {
+  width: 28px !important;
+  min-width: 28px;
+  height: 28px !important;
+  min-height: 28px;
+  padding: 0 !important;
+  border-radius: 14px !important;
+  transition: none !important;
+}
+
+/* Avoid transient keycap repaints while the Glisse modal opening animation is compositing. */
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog .keybind-keycap,
+:root[data-liquid-glass="enabled"] .lg-dialog.keybinds-dialog .keybind-button {
+  transition: none !important;
+  transform: none !important;
+}
+
+/* Width is part of the same native Glisse toolbar geometry as height. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group > .lg-toolbar-item:only-child {
+  width: auto !important;
+  min-width: 36px !important;
+}
+:root[data-liquid-glass="enabled"] .liquid-glass-search.lg-input {
+  width: 220px !important;
+  min-width: 220px !important;
+  max-width: min(240px, 100%) !important;
+  flex-basis: 220px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: 18px !important;
+}
+
+
+/* Help sheet copy and glyphs. */
+:root[data-liquid-glass="enabled"] .liquid-hint-sheet .liquid-hint-text {
+  text-align: center;
+}
+:root[data-liquid-glass="enabled"] .liquid-hint-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Native Glisse modal close glyphs stay optically centered in their 40px control. */
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar .lg-sheet-close,
+:root[data-liquid-glass="enabled"] .lg-sheet .lg-sheet-close {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar .lg-sheet-close > svg,
+:root[data-liquid-glass="enabled"] .lg-sheet .lg-sheet-close > svg {
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
+  flex: 0 0 auto;
+}
+
+/* The toolbar itself is transparent. Leaving backdrop-filter on it creates a backdrop root that prevents menu glass from blurring the page underneath. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-slot {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+:root[data-liquid-glass="enabled"] .liquid-settings-scroll {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  background: var(--bg);
+}
+:root[data-liquid-glass="enabled"] .liquid-settings-shell .settings-content {
+  padding-top: 18px;
+}
+
+:root[data-liquid-glass="enabled"] .lg-scroller,
+:root[data-liquid-glass="enabled"] .lg-sidebar-panel > .lg-scroll-area > .lg-scroller,
+:root[data-liquid-glass="enabled"] .lg-sidebar-content,
+:root[data-liquid-glass="enabled"] .markdown-content pre {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+:root[data-liquid-glass="enabled"] .lg-scroller {
+  opacity: 0;
+  transition: opacity .18s ease;
+}
+:root[data-liquid-glass="enabled"] .lg-scroll:has(> :first-child.is-scrolling) > .lg-scroller,
+:root[data-liquid-glass="enabled"] .lg-scroller.is-scrolling {
+  opacity: 1;
+}

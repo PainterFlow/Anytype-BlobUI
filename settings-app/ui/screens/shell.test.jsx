@@ -1,7 +1,7 @@
 import React from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Sidebar } from "./shell.jsx";
+import { AppDialogs, Sidebar } from "./shell.jsx";
 
 afterEach(cleanup);
 
@@ -28,5 +28,16 @@ describe("Settings sidebar shell state", () => {
     expect(document.getElementById("log-button").getAttribute("aria-expanded")).toBe("false");
     expect(document.getElementById("help-popup").hidden).toBe(true);
     expect(document.getElementById("help-button").getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("Release notes dialog controls", () => {
+  it("renders an accessible close button in the top-left close-control slot", () => {
+    render(<AppDialogs formulaContent={null} releaseContent={null} guideContent={null} shortcutRows={[]} onShortcutCapture={() => {}} />);
+
+    const close = document.getElementById("release-notes-close");
+    expect(close).not.toBeNull();
+    expect(close.getAttribute("aria-label")).toBe("Close release notes");
+    expect(close.className).toBe("confirm-close");
   });
 });

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clearStaleSaveStatus } from "../anyblob-status.js";
 import { HelpTooltip } from "../shared/help-tooltip.jsx";
-import { SettingsHeading, Switch } from "../shared/settings-controls.jsx";
+import { SettingsHeading, SettingsRow, Switch } from "../shared/settings-controls.jsx";
 import { SettingsDialog } from "../shared/settings-dialog.jsx";
 import { loadMarkdownFile, MarkdownView } from "./documentation.jsx";
 import { useControllers } from "../state/controllers-context.jsx";
@@ -84,10 +84,12 @@ export function AnyblobAdvancedSettings() {
   return <>
     <SettingsHeading title="Advanced Settings" />
     <div className="settings-list anyblob-integration-settings">
-      <Switch id="enable-agents-guide" className="native-accent-control settings-row"
-        label={<>Enable AGENTS.md page <HelpTooltip label="Enable AGENTS.md page help" text={AGENTS_GUIDE_TOOLTIP} /></>}
-        checked={agentsGuide} disabled={draft.locked || !enabled}
-        onChange={value => draftController.change({ agentsGuide: value })} />
+      <SettingsRow className="native-accent-control settings-row accessibility-row">
+        <span className="experiment-label-copy"><span>Enable AGENTS.md page</span><HelpTooltip label="Enable AGENTS.md page help" text={AGENTS_GUIDE_TOOLTIP} /></span>
+        <Switch id="enable-agents-guide" className="native-accent-control settings-row compact-switch-row" inputAttributes={{ "aria-label": "Enable AGENTS.md page" }}
+          label="Enable AGENTS.md page" checked={agentsGuide} disabled={draft.locked || !enabled}
+          onChange={value => draftController.change({ agentsGuide: value })} />
+      </SettingsRow>
     </div>
   </>;
 }

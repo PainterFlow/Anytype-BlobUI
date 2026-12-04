@@ -30,7 +30,7 @@ test('startup and Ctrl+R refresh hidden catalogs and theme CSS without changing 
           ...(window.themeRevision?[{message:'added.css:8:2: CSS parser warning.',level:'warning'}]:[]),
           ...(window.themeFailure?[{message:'Custom theme CSS could not be rebuilt. Permission denied.',level:'error'}]:[])
         ],
-        settings:{enableCustomThemes:true,themePreset:'original.css',codexIntegration:{spaces:{s:{access:'read',filesEnabled:false,approval:'alwaysAsk'}},objectMentions:{spaces:{all:false,items:[{id:'s',name:'Work'}]},types:{all:false,items:[{spaceId:'s',id:'t',name:'Task',space:'Work'}]},filterIncompleteTasks:false}}}};
+        settings:{enableCustomThemes:true,themePreset:'original.css',developerMode:true,codexIntegration:{spaces:{s:{access:'read',filesEnabled:false,approval:'alwaysAsk'}},objectMentions:{spaces:{all:false,items:[{id:'s',name:'Work'}]},types:{all:false,items:[{spaceId:'s',id:'t',name:'Task',space:'Work'}]},filterIncompleteTasks:false}}}};
       if(name==='reload_custom_themes')return {state:await window.__TAURI__.core.invoke('get_app_state'),cssRebuilt:!window.themeFailure};
       if(name==='load_kanban_formulas')return {configuration:{version:2,display:'balanced',definitions:[]}};
       if(name==='load_calendar_rules')return {version:1,types:[]};
@@ -38,7 +38,7 @@ test('startup and Ctrl+R refresh hidden catalogs and theme CSS without changing 
       if(name==='get_keyboard_shortcuts')return [
         {action:'openSettings',code:'KeyS',ctrl:true,alt:false,shift:false,meta:false},
         {action:'rebuildCss',code:'KeyR',ctrl:false,alt:true,shift:false,meta:false},
-        {action:'openComponentCatalog',code:'F10',ctrl:false,alt:false,shift:false,meta:false},
+        {action:'openComponentCatalog',code:'F10',ctrl:false,alt:false,shift:false,meta:false},{action:'openLiquidGlassCatalog',code:'F1',ctrl:false,alt:false,shift:false,meta:false},
         {action:'showOnboarding',code:'F8',ctrl:false,alt:false,shift:false,meta:false},
         {action:'simulateUpdate',code:'F9',ctrl:false,alt:false,shift:false,meta:false},
         {action:'quitSettings',code:'KeyQ',ctrl:true,alt:false,shift:false,meta:false},

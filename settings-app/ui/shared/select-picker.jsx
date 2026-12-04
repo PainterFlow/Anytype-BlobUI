@@ -1,6 +1,12 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useScrollbar } from "./use-scrollbar.js";
+import { AdaptiveButton, AdaptiveGlassSurface, AdaptiveInputControl, LiquidGlassCombobox, LiquidGlassMenu, LiquidGlassSelect, useLiquidGlassSuppressed } from "./liquid-glass-adaptive.jsx";
+
+function useLiquidActive() {
+  const suppressed = useLiquidGlassSuppressed();
+  return !suppressed && typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled";
+}
 
 function reducedMotion() {
   return document.documentElement.dataset.reducedMotion === "true" ||
@@ -116,7 +122,9 @@ function placeMenu(triggerElement, menuElement, portalElement) {
   const viewportRight = viewportLeft + viewportWidth;
   const viewportBottom = viewportTop + viewportHeight;
   const maxWidth = Math.max(180, Math.min(420, viewportWidth - margin * 2));
-  const width = Math.min(Math.max(340, trigger.width), maxWidth);
+  const liquidGlassForWidth = typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled";
+  const pickerWidth = trigger.width < 120 ? Math.min(260, maxWidth) : trigger.width;
+  const width = liquidGlassForWidth ? Math.min(pickerWidth, maxWidth) : Math.min(Math.max(340, trigger.width), maxWidth);
 
   menuElement.style.width = `${width}px`;
   menuElement.style.maxWidth = `${maxWidth}px`;
@@ -125,8 +133,9 @@ function placeMenu(triggerElement, menuElement, portalElement) {
   const below = viewportBottom - trigger.bottom - gap - margin;
   const above = trigger.top - viewportTop - gap - margin;
   const preferredBelow = Math.min(naturalHeight, 420);
-  const openUp = false;
-  const available = Math.max(below, 88);
+  const liquidGlass = liquidGlassForWidth;
+  const openUp = liquidGlass && below < preferredBelow && above > below;
+  const available = Math.max(openUp ? above : below, 88);
   const maxHeight = Math.min(420, available);
   menuElement.style.maxHeight = `${maxHeight}px`;
   const height = Math.min(naturalHeight, maxHeight);
@@ -135,6 +144,7 @@ function placeMenu(triggerElement, menuElement, portalElement) {
   const maxLeft = Math.max(minLeft, viewportRight - margin - width);
   const visualLeft = clamp(trigger.right - width, minLeft, maxLeft);
   const visualTop = openUp ? trigger.top - height - gap : trigger.bottom + gap;
+  menuElement.dataset.side = openUp ? "top" : "bottom";
 
   if (portalElement) {
     menuElement.style.position = "absolute";
@@ -152,7 +162,7 @@ function placeMenu(triggerElement, menuElement, portalElement) {
   return true;
 }
 
-function useMenuLifecycle({ disabled, inactive, trigger, menu, portalRef, onCloseFocus }) {
+function useMenuLifecycle({ disabled, inactive, beforeOpen, trigger, menu, portalRef, onCloseFocus }) {
   const [state, setState] = useState("closed");
   const open = state === "opening" || state === "open";
   const portal = portalRef?.current || null;
@@ -166,8 +176,8 @@ function useMenuLifecycle({ disabled, inactive, trigger, menu, portalRef, onClos
     setState(reducedMotion() ? "closed" : "closing");
   }
 
-  function openMenu() {
-    if (!disabled && !inactive) flushSync(() => setState("opening"));
+  function openMenu(event) {
+    if (!disabled && !inactive && beforeOpen?.(event) !== false) flushSync(() => setState("opening"));
   }
 
   useLayoutEffect(() => {
@@ -224,7 +234,7 @@ function useMenuLifecycle({ disabled, inactive, trigger, menu, portalRef, onClos
 }
 
 function SelectorMenu({ menuRef, listId, label, multiple, state, sections, selected, onChoose, onKeyDown, emptyMessage, menuClassName = "", portalTarget, selectorId }) {
-  const menu = <div ref={menuRef} id={listId} className={`kanban-select-menu selector-menu app-scrollbar ${menuClassName}`}
+  const menu = <AdaptiveGlassSurface ref={menuRef} id={listId} className={`kanban-select-menu selector-menu app-scrollbar ${menuClassName}`}
     role="listbox" aria-label={label} aria-multiselectable={multiple || undefined}
     data-state={state} data-selector-id={selectorId} hidden={state === "closed"} inert={state !== "opening" && state !== "open"}
     onKeyDown={event => { event.stopPropagation(); onKeyDown(event); }}>
@@ -240,7 +250,7 @@ function SelectorMenu({ menuRef, listId, label, multiple, state, sections, selec
       {section.label && !section.options.length && <div className="selector-menu-empty-section" role="presentation">No matching options</div>}
     </React.Fragment>)}
     {!flattenSections(sections).length && emptyMessage && <div className="kanban-select-empty selector-menu-empty" role="status">{emptyMessage}</div>}
-  </div>;
+  </AdaptiveGlassSurface>;
   return createPortal(menu, portalTarget || document.body);
 }
 
@@ -270,7 +280,7 @@ function useSelectionKeyboard({ options, open, openMenu, close, menu, trigger })
       event.preventDefault();
       const available = options.filter(option => !option.disabled);
       if (!open) {
-        openMenu();
+        openMenu(event);
         if (key === "Home") window.setTimeout(() => focusOption(0), 0);
         if (key === "End") window.setTimeout(() => focusOption(available.length - 1), 0);
         return;
@@ -285,17 +295,18 @@ function useSelectionKeyboard({ options, open, openMenu, close, menu, trigger })
 }
 
 export function BasicSelector({
-  id, rootId, menuId, label, labelId, valueId, descriptionId, options = [], sections: sectionInput, value, caption,
+  id, rootId, menuId, beforeOpen, label, labelId, valueId, descriptionId, options = [], sections: sectionInput, value, caption,
   onChange, multiple = false, selectionLimit = Infinity, closeOnSelect, disabled = false, inactive = false, emptyMessage,
   icon, pressed, title, portalRef, fixed = false, limitWidth = false, rootClassName = "", menuClassName = "",
   triggerClassName = "", preservePointerFocus = false, restoreFocusOnSelect = true,
 }) {
+  const liquidActive = useLiquidActive();
   const generatedId = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const listId = menuId || `picker-${generatedId}`;
   const root = useRef(null);
   const trigger = useRef(null);
   const menu = useRef(null);
-  const lifecycle = useMenuLifecycle({ disabled, inactive, trigger, menu, portalRef, onCloseFocus: () => document.getElementById("page-title") });
+  const lifecycle = useMenuLifecycle({ disabled, inactive, beforeOpen, trigger, menu, portalRef, onCloseFocus: () => document.getElementById("page-title") });
   const { state, open, openMenu, close, portal } = lifecycle;
   const selected = asArray(value, multiple);
   const normalizedSections = useMemo(() => normalizeSections(options, sectionInput), [options, sectionInput]);
@@ -330,19 +341,60 @@ export function BasicSelector({
     keyboard.handleKey(event);
   }
 
+  const useGlisseIconMenu = liquidActive && icon;
+  if (useGlisseIconMenu) {
+    const chooseMenuValue = option => {
+      if (multiple) {
+        const next = selected.includes(option.value) ? selected.filter(item => item !== option.value) : [...selected, option.value];
+        if (!selected.includes(option.value) && next.length > selectionLimit) return;
+        onChange?.(next);
+        if (closeOnSelect === false) window.setTimeout(() => root.current?.querySelector("button")?.click(), 120);
+      } else {
+        onChange?.(option.value);
+      }
+    };
+    return <div ref={node => {
+      root.current = node;
+      const triggerButton = node?.querySelector("button");
+      if (triggerButton && id) triggerButton.id = id;
+    }} id={rootId} className={`kanban-select selector-root glisse-menu-picker-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId}>
+      <LiquidGlassMenu aria-label={label || title || "Filter"} icon={icon} align="end" className={triggerClassName}
+        items={flatOptions.map(option => ({
+          label: <span className="liquid-menu-option"><span className="liquid-menu-check" aria-hidden="true">{selected.includes(option.value) ? "✓" : ""}</span>{option.label}</span>,
+          icon: option.icon ? <SelectorOptionIcon icon={option.icon} /> : undefined,
+          disabled: option.disabled === true,
+          onSelect: () => chooseMenuValue(option),
+        }))} />
+    </div>;
+  }
+
+  const useGlissePicker = liquidActive && !multiple && !icon && !preservePointerFocus
+    && flatOptions.every(option => !option.icon && !option.description);
+  if (useGlissePicker) {
+    // Glisse's Select renders a native <select>, whose dropdown is OS-drawn and can never look
+    // like liquid glass. A read-only Combobox is the Glisse component that provides the real
+    // liquid popup, spring animation and selection checkmark for basic single-choice selects.
+    return <div ref={root} id={rootId} className={`kanban-select selector-root glisse-picker-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId}>
+      <LiquidGlassCombobox id={id} className={`glisse-select-picker liquid-readonly-select ${triggerClassName}`}
+        aria-label={labelId ? undefined : label} aria-labelledby={labelId ? `${labelId} ${valueId}` : undefined}
+        aria-describedby={descriptionId} disabled={disabled} readOnly items={flatOptions.map(option => ({ value: String(option.value), label: option.label, disabled: option.disabled === true }))}
+        value={value == null ? null : String(value)} onValueChange={next => onChange?.(next)} />
+    </div>;
+  }
+
   return <div ref={root} id={rootId} className={`kanban-select selector-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId} onKeyDown={handleKey}>
-    <button ref={trigger} id={id} type="button"
+    <AdaptiveButton ref={trigger} id={id} type="button"
       className={`${icon ? "neutral-icon-button" : "kanban-select-trigger"} ${triggerClassName}`}
       aria-label={labelId ? undefined : label} aria-labelledby={labelId ? `${labelId} ${valueId}` : undefined}
       aria-describedby={descriptionId} aria-pressed={pressed} title={title}
       aria-haspopup="listbox" aria-controls={listId} aria-expanded={open}
       disabled={disabled} value={multiple ? undefined : value}
       onMouseDown={preservePointerFocus ? event => event.preventDefault() : undefined}
-      onClick={() => open ? flushSync(() => close()) : openMenu()}>
+      onClick={event => open ? flushSync(() => close()) : openMenu(event)}>
       {icon ? <span className="selector-trigger-icon" aria-hidden="true">{icon}</span> : <>{labelId && <span id={labelId} className="sr-only">{label}</span>}
         <span id={valueId} className="kanban-trigger-value">{display}</span>
         <svg className="selector-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg></>}
-    </button>
+    </AdaptiveButton>
     <SelectorMenu menuRef={menu} listId={listId} label={label} multiple={multiple} state={state} sections={normalizedSections}
       selected={selected} onChoose={choose} onKeyDown={handleKey} emptyMessage={emptyMessage} menuClassName={menuClassName}
       portalTarget={portal} selectorId={generatedId} />
@@ -356,6 +408,7 @@ export function SearchSelectPicker({
   emptyMessage = "No matching options.", placeholder = "Search options", portalRef, limitWidth = true, rootClassName = "", menuClassName = "",
   inputAttributes = {}, restoreFocusOnSelect = true,
 }) {
+  const liquidActive = useLiquidActive();
   const generatedId = useId().replace(/[^A-Za-z0-9_-]/g, "");
   const listId = menuId || `advanced-picker-${generatedId}`;
   const root = useRef(null);
@@ -399,9 +452,78 @@ export function SearchSelectPicker({
     keyboard.handleKey(event);
   }
 
+  const useGlisseSearchPicker = liquidActive;
+  if (useGlisseSearchPicker) {
+    const sectionSpace = new Map();
+    for (const section of allSections) {
+      for (const item of section.options || []) {
+        if (section.label && !sectionSpace.has(String(item.value))) sectionSpace.set(String(item.value), section.label);
+      }
+    }
+    const spaceOf = option => {
+      const section = typeof option.section === "string" ? option.section : option.section?.label || option.section?.id;
+      return String(option.space || section || sectionSpace.get(String(option.value)) || "");
+    };
+    const sortedOptions = [...allOptions].sort((left, right) =>
+      spaceOf(left).localeCompare(spaceOf(right)) || String(left.label).localeCompare(String(right.label)));
+    const items = sortedOptions.map(option => {
+      const space = spaceOf(option);
+      const isSelected = selected.includes(option.value);
+      return {
+        value: String(option.value),
+        plainLabel: String(option.label),
+        label: <span className="liquid-combobox-option">
+          {option.icon && <span className="liquid-combobox-icon" aria-hidden="true"><SelectorOptionIcon icon={option.icon} /></span>}
+          <span className="liquid-combobox-label">{option.label}</span>
+          {space && <span className="liquid-combobox-space">· {space}</span>}
+        </span>,
+        disabled: option.disabled === true,
+      };
+    });
+    const plainLabels = new Map(sortedOptions.map(option => [String(option.value), String(option.label)]));
+    const chooseGlisseValue = next => {
+      const option = allOptions.find(item => String(item.value) === String(next));
+      if (!option) return;
+      if (multiple) {
+        const nextValue = selected.includes(option.value) ? selected.filter(item => item !== option.value) : [...selected, option.value];
+        if (!selected.includes(option.value) && nextValue.length > selectionLimit) return;
+        onChange?.(nextValue);
+        setQuery("");
+        if (closeOnSelect === false) window.setTimeout(() => trigger.current?.click(), 120);
+      } else {
+        onChange?.(option.value);
+      }
+    };
+    const selectedText = multiple ? "" : plainLabels.get(String(value)) || "";
+    const [fieldText, setFieldText] = useState(selectedText);
+    useEffect(() => {
+      if (!multiple) setFieldText(plainLabels.get(String(value)) || "");
+    }, [multiple, value, options]);
+    const displayedText = multiple ? query : fieldText;
+    return <div ref={root} id={rootId} className={`advanced-selector glisse-picker-root ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId}>
+      <LiquidGlassCombobox ref={trigger} id={id} className="advanced-selector-input"
+        aria-label={label} disabled={disabled} items={items} empty={emptyMessage} placeholder={multiple ? display || placeholder : placeholder}
+        value={multiple ? null : value == null ? null : String(value)}
+        inputValue={displayedText}
+        onInputValueChange={text => {
+          // Glisse resets the field to the chosen label (a JSX node) after selection or blur;
+          // only user keystrokes arrive as strings, everything else re-syncs the plain label.
+          if (typeof text === "string") {
+            if (multiple) setQuery(text);
+            else setFieldText(text);
+          } else if (!multiple) {
+            setFieldText(plainLabels.get(String(value)) || "");
+          }
+        }}
+        onValueChange={chooseGlisseValue}
+        filter={(item, text) => (item.plainLabel || "").toLocaleLowerCase().includes(text.trim().toLocaleLowerCase())}
+        {...inputAttributes} />
+    </div>;
+  }
+
   return <div ref={root} id={rootId} className={`advanced-selector ${limitWidth ? "selector-width-limited " : ""}${rootClassName}`} data-selector-root={generatedId} onKeyDown={handleKey}>
     <div className={`advanced-selector-field${useRichDisplay ? " has-rich-display" : ""}`}>
-      <input ref={trigger} id={id} type="text" role="combobox" aria-label={label} aria-expanded={open} aria-controls={listId}
+      <AdaptiveInputControl ref={trigger} id={id} type="text" role="combobox" aria-label={label} aria-expanded={open} aria-controls={listId}
         aria-haspopup="listbox" autoComplete="off" spellCheck={false} placeholder={placeholder} disabled={disabled}
         value={open ? query : display} readOnly={inactive}
         {...inputAttributes}

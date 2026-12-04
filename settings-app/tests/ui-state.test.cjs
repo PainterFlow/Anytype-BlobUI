@@ -171,8 +171,10 @@ const context = {
           { action: 'openSettings', code: 'Numpad1', ctrl: false, alt: false, shift: false, meta: false },
           { action: 'rebuildCss', code: 'KeyR', ctrl: false, alt: true, shift: false, meta: false },
           { action: 'openComponentCatalog', code: 'F10', ctrl: false, alt: false, shift: false, meta: false },
+          { action: 'openLiquidGlassCatalog', code: 'F1', ctrl: false, alt: false, shift: false, meta: false },
           { action: 'showOnboarding', code: 'F8', ctrl: false, alt: false, shift: false, meta: false },
           { action: 'simulateUpdate', code: 'F9', ctrl: false, alt: false, shift: false, meta: false },
+          { action: 'showRestartButton', code: 'F4', ctrl: false, alt: false, shift: false, meta: false },
           { action: 'quitSettings', code: 'KeyQ', ctrl: true, alt: false, shift: false, meta: false },
         ];
       }
@@ -201,7 +203,7 @@ const context = {
         apiPort: 31009, apiIp: '', hasSavedApiKey: true, startupMode: startupModeScenario || 'off',
         defaultBannerPreview: 'data:image/png;base64,default-preview',
         settings: {
-          fontFamily: 'Libron', codeFontFamily: 'Consolas', accentColor: 'Blob Pink',
+          fontFamily: 'Libron', codeFontFamily: 'Consolas', accentColor: 'Blob Pink', developerMode: true,
           bannerImage: '',
           tabHoverEffect: false, linkHoverEffect: false, objectMentionHoverEffect: false,
           codexIntegration: { objectMentions: {
@@ -291,7 +293,7 @@ const changeToggle = async (id, checked) => {
 const status = () => element('status-message').textContent;
 // DOM contracts are exercised against mounted components in markup-contract.test.cjs.
 const settingsCss = fs.readFileSync(path.join(__dirname, '../ui/styles.css'), 'utf8');
-for (const shortcut of ['openSettings', 'rebuildCss', 'openComponentCatalog', 'showOnboarding', 'simulateUpdate', 'quitSettings']) assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), new RegExp(`\\"${shortcut}\\"`));
+for (const shortcut of ['openSettings', 'rebuildCss', 'openComponentCatalog', 'openLiquidGlassCatalog', 'showOnboarding', 'simulateUpdate', 'quitSettings', 'showRestartButton']) assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), new RegExp(`\\"${shortcut}\\"`));
 assert.match(settingsCss, /\.space-preview-row[^}]*font-family:\s*var\(--font-interface\)/);
 assert.match(settingsCss, /\.visibility-field\s*\{[^}]*width:\s*min\(54%, 420px\)/);
 assert.match(settingsCss, /\.visibility-field:hover \.visibility-toggle/);
@@ -479,6 +481,12 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
       if ('clearCacheDisabled' in patch) element('clear-cache-button').disabled = patch.clearCacheDisabled;
       if ('uninstallDisabled' in patch) element('uninstall-button').disabled = patch.uninstallDisabled;
       if ('updaterSettingsError' in patch) element('updater-settings-error').textContent = patch.updaterSettingsError;
+      if ('bannerChooseLabel' in patch) element('choose-banner-image').textContent = patch.bannerChooseLabel;
+      if ('bannerControlsDisabled' in patch) {
+        element('choose-banner-image').disabled = patch.bannerControlsDisabled;
+        element('reset-banner-image').disabled = patch.bannerControlsDisabled;
+      }
+      if ('bannerResetVisible' in patch) element('reset-banner-image').hidden = !patch.bannerResetVisible;
       if ('releaseNotesMedia' in patch) {
         element('release-notes-content').innerHTML = patch.releaseNotesMedia
           ? context.window.BlobUI.Markdown.render(patch.releaseNotesMedia.markdown, patch.releaseNotesMedia) : '';
@@ -509,10 +517,12 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   element('create-blob-backup-button').handlers.click = () => context.testApp.createBlobBackup();
   element('import-blob-backup-button').handlers.click = () => context.testApp.importBlobBackup();
   element('uninstall-button').handlers.click = () => context.testApp.openUninstallConfirmation();
+  element('choose-banner-image').handlers.click = () => context.testApp.chooseBannerImage();
+  element('reset-banner-image').handlers.click = () => context.testApp.resetBannerImage();
   const apiModalButtons = ['api-key-removal-close', 'api-key-removal-undo', 'api-key-removal-save'];
   const discardModalButtons = ['discard-confirmation-close', 'discard-confirmation-undo'];
   const uninstallModalButtons = ['uninstall-close', 'uninstall-cancel', 'uninstall-confirm'];
-  const releaseNotesButtons = ['release-notes-previous', 'release-notes-after'];
+  const releaseNotesButtons = ['release-notes-close', 'release-notes-previous', 'release-notes-after'];
   [...apiModalButtons, ...discardModalButtons, ...releaseNotesButtons].forEach(id => { element(id).hidden = false; });
   element('api-key-removal-dialog').hidden = false;
   element('api-key-removal-dialog').children.push(...apiModalButtons.map(element));
@@ -612,6 +622,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
     assert.equal(calls.filter(name => name === 'check_for_updates').length, 0, 'Automatic update checks wait until the release notes are dismissed.');
 
     if (releaseNotesScenario === 'backdrop') element('release-notes-backdrop').handlers.pointerdown({ target: element('release-notes-backdrop') });
+    else if (releaseNotesScenario === 'close-button') element('release-notes-close').handlers.click();
     else if (['escape', 'history', 'offline'].includes(releaseNotesScenario)) context.document.handlers.keydown({ key: 'Escape', preventDefault() {} });
     else throw new Error(`Unknown release notes scenario: ${releaseNotesScenario}`);
     assert.deepEqual(releaseNotesAcknowledgements, [], 'Closing starts the modal transition but does not acknowledge early.');
@@ -700,21 +711,21 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   context.window.BlobUI.discardChanges();
   assert.equal(viewState.releaseChannel, 'dev', 'Undo restores the saved Release Channel.');
 
-  element('help-button').handlers.click();
+  context.testApp.toggleHelp();
   assert.equal(element('help-popup').hidden, false, 'The Help button opens its mini-menu.');
   assert.equal(element('help-button').attributes['aria-expanded'], 'true');
   assert(element('help-whats-new').focused, 'Opening Help moves focus into the menu.');
   deferShortcutLoad = true;
   const shortcutReadCount = calls.filter(name => name === 'get_keyboard_shortcuts').length;
-  element('help-keybinds').handlers.click();
+  context.testApp.openKeybinds();
   assert.equal(element('keybinds-backdrop').hidden, false, 'Keybinds opens with its cached bindings.');
   assert.equal(element('keybind-status').textContent, '');
-  assert.equal(element('keybind-list').children.length, 7, 'Keybinds keeps its rows available while the app is open.');
+  assert.equal(element('keybind-list').children.length, 9, 'Keybinds keeps its rows available while the app is open.');
   assert.equal(element('keybind-button-openComponentCatalog').textContent, 'F10');
   assert.equal(calls.filter(name => name === 'get_keyboard_shortcuts').length, shortcutReadCount, 'Opening Keybinds does not reload a saved list.');
   assert.equal(pendingShortcutLoadResolve, null);
   deferShortcutLoad = false;
-  assert.equal(element('keybind-list').children.length, 7, 'Keybinds lists global shortcuts and the in-app reload shortcut.');
+  assert.equal(element('keybind-list').children.length, 9, 'Keybinds lists global shortcuts and the in-app reload shortcut.');
   assert.equal(element('keybind-button-openComponentCatalog').textContent, 'F10', 'The component catalog shortcut is listed.');
   assert.equal(element('keybind-status').textContent, '', 'Shortcut loading clears its status after success.');
   const shortcutButton = element('keybind-list').querySelector('[data-shortcut-action="showOnboarding"]');
@@ -740,7 +751,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   finishRemovalTransition();
 
   deferLatestReleaseNotes = true;
-  element('help-button').handlers.click();
+  context.testApp.toggleHelp();
   element('help-whats-new').handlers.click();
   assert.equal(element('release-notes-backdrop').hidden, false, 'What’s New opens before the native changelog request finishes.');
   assert.equal(element('release-notes-status').textContent, 'Loading the latest changelog…');
@@ -1062,7 +1073,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   assert.equal(status(), 'custom.css was rebuilt, but Kanban calculations could not be refreshed. Anytype API unavailable.');
   kanbanRefreshError = null;
 
-  element('log-button').handlers.click();
+  context.testApp.toggleLogs();
   assert.equal(element('log-popup').hidden, false);
   assert.equal(element('log-button').attributes['aria-expanded'], 'true');
   assert(element('copy-logs').focused);
@@ -1079,11 +1090,11 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   assert.equal(element('log-popup').hidden, false);
   context.document.handlers.pointerdown({ target: element('font-family') });
   assert.equal(element('log-popup').hidden, true);
-  element('log-button').handlers.click();
+  context.testApp.toggleLogs();
   context.document.handlers.keydown({ key: 'Escape', preventDefault() {} });
   assert.equal(element('log-popup').hidden, true);
   assert(element('log-button').focused);
-  element('log-button').handlers.click();
+  context.testApp.toggleLogs();
   context.document.handlers.focusin({ target: element('font-family') });
   assert.equal(element('log-popup').hidden, true);
   copyError = true;
@@ -1145,7 +1156,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   assert.equal(onboarding.hidden, true, 'Key repeat must not open onboarding.');
   context.document.handlers.keydown({ ...debugKey, metaKey: true });
   assert.equal(onboarding.hidden, true, 'Modified shortcuts must not open onboarding.');
-  element('help-keybinds').handlers.click();
+  context.testApp.openKeybinds();
   assert.equal(element('keybinds-backdrop').hidden, false);
   context.document.handlers.keydown(debugKey);
   assert.equal(onboarding.hidden, true, 'Onboarding waits for the open modal to close.');

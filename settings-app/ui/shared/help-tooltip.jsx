@@ -4,7 +4,7 @@ import "../help-tooltip.css";
 
 const popoverGap = 7;
 
-export function HelpTooltip({ label, text, size = "normal", variant = "info", icon = null, onClick, dialogId }) {
+export function HelpTooltip({ label, text, size = "normal", variant = "info", icon = null, onClick, dialogId, title }) {
   const tooltipId = `help-tooltip-${useId()}`;
   const rootRef = useRef(null);
   const popoverRef = useRef(null);
@@ -76,6 +76,15 @@ export function HelpTooltip({ label, text, size = "normal", variant = "info", ic
       scrollPane?.removeEventListener("scroll", placePopover);
     };
   }, [open, text]);
+
+  const LiquidHint = typeof document !== "undefined" && document.documentElement.dataset.liquidGlass === "enabled"
+    ? window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassHintButton
+    : null;
+  if (LiquidHint) {
+    const sheetTitle = title || String(label || "Help").replace(/\s+(help|warning|requirement)$/i, "");
+    return <LiquidHint label={label} title={sheetTitle} text={text} variant={variant} size={size === "large" ? "md" : "sm"}
+      onClick={onClick} aria-haspopup={dialogId ? "dialog" : undefined} aria-controls={dialogId} />;
+  }
 
   return <>
     <span ref={rootRef} className={`help-tooltip${size === "large" ? " help-tooltip-large" : ""}${variant === "warning" ? " help-tooltip-warning" : ""}`} data-open={open}

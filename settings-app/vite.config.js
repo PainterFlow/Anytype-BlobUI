@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config';
 const projectDirectory = path.dirname(fileURLToPath(import.meta.url));
 const uiDirectory = path.join(projectDirectory, 'ui');
 const markdownDirectory = path.join(projectDirectory, 'markdowns');
-const markdownAssets = ['Changelogs.md', 'dev-guide.md', 'anyblob-guide.md', 'kanban-calc-guide.md', 'custom-themes-guide.md', 'md-images.yaml'];
+const markdownAssets = ['Changelogs.md', 'dev-guide.md', 'anyblob-guide.md', 'kanban-calc-guide.md', 'custom-themes-guide.md', 'credits.md', 'md-images.yaml'];
 
 async function readMarkdownAsset(name) {
   const source = path.join(markdownDirectory, name);
@@ -34,6 +34,7 @@ export default defineConfig({
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash][extname]',
         manualChunks(id) {
+          if (id.includes('/node_modules/glisse/')) return 'glisse-runtime';
           if (id.includes('/node_modules/')) return 'react-runtime';
           if (id.endsWith('/vendor/marked.umd.js')) return 'markdown-parser';
         },
@@ -41,6 +42,23 @@ export default defineConfig({
     }
   },
   plugins: [
+    {
+      name: 'strip-glisse-client-directive',
+      enforce: 'pre',
+      transform(code, id) {
+        if (!id.includes('node_modules/glisse')) return null;
+        return code
+          .replace(/^\s*["']use client["'];?\s*/, '')
+          .replace('document.head.prepend(style);', 'document.head.append(style);')
+          .replace('if (!ahead && !root.open) root.showModal();', 'if (!ahead && !root.open && latest.current.open) root.showModal();')
+          .replace('useEffect(() => shown.current?.(open), [open]);', 'useEffect(() => { if (!ahead && open && !dialog.current.open) dialog.current.showModal(); shown.current?.(open); }, [open]);')
+          .replace('shown && /* @__PURE__ */ jsx(Card', '(shown || props.keepMounted) && /* @__PURE__ */ jsx(Card')
+          .replace('shown && /* @__PURE__ */ jsxs(Card', '(shown || props.keepMounted) && /* @__PURE__ */ jsxs(Card')
+          .replace('el.style.translate = `${value[2]}px ${value[3]}px`;', 'el.style.translate = getComputedStyle(el).getPropertyValue("--lg-press-translate") === "none" ? "0px 0px" : `${value[2]}px ${value[3]}px`;')
+          .replace('el.style.scale = `${value[0]} ${value[1]}`;', 'el.style.scale = getComputedStyle(el).getPropertyValue("--lg-press-scale") === "none" ? "1 1" : `${value[0]} ${value[1]}`;')
+          .replace('const url = (moving ? slicedRim : rimPicture)(shape, shine, edge, Math.min(devicePixelRatio || 1, 3));', 'const url = (moving || shape.width * shape.height > 80000 ? slicedRim : rimPicture)(shape, shine, edge, Math.min(devicePixelRatio || 1, 3));');
+      },
+    },
     {
       name: 'copy-settings-static-assets',
       async buildStart() {
@@ -77,6 +95,15 @@ export default defineConfig({
         server.middlewares.use('/custom-themes-guide.md', async (_request, response, next) => {
           try {
             const guide = await readMarkdownAsset('custom-themes-guide.md');
+            response.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+            response.end(guide);
+          } catch (error) {
+            next(error);
+          }
+        });
+        server.middlewares.use('/credits.md', async (_request, response, next) => {
+          try {
+            const guide = await readMarkdownAsset('credits.md');
             response.setHeader('Content-Type', 'text/markdown; charset=utf-8');
             response.end(guide);
           } catch (error) {

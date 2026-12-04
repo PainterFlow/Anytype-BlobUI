@@ -10,7 +10,7 @@ test('real settings tabs keep their width and open panels at the top across heig
     await page.addInitScript(() => {
       // A new browser with a mocked bridge cannot read or alter a native credential.
       window.__TAURI__ = { core: { invoke: async command => {
-        if (command === 'get_app_state') return { ready: true, onboardingComplete: true, theme: 'dark', hasSavedApiKey: true, settings: { settingsV21Enabled: true } };
+        if (command === 'get_app_state') return { ready: true, onboardingComplete: true, theme: 'dark', hasSavedApiKey: true, settings: { settingsV21Enabled: true, developerMode: true } };
         if (command === 'get_updater_state') return { automaticChecksEnabled: false, installDirectory: 'fixture' };
         if (command === 'get_calendar_api_availability') return 'available';
         if (command === 'configure_connection' || command === 'reveal_api_key') throw Error('Credential operations are forbidden in layout tests');

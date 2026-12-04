@@ -25,7 +25,7 @@ test('import and export preserve cancellation, refresh restored settings, and bl
         window.mockCalls.push({ command, args });
         if (command === 'get_app_state') {
           if (window.failReload) throw Error('Fixture reload failure');
-          return { ready: true, onboardingComplete: true, theme: 'dark', settings: { fontFamily: window.imported ? 'Georgia' : 'Arial', backgroundExperiment: window.savedExperiment || 'disabled' }, hasSavedApiKey: false, apiIp: '127.0.0.1', apiPort: 31009 };
+          return { ready: true, onboardingComplete: true, theme: 'dark', settings: { fontFamily: window.imported ? 'Georgia' : 'Arial', backgroundExperiment: window.savedExperiment || 'disabled', developerMode: true }, hasSavedApiKey: false, apiIp: '127.0.0.1', apiPort: 31009 };
         }
         if (command === 'save_settings') { window.savedExperiment = args.settings.backgroundExperiment; return {}; }
         if (command === 'save_updater_settings') { window.savedStartupMode = args.settings.startupMode; return { ...args.settings, status: 'current' }; }
@@ -118,7 +118,8 @@ test('import and export preserve cancellation, refresh restored settings, and bl
     await page.locator('#discard-confirmation-undo').click();
     await page.waitForFunction(() => document.getElementById('startup-mode').textContent.includes('Autostart in background') && !document.getElementById('settings-shell').inert);
 
-    assert.equal(await page.locator('#advanced-app-panel > section').count(), 3);
+    assert.equal(await page.locator('#advanced-app-panel > section').count(), 4);
+    assert.equal(await page.locator('#advanced-app-panel > section').last().getAttribute('aria-labelledby'), 'ultra-advanced-heading');
     assert.equal(await page.locator('#advanced-app-panel > section').first().getAttribute('aria-labelledby'), 'updates-heading');
     assert.equal(await page.locator('.app-backup-row').count(), 3);
     assert.equal(await page.locator('.app-backup-row .app-backup-description').count(), 1);
