@@ -157,7 +157,7 @@ export function LiquidGlassHintButton({ label, title, text, variant = "info", si
   const [open, setOpen] = useState(false);
   const hasSheet = !onClick && typeof text === "string" && text.length > 0;
   return <>
-    <GlisseButton size={size} icon={hintGlyph(variant)} aria-label={label} title={label}
+    <LiquidGlassButton size={size} icon={hintGlyph(variant)} aria-label={label} title={label}
       className={classes("liquid-hint-button", variant === "warning" && "liquid-hint-warning", className)}
       onClick={event => {
         if (onClick) onClick(event);

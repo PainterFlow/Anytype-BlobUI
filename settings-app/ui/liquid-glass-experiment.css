@@ -2156,3 +2156,36 @@
   min-height: 36px !important;
   border-radius: 18px !important;
 }
+
+
+/* Help sheet copy and glyphs. */
+:root[data-liquid-glass="enabled"] .liquid-hint-sheet .liquid-hint-text {
+  text-align: center;
+}
+:root[data-liquid-glass="enabled"] .liquid-hint-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Native Glisse modal close glyphs stay optically centered in their 40px control. */
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar .lg-sheet-close,
+:root[data-liquid-glass="enabled"] .lg-sheet .lg-sheet-close {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar .lg-sheet-close > svg,
+:root[data-liquid-glass="enabled"] .lg-sheet .lg-sheet-close > svg {
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
+  flex: 0 0 auto;
+}
+
+/* The toolbar itself is transparent. Leaving backdrop-filter on it creates a backdrop root that prevents menu glass from blurring the page underneath. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar,
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-slot {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}

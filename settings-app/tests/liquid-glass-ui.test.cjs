@@ -234,6 +234,14 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
 
     await page.locator('#help-button').click();
     await page.locator('.lg-menu-card').waitFor({ state: 'visible' });
+    const menuMaterial = await page.evaluate(() => ({
+      toolbarBackdrop: getComputedStyle(document.querySelector('.liquid-settings-toolbar')).backdropFilter,
+      slotBackdrop: getComputedStyle(document.querySelector('.liquid-settings-toolbar .lg-toolbar-slot')).backdropFilter,
+      surfaceBackdrop: getComputedStyle(document.querySelector('.lg-menu-surface')).backdropFilter,
+    }));
+    assert.equal(menuMaterial.toolbarBackdrop, 'none', 'The transparent toolbar does not create a backdrop root over menus.');
+    assert.equal(menuMaterial.slotBackdrop, 'none', 'Toolbar slots do not block menu backdrop blur.');
+    assert.ok(menuMaterial.surfaceBackdrop.includes('blur(12px)'), 'The Glisse menu keeps its blurred glass backdrop.');
     await page.locator('.lg-menu-card').getByText('Keybinds').click();
     await page.waitForSelector('#keybinds-dialog[open]');
     const keybinds = await page.evaluate(() => ({
@@ -280,6 +288,30 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
 
     await page.locator('#advanced-nav').click();
     await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'Experiments' }).click();
+    await page.getByRole('button', { name: 'Liquid Glass Glisse UI help' }).click();
+    await page.waitForSelector('.lg-sheet[open]');
+    const hintSheet = await page.evaluate(() => {
+      const text = document.querySelector('.lg-sheet[open] .liquid-hint-text');
+      const button = document.querySelector('[aria-label="Liquid Glass Glisse UI help"]');
+      const buttonBounds = button?.getBoundingClientRect();
+      const iconBounds = button?.querySelector('svg')?.getBoundingClientRect();
+      return {
+        title: document.querySelector('.lg-sheet[open] .lg-sheet-title')?.textContent,
+        align: text ? getComputedStyle(text).textAlign : '',
+        text: text?.textContent || '',
+        closeVisible: document.querySelector('.lg-sheet[open] .lg-sheet-close')?.getClientRects().length > 0,
+        iconWidth: iconBounds?.width,
+        iconCentered: buttonBounds && iconBounds ? Math.abs((iconBounds.x + iconBounds.width / 2) - (buttonBounds.x + buttonBounds.width / 2)) : null,
+      };
+    });
+    assert.equal(hintSheet.title, 'Liquid Glass Glisse UI', 'Hover help is titled by its setting in the Glisse sheet.');
+    assert.equal(hintSheet.align, 'center', 'Glisse help sheet copy is centered.');
+    assert.ok(hintSheet.text.includes('experimental Liquid Glass UI'), 'The Glisse sheet contains the former hover tooltip text.');
+    assert.equal(hintSheet.closeVisible, true, 'The Glisse sheet exposes its native close button.');
+    assert.equal(hintSheet.iconWidth, 20, 'Liquid help glyphs use the larger icon size.');
+    assert.equal(hintSheet.iconCentered, 0, 'Liquid help glyphs remain centered rather than flickering sideways.');
+    await page.locator('.lg-sheet[open] .lg-sheet-close').click();
+    await page.waitForFunction(() => !document.querySelector('.lg-sheet[open]'));
     await page.locator('#liquid-glass-experiment').click();
     await page.locator('.lg-combobox-option').filter({ hasText: 'Disabled' }).click();
     const toolbarRestart = page.locator('.liquid-settings-toolbar #restart-button');

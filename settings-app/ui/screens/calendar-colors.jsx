@@ -87,9 +87,9 @@ export function CalendarColors({ controller }) {
   </div>;
   const LiquidCompat = liquidGlassControlsEnabled() ? window.__BLOBUI_LIQUID_COMPONENTS__?.LiquidGlassCompatModal : null;
   const portal = createPortal(LiquidCompat ? <>
-    <div id="calendar-rule-backdrop" className="confirm-backdrop" hidden ref={backdropRef} />
-    <LiquidCompat hostId="calendar-rule-dialog" dialogRef={dialogRef} liquidTitle={modalTitle} id="calendar-rule-dialog"
-      className="confirm-dialog calendar-rule-dialog" role="dialog" aria-modal="true" aria-labelledby="calendar-rule-title" tabIndex={-1} hidden={!snapshot.modal} data-screen={snapshot.screen}>
+    <div id="calendar-rule-backdrop" className="confirm-backdrop liquid-glass-modal-host" hidden ref={backdropRef} />
+    <LiquidCompat hostId="calendar-rule-backdrop" dialogRef={dialogRef} liquidTitle={modalTitle} id="calendar-rule-dialog"
+      className="confirm-dialog calendar-rule-dialog" role="dialog" aria-modal="true" aria-labelledby="calendar-rule-title" tabIndex={-1} data-screen={snapshot.screen}>
       {dialogBody}
     </LiquidCompat>
   </> : legacyDialog, document.body);
