@@ -797,9 +797,10 @@
 }
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item {
   flex: 0 0 auto;
-  width: 32px;
-  min-width: 32px;
-  max-width: 32px;
+  width: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
+  padding-inline: 0 !important;
 }
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar #save-button { color: var(--accent); }
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar #discard-button:hover:not(:disabled),
