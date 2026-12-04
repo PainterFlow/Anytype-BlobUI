@@ -372,13 +372,13 @@ export function LiquidGlassAppFrame({
     "spacer",
     <div key="location" className="liquid-toolbar-location" aria-live="polite">{location}</div>,
     "spacer",
+    <div key="list-slot" id="liquid-toolbar-list-slot" className="liquid-toolbar-list-slot" />,
     ...(editItems ? [editItems] : []),
     ...(updateItem ? [[updateItem]] : []),
     ...(restartItem ? [[restartItem]] : []),
     ...(logsItem ? [[logsItem]] : []),
     <GlisseMenu key="help" aria-label="Help and information" icon={icons.info} align="end" items={helpItems} />,
     ...(windowGroup.length ? [windowGroup] : []),
-    <div key="list-slot" id="liquid-toolbar-list-slot" className="liquid-toolbar-list-slot" />,
     [closeWindowItem],
   ];
   useEffect(() => {

@@ -123,10 +123,6 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
       const reload = document.querySelector('#formula-reload');
       const icon = reload?.querySelector('svg');
       const listSlot = document.querySelector('#liquid-toolbar-list-slot');
-      const before = selector => {
-        const element = document.querySelector(selector);
-        return Boolean(element && listSlot && (element.compareDocumentPosition(listSlot) & Node.DOCUMENT_POSITION_FOLLOWING));
-      };
       const follows = selector => {
         const element = document.querySelector(selector);
         return Boolean(element && listSlot && (listSlot.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -141,9 +137,10 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
         search: bounds(searchSurface),
         reload: bounds(reload),
         reloadIcon: bounds(icon),
-        listAfterHelp: before('#help-button'),
-        listAfterMinimize: before('#window-minimize'),
-        listAfterFullscreen: before('#window-fullscreen'),
+        listBeforeLogs: follows('#log-button'),
+        listBeforeHelp: follows('#help-button'),
+        listBeforeMinimize: follows('#window-minimize'),
+        listBeforeFullscreen: follows('#window-fullscreen'),
         listBeforeClose: follows('#window-close'),
       };
     });
@@ -152,9 +149,10 @@ test('Liquid Glass experiment uses the Glisse shell, navigation, controls and ov
     assert.deepEqual(listToolbar.search, { width: 180, height: 32 }, 'The search pill matches toolbar control height at a compact width.');
     assert.deepEqual(listToolbar.reload, { width: 32, height: 32 }, 'Reload matches the other circular toolbar buttons.');
     assert.deepEqual(listToolbar.reloadIcon, { width: 20, height: 20 }, 'Reload uses the standard toolbar icon size.');
-    assert.equal(listToolbar.listAfterHelp, true, 'List controls follow the standard toolbar actions.');
-    assert.equal(listToolbar.listAfterMinimize, true, 'List controls follow the window toolbar controls.');
-    assert.equal(listToolbar.listAfterFullscreen, true, 'List controls follow the full screen control.');
+    assert.equal(listToolbar.listBeforeLogs, true, 'List controls precede Logs and update actions.');
+    assert.equal(listToolbar.listBeforeHelp, true, 'List controls precede the standard toolbar actions.');
+    assert.equal(listToolbar.listBeforeMinimize, true, 'List controls precede the window toolbar controls.');
+    assert.equal(listToolbar.listBeforeFullscreen, true, 'List controls precede the full screen control.');
     assert.equal(listToolbar.listBeforeClose, true, 'The close control remains at the trailing edge.');
     await page.locator('#preferences-nav').click();
     await page.locator('.lg-sidebar-menu-sub-button').filter({ hasText: 'Colors' }).click();
