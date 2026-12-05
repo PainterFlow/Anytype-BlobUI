@@ -28,7 +28,7 @@ test('experiment rollouts are assigned once, resolve behavior, and prompt for fi
         return {};
       } } };
     });
-    await loadSettings(page);
+    await loadSettings(page, { experimentRollouts: null });
     await page.waitForFunction(() => window.appReady);
     const first = await page.evaluate(() => JSON.parse(localStorage.getItem('blobui.experimentRollouts.v1')).experiments);
     assert.equal(first.background, 1100);
