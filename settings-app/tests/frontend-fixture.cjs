@@ -3,6 +3,11 @@ const path = require('node:path');
 
 const output = path.resolve(__dirname, '../frontend-dist');
 const origin = 'http://blobui.test';
+const rolloutStorageKey = 'blobui.experimentRollouts.v1';
+const disabledExperimentRollouts = Object.freeze({
+  version: 1,
+  experiments: Object.freeze({ background: 1300, fullscreen: 1300, liquidGlass: 1300 }),
+});
 const contentTypes = new Map([
   ['.html', 'text/html'],
   ['.js', 'application/javascript'],
@@ -14,10 +19,19 @@ const contentTypes = new Map([
   ['.mp4', 'video/mp4'],
 ]);
 
-async function loadSettings(page) {
+async function loadSettings(page, { experimentRollouts = disabledExperimentRollouts } = {}) {
   await fs.access(path.join(output, 'index.html')).catch(() => {
     throw new Error('Build the Settings frontend with npm run build before running the browser tests.');
   });
+  if (experimentRollouts) {
+    await page.addInitScript(({ key, rollouts, fixtureOrigin }) => {
+      try {
+        if (window.location.origin === fixtureOrigin && !window.localStorage.getItem(key)) {
+          window.localStorage.setItem(key, JSON.stringify(rollouts));
+        }
+      } catch {}
+    }, { key: rolloutStorageKey, rollouts: experimentRollouts, fixtureOrigin: origin });
+  }
   await page.route(origin + '/**', async route => {
     const url = new URL(route.request().url());
     const file = path.resolve(output, '.' + decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname));
