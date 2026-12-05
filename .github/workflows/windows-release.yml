@@ -148,7 +148,7 @@ jobs:
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $archive = [IO.Compression.ZipFile]::OpenRead('dist/blobui-windows.zip')
           try {
-            foreach ($name in @('Changelogs.md', 'md-images.yaml')) {
+            foreach ($name in @('changelogs.md', 'md-images.yaml')) {
               if (@($archive.Entries | Where-Object { $_.FullName -ceq $name }).Count -ne 1) {
                 throw "The release package must contain $name at its root."
               }
@@ -160,7 +160,7 @@ jobs:
               throw 'The release package must contain the Anyblob MCP launcher.'
             }
           } finally { $archive.Dispose() }
-          Copy-Item -LiteralPath settings-app/markdowns/Changelogs.md -Destination dist/Changelogs.md -Force
+          Copy-Item -LiteralPath settings-app/markdowns/changelogs.md -Destination dist/changelogs.md -Force
 
       - name: Save validated release files
         uses: actions/upload-artifact@v4
@@ -169,7 +169,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           path: |
-            dist/Changelogs.md
+            dist/changelogs.md
             dist/${{ steps.validate_release.outputs.installer_asset }}
             dist/blobui-windows.zip
 
@@ -206,9 +206,9 @@ jobs:
             prerelease_args=()
           fi
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --verify-tag --draft "${prerelease_args[@]}" --title "$title" --notes-file dist/Changelogs.md
+            gh release create "$RELEASE_TAG" --verify-tag --draft "${prerelease_args[@]}" --title "$title" --notes-file dist/changelogs.md
           else
-            gh release edit "$RELEASE_TAG" --notes-file dist/Changelogs.md
+            gh release edit "$RELEASE_TAG" --notes-file dist/changelogs.md
           fi
           gh release upload "$RELEASE_TAG" "dist/$INSTALLER_ASSET" dist/blobui-windows.zip --clobber
           if [ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = "true" ]; then

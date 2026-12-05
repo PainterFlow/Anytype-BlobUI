@@ -108,7 +108,7 @@ cp -f "$frontendOutputDirectory/anyblob-guide.md" "$distributionDirectory/anyblo
 assert_workspace_build_path "$frontendOutputDirectory/kanban-calc-guide.md" >/dev/null
 assert_workspace_build_path "$distributionDirectory/kanban-calc-guide.md" >/dev/null
 cp -f "$frontendOutputDirectory/kanban-calc-guide.md" "$distributionDirectory/kanban-calc-guide.md"
-for releaseNotesFile in Changelogs.md md-images.yaml; do
+for releaseNotesFile in changelogs.md md-images.yaml; do
     source_file="$markdownDirectory/$releaseNotesFile"
     [[ -f $source_file ]] || { printf 'The Settings app build is missing its release notes file: %s\n' "$source_file" >&2; exit 1; }
     assert_workspace_build_path "$frontendOutputDirectory/$releaseNotesFile" >/dev/null

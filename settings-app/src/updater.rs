@@ -678,10 +678,13 @@ fn read_development_release_notes(runtime_directory: &Path) -> Result<Option<Rel
 }
 
 fn read_packaged_release_notes(runtime_directory: &Path, version: &str) -> Result<Option<ReleaseNotes>, String> {
-    let markdown_path = runtime_directory.join("Changelogs.md");
-    if !markdown_path.is_file() {
+    let Some(markdown_path) = ["changelogs.md", "Changelogs.md"]
+        .into_iter()
+        .map(|name| runtime_directory.join(name))
+        .find(|path| path.is_file())
+    else {
         return Ok(None);
-    }
+    };
     let markdown = read_release_text(&markdown_path, MAX_RELEASE_NOTES_BYTES)?;
     if markdown.trim().is_empty() {
         return Ok(None);
@@ -808,7 +811,9 @@ fn fetch_release_notes_for_tag(tag: &str, release: Option<&Value>) -> Result<Rel
     {
         return Err("The GitHub release tag is unsafe.".into());
     }
-    let markdown = fetch_raw_release_file(tag, "settings-app/markdowns/Changelogs.md", MAX_RELEASE_NOTES_BYTES as usize)
+    let markdown = fetch_raw_release_file(tag, "settings-app/markdowns/changelogs.md", MAX_RELEASE_NOTES_BYTES as usize)
+        .or_else(|_| fetch_raw_release_file(tag, "settings-app/markdowns/Changelogs.md", MAX_RELEASE_NOTES_BYTES as usize))
+        .or_else(|_| fetch_raw_release_file(tag, "changelogs.md", MAX_RELEASE_NOTES_BYTES as usize))
         .or_else(|_| fetch_raw_release_file(tag, "Changelogs.md", MAX_RELEASE_NOTES_BYTES as usize))
         .or_else(|_| release.and_then(|item| item.get("body").and_then(Value::as_str).map(str::to_string))
             .ok_or_else(|| "The GitHub release notes could not be read.".to_string()))?;
@@ -1872,6 +1877,7 @@ fn validate_managed_key(raw: &str) -> Result<Option<String>, String> {
         || key.starts_with("runtime/assets/")
         || key == "runtime/settings-app.exe"
         || key == "runtime/blobui-release.json"
+        || key == "runtime/changelogs.md"
         || key == "runtime/Changelogs.md"
         || key == "runtime/md-images.yaml"
         || key == "runtime/Changelogs.yaml")
@@ -2352,7 +2358,7 @@ mod tests {
         let app_data = root.join("APPDATA/anytype");
         let (install, _, _, _) = install_fixture(&root);
         let runtime = install.join("blob/runtime");
-        fs::write(runtime.join("Changelogs.md"), "# BlobUI 1.0.0\n\nUpdated settings.\n").unwrap();
+        fs::write(runtime.join("changelogs.md"), "# BlobUI 1.0.0\n\nUpdated settings.\n").unwrap();
         fs::write(runtime.join("md-images.yaml"), "images: []\n").unwrap();
         let path = preferences_path(&app_data);
         let mut preferences = UpdaterPreferences {
@@ -2386,7 +2392,7 @@ mod tests {
         let (install, _, _, _) = install_fixture(&root);
         let app_data = root.join("APPDATA/anytype");
         let runtime = install.join("blob/runtime");
-        fs::write(runtime.join("Changelogs.md"), "# Latest notes\n").unwrap();
+        fs::write(runtime.join("changelogs.md"), "# Latest notes\n").unwrap();
         fs::write(runtime.join("md-images.yaml"), "images: []\n").unwrap();
         assert!(!is_development_runtime(&runtime));
         let packaged = get_latest_release_notes(Some(&install), Some(&runtime), ReleaseChannel::Release).unwrap().unwrap();
@@ -2404,9 +2410,12 @@ mod tests {
         assert_eq!(get_latest_release_notes(Some(&install), Some(&runtime), ReleaseChannel::Release).unwrap().unwrap().image_manifest, "images: []\n");
         fs::remove_file(runtime.join("Changelogs.yaml")).unwrap();
         assert_eq!(get_latest_release_notes(Some(&install), Some(&runtime), ReleaseChannel::Release).unwrap().unwrap().image_manifest, "images: []\n");
-        fs::write(runtime.join("Changelogs.md"), "  \n").unwrap();
+        fs::write(runtime.join("changelogs.md"), "  \n").unwrap();
         assert!(get_latest_release_notes(Some(&install), Some(&runtime), ReleaseChannel::Release).unwrap().is_none());
-        fs::write(runtime.join("Changelogs.md"), "# Latest notes\n").unwrap();
+        fs::write(runtime.join("changelogs.md"), "# Latest notes\n").unwrap();
+        fs::remove_file(runtime.join("changelogs.md")).unwrap();
+        fs::write(runtime.join("Changelogs.md"), "# Legacy notes\n").unwrap();
+        assert_eq!(get_latest_release_notes(Some(&install), Some(&runtime), ReleaseChannel::Release).unwrap().unwrap().markdown, "# Legacy notes\n");
         fs::remove_file(runtime.join("Changelogs.md")).unwrap();
         assert!(get_latest_release_notes(Some(&install), Some(&runtime), ReleaseChannel::Release).unwrap().is_none());
         fs::write(runtime.join(".blobui-install.json"), "{}").unwrap();
@@ -2425,7 +2434,7 @@ mod tests {
         fs::create_dir_all(&executable_directory).unwrap();
         fs::write(app_directory.join(".blobui-install.json"), "{}\n").unwrap();
         fs::write(app_directory.join("blobui-release.json"), r#"{"formatVersion":1,"version":"1.0.0"}"#).unwrap();
-        fs::write(app_directory.join("Changelogs.md"), "# Packaged notes\n\nLoaded beside the app.\n").unwrap();
+        fs::write(app_directory.join("changelogs.md"), "# Packaged notes\n\nLoaded beside the app.\n").unwrap();
         fs::write(app_directory.join("md-images.yaml"), "images: []\n").unwrap();
 
         let app_data = root.join("APPDATA/anytype");

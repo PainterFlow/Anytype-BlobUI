@@ -32,7 +32,7 @@ try {
     $archive = [IO.Compression.ZipFile]::OpenRead($package)
     try {
         Assert (@($archive.Entries | Where-Object { $_.FullName -match '\.(ps1|psm1|cmd)$' }).Count -eq 0) 'The release package contains legacy scripts or launchers.'
-        foreach ($name in @('Changelogs.md', 'md-images.yaml')) {
+        foreach ($name in @('changelogs.md', 'md-images.yaml')) {
             Assert (@($archive.Entries | Where-Object { $_.FullName -ceq $name }).Count -eq 1) "The release package must contain $name at its root."
         }
         Assert (@($archive.Entries | Where-Object { $_.FullName -ceq 'bin/blob-ui.exe' }).Count -eq 1) 'The release package must include the Anyblob MCP launcher.'
@@ -65,7 +65,7 @@ try {
     $dataPath = Join-Path $testRoot 'Anytype/blob/data.json'
     Assert (Test-Path -LiteralPath $dataPath) 'Development EXE did not create isolated settings.'
     Assert (Test-Path -LiteralPath (Join-Path $testRoot 'Anytype/blob/runtime/settings-app.exe')) 'Native installation omitted the Settings runtime.'
-    foreach ($name in @('Changelogs.md', 'md-images.yaml')) {
+    foreach ($name in @('changelogs.md', 'md-images.yaml')) {
         $source = Join-Path $repo ("settings-app/markdowns/$name")
         $installed = Join-Path $testRoot ("Anytype/blob/runtime/" + $name)
         Assert (Test-Path -LiteralPath $installed -PathType Leaf) "Native installation omitted runtime/$name."
@@ -84,7 +84,7 @@ try {
     Assert ($runtimeMetadata.version -eq $releaseMetadata.version) 'Installed runtime release version does not match the source.'
     $managedPath = Join-Path $testRoot 'Anytype/blob/.blobui-managed-files.json'
     $managed = Get-Content -LiteralPath $managedPath -Raw | ConvertFrom-Json
-    Assert ($managed.managedFiles -contains 'runtime/Changelogs.md') 'The changelog Markdown is not tracked by the runtime ownership manifest.'
+    Assert ($managed.managedFiles -contains 'runtime/changelogs.md') 'The changelog Markdown is not tracked by the runtime ownership manifest.'
     Assert ($managed.managedFiles -contains 'runtime/md-images.yaml') 'The changelog image manifest is not tracked by the runtime ownership manifest.'
     $managed.managedFiles += 'runtime/scripts/obsolete.ps1'
     $managed.managedFiles += 'runtime/Changelogs.yaml'

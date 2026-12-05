@@ -70,6 +70,7 @@
 .component-catalog-scroll::-webkit-scrollbar-thumb {
   background: var(--page-scrollbar-color);
   border-radius: 6px;
+  corner-shape: squircle;
 }
 
 .component-catalog-scroll::-webkit-scrollbar-button {
@@ -137,6 +138,7 @@
   height: 40px;
   padding: 0 16px;
   border-radius: 20px;
+  corner-shape: squircle;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -251,6 +253,7 @@
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
+  corner-shape: squircle;
 }
 
 .component-catalog-search-result {
@@ -277,6 +280,7 @@
   gap: 1px;
   padding: 7px 9px;
   border-radius: 8px;
+  corner-shape: squircle;
   background: transparent;
   color: var(--text);
   text-align: left;
@@ -309,6 +313,7 @@
   padding: 4px 8px;
   border: 1px solid var(--line);
   border-radius: 12px;
+  corner-shape: squircle;
 }
 
 .component-catalog-disclosure-toggle {
@@ -334,6 +339,7 @@
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
+  corner-shape: squircle;
 }
 
 .component-catalog-shell-preview > .sidebar {

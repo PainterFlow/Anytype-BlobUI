@@ -14,7 +14,7 @@ $distributionDirectory = Join-Path $workspaceRoot 'dist'
 $settingsExecutable = Join-Path $workspaceRoot 'settings-app\dist\blobui-settings.exe'
 $versionSource = Join-Path $workspaceRoot 'blobui-release.json'
 $markdownDirectory = Join-Path $workspaceRoot 'settings-app\markdowns'
-$changelogSource = Join-Path $markdownDirectory 'Changelogs.md'
+$changelogSource = Join-Path $markdownDirectory 'changelogs.md'
 $markdownImageManifest = Join-Path $markdownDirectory 'md-images.yaml'
 $buildCommit = & git -C $workspaceRoot rev-parse --short HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Could not read the local Git commit.' }
@@ -50,7 +50,7 @@ function Copy-PackageTree {
 
 if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw "Installer Cargo manifest was not found: $manifestPath" }
 if (-not (Test-Path -LiteralPath $versionSource -PathType Leaf)) { throw "Release version source was not found: $versionSource" }
-if ($PackageRelease -and (-not (Test-Path -LiteralPath $changelogSource -PathType Leaf) -or -not (Test-Path -LiteralPath $markdownImageManifest -PathType Leaf))) { throw 'Release notes must include Changelogs.md and md-images.yaml.' }
+if ($PackageRelease -and (-not (Test-Path -LiteralPath $changelogSource -PathType Leaf) -or -not (Test-Path -LiteralPath $markdownImageManifest -PathType Leaf))) { throw 'Release notes must include changelogs.md and md-images.yaml.' }
 if ($PackageRelease -and -not (Test-Path -LiteralPath $settingsExecutable -PathType Leaf)) { throw "Build BlobUI Settings separately before packaging: scripts/Build-App.ps1 -s -c" }
 
 $releaseManifest = Get-Content -LiteralPath $versionSource -Raw | ConvertFrom-Json
@@ -117,7 +117,7 @@ if ($PackageRelease) {
         foreach ($name in @('Dev', 'assets', 'bin', 'settings-app\dist')) { [IO.Directory]::CreateDirectory((Join-Path $packageRoot $name)) | Out-Null }
         Copy-PackageTree (Join-Path $workspaceRoot 'Dev') (Join-Path $packageRoot 'Dev')
         Copy-PackageTree (Join-Path $workspaceRoot 'assets') (Join-Path $packageRoot 'assets')
-        Copy-Item -LiteralPath $changelogSource -Destination (Join-Path $packageRoot 'Changelogs.md')
+        Copy-Item -LiteralPath $changelogSource -Destination (Join-Path $packageRoot 'changelogs.md')
         Copy-Item -LiteralPath $markdownImageManifest -Destination (Join-Path $packageRoot 'md-images.yaml')
         Copy-Item -LiteralPath $settingsExecutable -Destination (Join-Path $packageRoot 'settings-app\dist\blobui-settings.exe')
         Copy-Item -LiteralPath $settingsExecutable -Destination (Join-Path $packageRoot 'bin\blob-ui.exe')

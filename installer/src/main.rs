@@ -914,7 +914,7 @@ fn read_release_version(root: &Path) -> Result<String, String> {
         "Dev",
         "assets",
         SETTINGS_PACKAGE_PATH,
-        "Changelogs.md",
+        "changelogs.md",
         "md-images.yaml",
     ] {
         if !root.join(required).exists() {
@@ -1108,7 +1108,7 @@ mod tests {
             br#"{"formatVersion":1,"version":"1.2.0"}"#,
         )
         .unwrap();
-        fs::write(package.join("Changelogs.md"), "# Example release notes\n").unwrap();
+        fs::write(package.join("changelogs.md"), "# Example release notes\n").unwrap();
         fs::write(package.join("md-images.yaml"), "images: []\n").unwrap();
         package
     }

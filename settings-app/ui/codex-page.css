@@ -1,4 +1,4 @@
-.codex-space { padding: 12px 14px; border-radius: 12px; }
+.codex-space { padding: 12px 14px; border-radius: 12px; corner-shape: squircle; }
 #object-mentions-section { margin-top: 32px; }
 .mention-picker, .permission-picker { flex: 0 1 auto; min-width: 0; }
 .mention-picker-menu, .permission-picker-menu { z-index: 30; }

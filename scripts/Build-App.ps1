@@ -193,7 +193,7 @@ if ($null -ne $existingCustomThemesGuide -and
 }
 Copy-Item -LiteralPath $bundledCustomThemesGuide -Destination $distributionCustomThemesGuide -Force
 
-foreach ($releaseNotesFile in @('Changelogs.md', 'md-images.yaml')) {
+foreach ($releaseNotesFile in @('changelogs.md', 'md-images.yaml')) {
     $sourceReleaseNotes = Join-Path $markdownDirectory $releaseNotesFile
     if (-not (Test-Path -LiteralPath $sourceReleaseNotes -PathType Leaf)) {
         throw "The Settings app build is missing its release notes file: $sourceReleaseNotes"
