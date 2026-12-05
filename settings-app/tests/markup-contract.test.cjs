@@ -8,6 +8,7 @@ test('mounted screens retain accessible controls, ordering and initial state', a
   try {
     const page = await browser.newPage();
     await page.addInitScript(() => {
+      localStorage.setItem('blobui.experimentRollouts.v1', JSON.stringify({ version: 1, experiments: { background: 1100, fullscreen: 1100, liquidGlass: 1500 } }));
       window.__TAURI__ = { core: { invoke: async command => {
         if (command === 'get_app_state') return { ready: true, onboardingComplete: true, theme: 'dark', settings: { developerMode: true } };
         if (command === 'load_kanban_formulas') return { configuration: { version: 2, display: 'balanced', definitions: [] } };
