@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config';
 const projectDirectory = path.dirname(fileURLToPath(import.meta.url));
 const uiDirectory = path.join(projectDirectory, 'ui');
 const markdownDirectory = path.join(projectDirectory, 'markdowns');
-const markdownAssets = ['Changelogs.md', 'dev-guide.md', 'anyblob-guide.md', 'kanban-calc-guide.md', 'custom-themes-guide.md', 'credits.md', 'md-images.yaml'];
+const markdownAssets = ['changelogs.md', 'dev-guide.md', 'anyblob-guide.md', 'kanban-calc-guide.md', 'custom-themes-guide.md', 'credits.md', 'md-images.yaml'];
 
 async function readMarkdownAsset(name) {
   const source = path.join(markdownDirectory, name);

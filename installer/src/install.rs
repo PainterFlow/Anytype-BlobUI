@@ -538,7 +538,7 @@ fn packaged_app_files(package: &Path) -> Result<BTreeMap<String, PathBuf>, Strin
         "blobui-release.json".into(),
         package.join("blobui-release.json"),
     );
-    files.insert("Changelogs.md".into(), package.join("Changelogs.md"));
+    files.insert("changelogs.md".into(), package.join("changelogs.md"));
     files.insert("md-images.yaml".into(), package.join("md-images.yaml"));
     for key in files.keys() {
         validate_app_key(key)?;
@@ -616,6 +616,7 @@ fn validate_app_key(key: &str) -> Result<(), String> {
             || key == MCP_PACKAGE_PATH
             || key == INSTALLER_EXECUTABLE
             || key == "blobui-release.json"
+            || key == "changelogs.md"
             || key == "Changelogs.md"
             || key == "md-images.yaml"
             || key == "Changelogs.yaml"
@@ -768,7 +769,7 @@ fn validate_package(package: &Path, version: &str) -> Result<(), String> {
         MCP_PACKAGE_PATH,
         SETTINGS_PACKAGE_PATH,
         "blobui-release.json",
-        "Changelogs.md",
+        "changelogs.md",
         "md-images.yaml",
     ] {
         let payload = package.join(path);
@@ -824,7 +825,7 @@ struct ChangelogImage {
 }
 
 fn validate_changelog_payload(package: &Path) -> Result<(), String> {
-    let markdown_path = package.join("Changelogs.md");
+    let markdown_path = package.join("changelogs.md");
     reject_links(&markdown_path)?;
     let markdown_metadata = fs::metadata(&markdown_path)
         .map_err(|_| "The release notes Markdown is missing or unreadable.".to_string())?;
@@ -1080,8 +1081,8 @@ fn make_install_changes(
         package.join("blobui-release.json"),
     );
     files.insert(
-        "runtime/Changelogs.md".into(),
-        package.join("Changelogs.md"),
+        "runtime/changelogs.md".into(),
+        package.join("changelogs.md"),
     );
     files.insert(
         "runtime/md-images.yaml".into(),
@@ -1089,6 +1090,22 @@ fn make_install_changes(
     );
     let managed = files.keys().cloned().collect::<BTreeSet<_>>();
     let mut changes = Vec::new();
+    for stale in previous.difference(&managed) {
+        if stale == "assets/spacebanner/banner.png" {
+            continue;
+        }
+        let relative = if let Some(p) = stale.strip_prefix("runtime/") {
+            PathBuf::from("runtime").join(p)
+        } else if let Some(p) = stale.strip_prefix("assets/") {
+            PathBuf::from("assets").join(p)
+        } else {
+            return Err(format!("Unsupported managed file path: {stale}"));
+        };
+        changes.push(FileChange {
+            path: blob.join(relative),
+            contents: None,
+        });
+    }
     for (key, source) in &files {
         if key == "runtime/assets/spacebanner/banner.png" {
             let destination = blob.join("assets/spacebanner/banner.png");
@@ -1110,22 +1127,6 @@ fn make_install_changes(
                     format!("Could not read packaged file {}: {e}", source.display())
                 })?,
             ),
-        });
-    }
-    for stale in previous.difference(&managed) {
-        if stale == "assets/spacebanner/banner.png" {
-            continue;
-        }
-        let relative = if let Some(p) = stale.strip_prefix("runtime/") {
-            PathBuf::from("runtime").join(p)
-        } else if let Some(p) = stale.strip_prefix("assets/") {
-            PathBuf::from("assets").join(p)
-        } else {
-            return Err(format!("Unsupported managed file path: {stale}"));
-        };
-        changes.push(FileChange {
-            path: blob.join(relative),
-            contents: None,
         });
     }
     // If an earlier manifest managed the old root-level asset convention, keep
@@ -1757,7 +1758,7 @@ mod tests {
             serde_json::to_vec(&json!({"formatVersion": 1, "version": version})).unwrap(),
         )
         .unwrap();
-        fs::write(package.join("Changelogs.md"), "# Example release notes\n").unwrap();
+        fs::write(package.join("changelogs.md"), "# Example release notes\n").unwrap();
         fs::write(package.join("md-images.yaml"), "images: []\n").unwrap();
         package
     }
@@ -1777,16 +1778,16 @@ mod tests {
         )
         .unwrap();
         fs::write(
-            package.join("Changelogs.md"),
+            package.join("changelogs.md"),
             "![Setup](@setup)\n\n`![code](@not-an-image)`\n",
         )
         .unwrap();
         validate_package(&package, "1.2.0").unwrap();
 
-        fs::write(package.join("Changelogs.md"), "![Missing](@missing)\n").unwrap();
+        fs::write(package.join("changelogs.md"), "![Missing](@missing)\n").unwrap();
         assert!(validate_package(&package, "1.2.0").unwrap_err().contains("not declared"));
 
-        fs::write(package.join("Changelogs.md"), "![Setup](@setup)\n").unwrap();
+        fs::write(package.join("changelogs.md"), "![Setup](@setup)\n").unwrap();
         fs::write(
             package.join("md-images.yaml"),
             "images:\n  - id: setup\n    src: assets/changelogs/../setup.png\n",
@@ -1828,7 +1829,7 @@ mod tests {
         fs::write(&video, b"\x00\x00\x00\x18ftypmp42").unwrap();
         let manifest = "images: []\nvideos:\n  - id: demo\n    src: assets/changelogs/demo.mp4\n    alt: Board demo\n";
         fs::write(package.join("md-images.yaml"), manifest).unwrap();
-        fs::write(package.join("Changelogs.md"), "# Demo\n\n![Board demo](@demo)\n").unwrap();
+        fs::write(package.join("changelogs.md"), "# Demo\n\n![Board demo](@demo)\n").unwrap();
         validate_package(&package, "1.3.0").unwrap();
         let cdn_manifest = manifest.replace("alt: Board demo\n", "alt: Board demo\n  - id: guide-demo\n    src: ./cdn/guide-demo.mp4\n    alt: Guide demo\n");
         fs::write(package.join("md-images.yaml"), &cdn_manifest).unwrap();
@@ -1948,6 +1949,7 @@ mod tests {
         .unwrap();
         fs::write(blob.join("runtime/Dev/obsolete.css"), b"old managed css").unwrap();
         fs::write(blob.join("runtime/settings-app.exe"), b"old runtime app").unwrap();
+        fs::write(blob.join("runtime/Changelogs.md"), b"old release notes").unwrap();
         fs::write(blob.join("runtime/Changelogs.yaml"), b"images: []\n").unwrap();
         fs::write(app.join(SETTINGS_EXECUTABLE), b"old root app").unwrap();
         fs::write(
@@ -1956,6 +1958,7 @@ mod tests {
         )
         .unwrap();
         fs::write(app.join("Dev/theme.css"), b"old theme").unwrap();
+        fs::write(app.join("Changelogs.md"), b"old release notes").unwrap();
         fs::write(app.join("Changelogs.yaml"), b"images: []\n").unwrap();
         fs::write(app.join("notes.txt"), b"user app file").unwrap();
         fs::write(
@@ -1968,7 +1971,7 @@ mod tests {
             serde_json::to_vec(&json!({
                 "manifestVersion": 1,
                 "releaseVersion": "1.1.0",
-                "managedFiles": ["Changelogs.yaml"]
+                "managedFiles": ["Changelogs.md", "Changelogs.yaml"]
             }))
             .unwrap(),
         )
@@ -1978,7 +1981,7 @@ mod tests {
             serde_json::to_vec(&json!({
                 "manifestVersion": 1,
                 "releaseVersion": "1.1.0",
-                "managedFiles": ["runtime/Dev/obsolete.css", "runtime/settings-app.exe", "runtime/Changelogs.yaml"]
+                "managedFiles": ["runtime/Dev/obsolete.css", "runtime/settings-app.exe", "runtime/Changelogs.md", "runtime/Changelogs.yaml"]
             }))
             .unwrap(),
         )
@@ -2012,6 +2015,7 @@ mod tests {
         );
         assert_eq!(fs::read(app.join("notes.txt")).unwrap(), b"user app file");
         assert!(!app.join("Changelogs.yaml").exists());
+        assert_eq!(fs::read(app.join("changelogs.md")).unwrap(), b"# Example release notes\n");
         assert!(app.join("md-images.yaml").is_file());
         assert_eq!(
             fs::read(app.join(INSTALLER_EXECUTABLE)).unwrap(),
@@ -2038,6 +2042,7 @@ mod tests {
         assert_eq!(blob_metadata["blobuiVersion"], env!("BLOBUI_BUILD_VERSION"));
         assert!(!blob.join("runtime/Dev/obsolete.css").exists());
         assert!(!blob.join("runtime/Changelogs.yaml").exists());
+        assert_eq!(fs::read(blob.join("runtime/changelogs.md")).unwrap(), b"# Example release notes\n");
         assert!(blob.join("runtime/md-images.yaml").is_file());
         let css = fs::read_to_string(anytype.join("custom.css")).unwrap();
         assert!(css.contains(".release-theme"));
@@ -2144,6 +2149,8 @@ mod tests {
         assert!(validate_managed_key("runtime/Dev/theme.css").is_ok());
         assert!(validate_managed_key("assets/spacebanner/banner.png").is_ok());
         assert!(validate_app_key(MCP_PACKAGE_PATH).is_ok());
+        assert!(validate_app_key("changelogs.md").is_ok());
+        assert!(validate_app_key("Changelogs.md").is_ok());
     }
 
     #[test]

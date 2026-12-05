@@ -44,7 +44,7 @@ done
 manifestPath="$workspaceRoot/installer/Cargo.toml"
 versionSource="$workspaceRoot/blobui-release.json"
 markdownDirectory="$workspaceRoot/settings-app/markdowns"
-changelogSource="$markdownDirectory/Changelogs.md"
+changelogSource="$markdownDirectory/changelogs.md"
 imageManifest="$markdownDirectory/md-images.yaml"
 [[ -f $manifestPath ]] || { printf 'Installer Cargo manifest was not found: %s\n' "$manifestPath" >&2; exit 1; }
 [[ -f $versionSource ]] || { printf 'Release version source was not found: %s\n' "$versionSource" >&2; exit 1; }
@@ -64,7 +64,7 @@ if [[ $platform == macos ]]; then
 fi
 
 if ((package_release)); then
-    [[ -f $changelogSource && -f $imageManifest ]] || { printf '%s\n' 'Release notes must include Changelogs.md and md-images.yaml.' >&2; exit 1; }
+    [[ -f $changelogSource && -f $imageManifest ]] || { printf '%s\n' 'Release notes must include changelogs.md and md-images.yaml.' >&2; exit 1; }
     [[ -f $workspaceRoot/settings-app/dist/$settings_exe ]] || { printf 'Build BlobUI Settings before packaging a %s release.\n' "$platform" >&2; exit 1; }
     command -v zip >/dev/null 2>&1 || { printf '%s\n' 'The zip command is required to create the release package.' >&2; exit 1; }
     if [[ $platform == windows ]]; then
@@ -166,7 +166,7 @@ if ((package_release)); then
     }
     copy_tree "$workspaceRoot/Dev" "$packageRoot/Dev"
     copy_tree "$workspaceRoot/assets" "$packageRoot/assets"
-    cp -f -- "$changelogSource" "$packageRoot/Changelogs.md"
+    cp -f -- "$changelogSource" "$packageRoot/changelogs.md"
     cp -f -- "$imageManifest" "$packageRoot/md-images.yaml"
     cp -f -- "$workspaceRoot/settings-app/dist/$settings_exe" "$packageRoot/$settings_package_path"
     if [[ $platform == macos ]]; then

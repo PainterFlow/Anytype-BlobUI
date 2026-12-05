@@ -31,6 +31,7 @@
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 10px;
+  corner-shape: squircle;
   background: var(--sidebar);
   color: var(--text);
   font: 12px/17px var(--font-interface);

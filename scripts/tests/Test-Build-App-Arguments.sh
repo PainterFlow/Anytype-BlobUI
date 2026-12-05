@@ -12,7 +12,7 @@ echo fixture > "$fixture/settings-app/Cargo.toml"
 echo guide > "$fixture/settings-app/markdowns/dev-guide.md"
 echo headless guide > "$fixture/settings-app/markdowns/anyblob-guide.md"
 echo kanban guide > "$fixture/settings-app/markdowns/kanban-calc-guide.md"
-echo notes > "$fixture/settings-app/markdowns/Changelogs.md"
+echo notes > "$fixture/settings-app/markdowns/changelogs.md"
 echo 'images: []' > "$fixture/settings-app/markdowns/md-images.yaml"
 
 if command -v rustc >/dev/null 2>&1; then

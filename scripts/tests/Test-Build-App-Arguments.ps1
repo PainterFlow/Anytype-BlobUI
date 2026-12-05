@@ -67,7 +67,7 @@ try {
     [IO.Directory]::CreateDirectory($markdownDirectory) | Out-Null
     [IO.Directory]::CreateDirectory($frontendDirectory) | Out-Null
     [IO.File]::WriteAllText((Join-Path $projectDirectory 'Cargo.toml'), '[package]')
-    foreach ($name in @('dev-guide.md', 'anyblob-guide.md', 'kanban-calc-guide.md', 'custom-themes-guide.md', 'Changelogs.md', 'md-images.yaml')) {
+    foreach ($name in @('dev-guide.md', 'anyblob-guide.md', 'kanban-calc-guide.md', 'custom-themes-guide.md', 'changelogs.md', 'md-images.yaml')) {
         [IO.File]::WriteAllText((Join-Path $markdownDirectory $name), "fixture $name")
     }
     [IO.File]::WriteAllText((Join-Path $frontendDirectory 'dev-guide.md'), 'bundled dev guide')
