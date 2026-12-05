@@ -196,6 +196,8 @@ struct SettingsDraft {
     #[serde(default)]
     liquid_glass_experiment: LiquidGlassExperiment,
     #[serde(default)]
+    disable_beta_liquid_glass_ui: bool,
+    #[serde(default)]
     always_start_fullscreen: bool,
     #[serde(default)]
     developer_mode: bool,
@@ -2274,6 +2276,7 @@ fn apply_settings(data: &mut Value, install: &Path, settings: &SettingsDraft) {
         "backgroundExperiment": settings.background_experiment,
         "fullscreenExperiment": settings.fullscreen_experiment,
         "liquidGlassExperiment": settings.liquid_glass_experiment,
+        "disableBetaLiquidGlassUi": settings.disable_beta_liquid_glass_ui,
         "alwaysStartFullscreen": settings.always_start_fullscreen,
     });
     let mut codex_values = json!(settings.codex_integration);
@@ -2825,6 +2828,9 @@ fn settings_from_data(data: &Value) -> SettingsDraft {
             Some("enable-liquid-glass-ui") => LiquidGlassExperiment::EnableLiquidGlassUi,
             _ => LiquidGlassExperiment::Rollout,
         },
+        disable_beta_liquid_glass_ui: read_bool(local, "disableBetaLiquidGlassUi")
+            .or_else(|| read_bool(Some(normalized), "disableBetaLiquidGlassUi"))
+            .unwrap_or(false),
         sidebar_resize_mode: match read_string(local, "sidebarResizeMode")
             .or_else(|| read_string(Some(normalized), "sidebarResizeMode"))
             .as_deref()
@@ -3544,6 +3550,7 @@ impl Default for SettingsDraft {
             background_experiment: BackgroundExperiment::Rollout,
             fullscreen_experiment: FullscreenExperiment::Rollout,
             liquid_glass_experiment: LiquidGlassExperiment::Rollout,
+            disable_beta_liquid_glass_ui: false,
             always_start_fullscreen: false,
             developer_mode: false,
         }
@@ -3844,6 +3851,35 @@ mod tests {
                 settings_from_data(&json!({"settings": {"liquidGlassExperiment": invalid}}))
                     .liquid_glass_experiment,
                 LiquidGlassExperiment::Rollout
+            );
+        }
+    }
+
+    #[test]
+    fn disable_beta_liquid_glass_ui_defaults_and_round_trips() {
+        assert!(!SettingsDraft::default().disable_beta_liquid_glass_ui);
+        assert!(!settings_from_data(&json!({"settings": {}})).disable_beta_liquid_glass_ui);
+        let mut old = serde_json::to_value(SettingsDraft::default()).unwrap();
+        old.as_object_mut().unwrap().remove("disableBetaLiquidGlassUi");
+        assert!(
+            !serde_json::from_value::<SettingsDraft>(old)
+                .unwrap()
+                .disable_beta_liquid_glass_ui
+        );
+        for enabled in [false, true] {
+            let draft = SettingsDraft {
+                disable_beta_liquid_glass_ui: enabled,
+                ..SettingsDraft::default()
+            };
+            let mut data = json!({});
+            apply_settings(&mut data, Path::new("fixture"), &draft);
+            assert_eq!(data["settings"]["disableBetaLiquidGlassUi"], enabled);
+            assert_eq!(settings_from_data(&data).disable_beta_liquid_glass_ui, enabled);
+            assert_eq!(
+                serde_json::from_value::<SettingsDraft>(serde_json::to_value(&draft).unwrap())
+                    .unwrap()
+                    .disable_beta_liquid_glass_ui,
+                enabled
             );
         }
     }
