@@ -1051,7 +1051,7 @@ html[data-reduced-motion="true"] .markdown-video-controls, html[data-reduced-mot
 .experiment-label-copy { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .compact-switch-row { min-height: 0; padding: 0; border: 0; gap: 8px; width: auto; }
 .compact-switch-row > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.app-uninstall-box { margin-top: 18px; }
+.app-uninstall-box, .liquid-glass-disable-box { margin-top: 18px; }
 .uninstall-button { min-height: 40px; padding: 0 16px; border-radius: 20px; }
 #window-fullscreen svg { stroke-width: 1.5; }
 

@@ -48,6 +48,7 @@ export function createSettingsView() {
       "include-selections": false, "native-accent": false, "reduced-motion": false,
       "tab-hover-effect": false, "link-hover-effect": false, "object-mention-hover-effect": false,
       "collapsed-categories": false, "calendar-colors-enabled": true, "developer-mode": false,
+      "disable-beta-liquid-glass-ui": false,
     },
   };
   function update(patch) {

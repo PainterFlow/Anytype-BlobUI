@@ -1042,7 +1042,11 @@ fn is_experiment_setting(key: &str) -> bool {
 }
 
 fn is_advanced_setting(key: &str) -> bool {
-    is_experiment_setting(key) || matches!(key, "autoUpdate" | "updateChannel" | "developerMode")
+    is_experiment_setting(key)
+        || matches!(
+            key,
+            "autoUpdate" | "updateChannel" | "developerMode" | "disableBetaLiquidGlassUi"
+        )
 }
 
 fn shape_missing() -> Value {
@@ -1480,6 +1484,7 @@ mod tests {
                 "backgroundExperiment": "normal",
                 "fullscreenExperiment": "enable-full-screen",
                 "liquidGlassExperiment": "enable-liquid-glass-ui",
+                "disableBetaLiquidGlassUi": true,
                 "alwaysStartFullscreen": true,
                 "settingsV21Enabled": true,
                 "discussionFade": true,
@@ -1532,6 +1537,7 @@ mod tests {
         assert_eq!(basic["settings"]["futureSetting"]["keep"], true);
         assert!(basic["settings"].get("fullscreenExperiment").is_none());
         assert!(basic["settings"].get("liquidGlassExperiment").is_none());
+        assert!(basic["settings"].get("disableBetaLiquidGlassUi").is_none());
         assert!(basic["settings"].get("alwaysStartFullscreen").is_none());
         assert_eq!(advanced["settings"]["backgroundExperiment"], "normal");
         assert_eq!(
@@ -1542,6 +1548,7 @@ mod tests {
             advanced["settings"]["liquidGlassExperiment"],
             "enable-liquid-glass-ui"
         );
+        assert_eq!(advanced["settings"]["disableBetaLiquidGlassUi"], true);
         assert_eq!(advanced["settings"]["alwaysStartFullscreen"], true);
 
         let low_level =
@@ -1635,6 +1642,7 @@ mod tests {
         for (key, value) in [
             ("fullscreenExperiment", json!("enable-full-screen")),
             ("liquidGlassExperiment", json!("enable-liquid-glass-ui")),
+            ("disableBetaLiquidGlassUi", json!(true)),
             ("alwaysStartFullscreen", json!(true)),
             ("settingsV21Enabled", json!(true)),
             ("discussionFade", json!(true)),
@@ -1712,6 +1720,7 @@ mod tests {
         let advanced = read_json(&directory.join(ADVANCED_FILE), "advanced").unwrap();
         assert!(basic["settings"].get("fullscreenExperiment").is_none());
         assert!(basic["settings"].get("liquidGlassExperiment").is_none());
+        assert!(basic["settings"].get("disableBetaLiquidGlassUi").is_none());
         assert!(basic["settings"].get("alwaysStartFullscreen").is_none());
         assert_eq!(
             advanced["settings"]["fullscreenExperiment"],
@@ -1721,6 +1730,7 @@ mod tests {
             advanced["settings"]["liquidGlassExperiment"],
             "enable-liquid-glass-ui"
         );
+        assert_eq!(advanced["settings"]["disableBetaLiquidGlassUi"], true);
         assert_eq!(advanced["settings"]["alwaysStartFullscreen"], true);
         assert!(!directory.join(ANYBLOB_BRIDGE_FILE).exists());
         assert!(!directory.join("anyblob/projects.json").exists());

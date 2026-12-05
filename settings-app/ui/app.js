@@ -256,6 +256,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     "calendar-colors-enabled": "calendarColorsEnabled",
     "always-start-fullscreen": "alwaysStartFullscreen",
     "developer-mode": "developerMode",
+    "disable-beta-liquid-glass-ui": "disableBetaLiquidGlassUi",
   };
 
   const presentSettingsFields = view.updateSettingsFields;
@@ -665,7 +666,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
         ? previewForPreset(preset) : settings.accentColor;
       return toHexColor(value) || String(value).trim().toLowerCase();
     }
-    return !!left && !!right && left.fontFamily === right.fontFamily && left.codeFontFamily === right.codeFontFamily && accentIdentity(left) === accentIdentity(right) && left.enableCustomThemes === right.enableCustomThemes && left.basedTheme === right.basedTheme && left.themePreset === right.themePreset && left.themeColor === right.themeColor && left.includeSelections === right.includeSelections && left.bannerImage === right.bannerImage && left.reducedMotion === right.reducedMotion && left.tabHoverEffect === right.tabHoverEffect && left.linkHoverEffect === right.linkHoverEffect && left.objectMentionHoverEffect === right.objectMentionHoverEffect && left.kanbanViewStyle === right.kanbanViewStyle && left.collapsedCategories === right.collapsedCategories && left.calendarColorsEnabled === right.calendarColorsEnabled && left.sidebarResizeMode === right.sidebarResizeMode && left.backgroundExperiment === right.backgroundExperiment && left.fullscreenExperiment === right.fullscreenExperiment && left.liquidGlassExperiment === right.liquidGlassExperiment && left.alwaysStartFullscreen === right.alwaysStartFullscreen && left.developerMode === right.developerMode && JSON.stringify(left.codexIntegration) === JSON.stringify(right.codexIntegration);
+    return !!left && !!right && left.fontFamily === right.fontFamily && left.codeFontFamily === right.codeFontFamily && accentIdentity(left) === accentIdentity(right) && left.enableCustomThemes === right.enableCustomThemes && left.basedTheme === right.basedTheme && left.themePreset === right.themePreset && left.themeColor === right.themeColor && left.includeSelections === right.includeSelections && left.bannerImage === right.bannerImage && left.reducedMotion === right.reducedMotion && left.tabHoverEffect === right.tabHoverEffect && left.linkHoverEffect === right.linkHoverEffect && left.objectMentionHoverEffect === right.objectMentionHoverEffect && left.kanbanViewStyle === right.kanbanViewStyle && left.collapsedCategories === right.collapsedCategories && left.calendarColorsEnabled === right.calendarColorsEnabled && left.sidebarResizeMode === right.sidebarResizeMode && left.backgroundExperiment === right.backgroundExperiment && left.fullscreenExperiment === right.fullscreenExperiment && left.liquidGlassExperiment === right.liquidGlassExperiment && left.disableBetaLiquidGlassUi === right.disableBetaLiquidGlassUi && left.alwaysStartFullscreen === right.alwaysStartFullscreen && left.developerMode === right.developerMode && JSON.stringify(left.codexIntegration) === JSON.stringify(right.codexIntegration);
   }
 
   function effectiveIncludeSelections(settings = draft) {
@@ -1501,6 +1502,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       draft.backgroundExperiment !== initialDraft.backgroundExperiment
       || draft.fullscreenExperiment !== initialDraft.fullscreenExperiment
       || draft.liquidGlassExperiment !== initialDraft.liquidGlassExperiment
+      || draft.disableBetaLiquidGlassUi !== initialDraft.disableBetaLiquidGlassUi
       || draft.alwaysStartFullscreen !== initialDraft.alwaysStartFullscreen
     );
   }
@@ -1593,6 +1595,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       backgroundExperiment: experimentSelection(settings.backgroundExperiment, "background"),
       fullscreenExperiment: experimentSelection(settings.fullscreenExperiment, "fullscreen"),
       liquidGlassExperiment: experimentSelection(settings.liquidGlassExperiment, "liquidGlass"),
+      disableBetaLiquidGlassUi: settings.disableBetaLiquidGlassUi === true,
       alwaysStartFullscreen: settings.alwaysStartFullscreen === true,
       developerMode: settings.developerMode === true,
     };
@@ -1805,6 +1808,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     liquidGlassRuntimeResolved = true;
     const selection = experimentSelection(settings?.liquidGlassExperiment, "liquidGlass");
     liquidGlassRuntimeActive = effectiveLiquidGlassExperiment({ liquidGlassExperiment: selection }) === "enable-liquid-glass-ui"
+      && settings?.disableBetaLiquidGlassUi !== true
       && !(selection === "rollout" && experimentRolloutState.created?.liquidGlass);
     liquidGlassThemePreference = preferredLiquidGlassTheme(settings);
     if (liquidGlassRuntimeActive) root.dataset.liquidGlass = "enabled";
@@ -2177,7 +2181,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       return;
     }
 
-    const nonExperimentSettingsChanged = !settingsEqual({ ...draft, backgroundExperiment: initialDraft.backgroundExperiment, fullscreenExperiment: initialDraft.fullscreenExperiment, liquidGlassExperiment: initialDraft.liquidGlassExperiment }, initialDraft);
+    const nonExperimentSettingsChanged = !settingsEqual({ ...draft, backgroundExperiment: initialDraft.backgroundExperiment, fullscreenExperiment: initialDraft.fullscreenExperiment, liquidGlassExperiment: initialDraft.liquidGlassExperiment, disableBetaLiquidGlassUi: initialDraft.disableBetaLiquidGlassUi }, initialDraft);
     const advancedSaveWithEmptyKey = connectionChanged || (!advancedPage.hidden && nonExperimentSettingsChanged);
     const apiKeyWillBeEmpty = !keepExistingKey && !apiKey;
     if (advancedSaveWithEmptyKey && apiKeyWillBeEmpty && !options.confirmKeyRemoval) {

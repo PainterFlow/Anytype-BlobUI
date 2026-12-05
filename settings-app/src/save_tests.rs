@@ -276,6 +276,7 @@ fn native_save_compiles_css_and_preserves_unmanaged_files() {
         always_start_fullscreen: false,
         fullscreen_experiment: FullscreenExperiment::Disabled,
         liquid_glass_experiment: LiquidGlassExperiment::EnableLiquidGlassUi,
+        disable_beta_liquid_glass_ui: false,
         developer_mode: false,
     };
     let result = save_settings_blocking(draft.clone()).expect("native Save must compile locally");

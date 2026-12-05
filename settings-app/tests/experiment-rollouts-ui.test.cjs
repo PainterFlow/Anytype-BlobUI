@@ -43,7 +43,10 @@ test('experiment rollouts are assigned once, resolve behavior, and prompt for fi
     const second = await page.evaluate(() => JSON.parse(localStorage.getItem('blobui.experimentRollouts.v1')).experiments);
     assert.deepEqual(second, first, 'Reloading never recalculates rollout values.');
     assert.equal(await page.evaluate(() => document.documentElement.dataset.liquidGlass || ''), 'enabled', 'The same rollout activates Liquid Glass on the next launch.');
-    assert.equal(await page.locator('#restart-confirmation-dialog').count(), 1);
+    await page.locator('#advanced-nav').click();
+    await page.locator('.lg-sidebar-menu-sub-button', { hasText: 'App Settings' }).click();
+    assert.equal(await page.locator('#disable-beta-liquid-glass-ui').getAttribute('aria-checked'), 'false',
+      'Rollout-assigned Liquid Glass users receive the beta UI override in App Settings.');
     assert.equal(await page.locator('#restart-confirmation-dialog').isVisible(), false, 'The one-time rollout prompt does not repeat after the activation is persisted.');
     assert.deepEqual(errors, []);
   } finally {

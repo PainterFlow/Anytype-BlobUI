@@ -26,6 +26,7 @@ export function Advanced({
   backgroundExperiment = "rollout", backgroundExperimentDisabled = true, onBackgroundExperimentChange, backgroundExperimentEffective,
   fullscreenExperiment = "rollout", fullscreenExperimentDisabled = true, onFullscreenExperimentChange, fullscreenExperimentEffective,
   liquidGlassExperiment = "rollout", liquidGlassExperimentDisabled = true, onLiquidGlassExperimentChange, liquidGlassExperimentEffective, onLiquidGlassHelp, experimentRollouts = {},
+  disableBetaLiquidGlassUi = false, disableBetaLiquidGlassUiDisabled = true, onDisableBetaLiquidGlassUiChange,
   alwaysStartFullscreen = false, alwaysStartFullscreenDisabled = true, onAlwaysStartFullscreenChange,
   developerMode = false, developerModeDisabled = true, onDeveloperModeChange,
   appSettings = {}, appSettingsActions = {},
@@ -45,6 +46,7 @@ export function Advanced({
   } = appSettingsActions;
   const backgroundEffective = backgroundExperimentEffective ?? resolveExperimentVariant("background", backgroundExperiment, experimentRollouts.background);
   const fullscreenEffective = fullscreenExperimentEffective ?? resolveExperimentVariant("fullscreen", fullscreenExperiment, experimentRollouts.fullscreen);
+  const liquidGlassEffective = liquidGlassExperimentEffective ?? resolveExperimentVariant("liquidGlass", liquidGlassExperiment, experimentRollouts.liquidGlass);
   const rolloutHelp = (key, text) => {
     const summary = experimentRolloutSummary(key, experimentRollouts[key]);
     return summary ? `${text}
@@ -194,6 +196,12 @@ ${summary}` : text;
             <Switch id="developer-mode" label="Enable Developer Mode" className="native-accent-control settings-row compact-switch-row" inputAttributes={{ "aria-label": "Enable Developer Mode" }} checked={developerMode} disabled={developerModeDisabled} onChange={checked => onDeveloperModeChange?.(checked)} />
           </SettingsRow>
         </SettingsGroup>
+        {liquidGlassEffective === "enable-liquid-glass-ui" && <SettingsGroup className="settings-list liquid-glass-disable-box">
+          <SettingsRow className="native-accent-control settings-row accessibility-row">
+            <span className="experiment-label-copy"><span>Disable beta liquid glass UI</span><HelpTooltip variant="dev-info" label="Disable beta liquid glass UI help" text="Toggles the experimental Liquid Glass UI that uses Glisse, disable it incase you experience bugs / don’t like the UI. Don’t worry, it wont become the default on windows, although it might become the forced default on MacOS one day as it matches MacOS style more. Additional visual testing for MacOS is still needed." /></span>
+            <Switch id="disable-beta-liquid-glass-ui" label="Disable beta liquid glass UI" className="native-accent-control settings-row compact-switch-row" inputAttributes={{ "aria-label": "Disable beta liquid glass UI" }} checked={disableBetaLiquidGlassUi} disabled={disableBetaLiquidGlassUiDisabled} onChange={checked => onDisableBetaLiquidGlassUiChange?.(checked)} />
+          </SettingsRow>
+        </SettingsGroup>}
       </SettingsSection>
     </SettingsSection>;
 
