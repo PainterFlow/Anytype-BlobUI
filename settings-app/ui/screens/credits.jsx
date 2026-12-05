@@ -11,7 +11,7 @@ export function Credits({ open = false }) {
   const [payload, setPayload] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const scrollRef = useRef(null);
-  const autoScroll = useRef({ stopped: false, resumeAt: 0 });
+  const autoScroll = useRef({ stopped: false, resumeAt: 0, heldPointers: new Set() });
 
   useScrollbar(scrollRef, { active: rendered && !closing, deps: [rendered, payload] });
 
@@ -19,7 +19,7 @@ export function Credits({ open = false }) {
     if (open) {
       setRendered(true);
       setClosing(false);
-      autoScroll.current = { stopped: false, resumeAt: 0 };
+      autoScroll.current = { stopped: false, resumeAt: 0, heldPointers: new Set() };
       document.documentElement.classList.add("credits-active");
       return undefined;
     }
@@ -56,8 +56,15 @@ export function Credits({ open = false }) {
     };
     const onWheel = () => pauseAutoScroll();
     const onTouchMove = () => pauseAutoScroll();
-    const onPointerDown = () => pauseAutoScroll(1000000);
-    const onPointerUp = () => pauseAutoScroll(120);
+    const onPointerDown = event => autoScroll.current.heldPointers.add(event.pointerId);
+    const onPointerEnd = event => {
+      if (autoScroll.current.heldPointers.delete(event.pointerId)) pauseAutoScroll(120);
+    };
+    const onBlur = () => {
+      if (autoScroll.current.heldPointers.size === 0) return;
+      autoScroll.current.heldPointers.clear();
+      pauseAutoScroll(120);
+    };
     const onKeyDown = event => {
       if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) pauseAutoScroll();
     };
@@ -67,13 +74,21 @@ export function Credits({ open = false }) {
       }
     };
 
+    let fractionalPixels = 0;
     let frame = 0;
     let previous = performance.now();
     const step = now => {
       const elapsed = Math.min(64, now - previous);
       previous = now;
-      if (!autoScroll.current.stopped && now >= autoScroll.current.resumeAt && scroller.scrollHeight > scroller.clientHeight) {
-        scroller.scrollTop += elapsed * scrollPixelsPerSecond / 1000;
+      const { stopped, heldPointers, resumeAt } = autoScroll.current;
+      if (!stopped && heldPointers.size === 0 && now >= resumeAt && scroller.scrollHeight > scroller.clientHeight) {
+        // Keep subpixel movement until it adds up to a whole scroll pixel.
+        fractionalPixels += elapsed * scrollPixelsPerSecond / 1000;
+        const pixels = Math.floor(fractionalPixels);
+        if (pixels > 0) {
+          scroller.scrollTop += pixels;
+          fractionalPixels -= pixels;
+        }
         if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) autoScroll.current.stopped = true;
       }
       frame = window.requestAnimationFrame(step);
@@ -85,7 +100,9 @@ export function Credits({ open = false }) {
     scroller.addEventListener("pointerdown", onPointerDown);
     scroller.addEventListener("keydown", onKeyDown);
     scroller.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointerup", onPointerEnd, true);
+    window.addEventListener("pointercancel", onPointerEnd, true);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.cancelAnimationFrame(focusTimer);
       window.cancelAnimationFrame(frame);
@@ -94,7 +111,9 @@ export function Credits({ open = false }) {
       scroller.removeEventListener("pointerdown", onPointerDown);
       scroller.removeEventListener("keydown", onKeyDown);
       scroller.removeEventListener("scroll", onScroll);
-      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointerup", onPointerEnd, true);
+      window.removeEventListener("pointercancel", onPointerEnd, true);
+      window.removeEventListener("blur", onBlur);
     };
   }, [rendered, closing, payload]);
 

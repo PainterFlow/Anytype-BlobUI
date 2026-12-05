@@ -155,6 +155,43 @@ test('credits open from the help menu and close with Escape', async () => {
   } finally { await browser.close(); }
 });
 
+test('credits auto-scroll pauses while held and resumes after release or cancellation', async () => {
+  const { browser, page } = await launch(false);
+  try {
+    await page.setViewportSize({ width: 860, height: 480 });
+    const start = new Date('2026-01-01T00:00:00Z');
+    await page.clock.install({ time: start });
+    await loadSettings(page);
+    await page.waitForFunction(() => window.appReady);
+    await page.clock.pauseAt(new Date(start.getTime() + 60_000));
+    await page.locator('#help-button').dispatchEvent('click');
+    await page.locator('#help-credits').dispatchEvent('click');
+    await page.locator('#credits-content').waitFor({ state: 'attached' });
+    const scroller = page.locator('#credits-scroll');
+    const scrollTop = () => scroller.evaluate(element => element.scrollTop);
+    assert.ok(await scroller.evaluate(element => element.scrollHeight - element.clientHeight > 50));
+
+    const startTop = await scrollTop();
+    await page.clock.runFor(320);
+    assert.ok(await scrollTop() > startTop, 'Credits advance with 16 ms animation frames.');
+
+    for (const endEvent of ['pointerup', 'pointercancel']) {
+      const pointer = { pointerId: 7, pointerType: 'mouse', isPrimary: true, bubbles: true };
+      await scroller.dispatchEvent('pointerdown', pointer);
+      const heldTop = await scrollTop();
+      await page.clock.runFor(400);
+      assert.equal(await scrollTop(), heldTop, 'Credits remain paused while a pointer is held.');
+
+      // The pointer can be released outside of the scrolling element.
+      await page.locator('body').dispatchEvent(endEvent, pointer);
+      await page.clock.runFor(80);
+      assert.equal(await scrollTop(), heldTop, 'Credits honor the short release delay.');
+      await page.clock.runFor(320);
+      assert.ok(await scrollTop() > heldTop, `Credits resume after ${endEvent}.`);
+    }
+  } finally { await browser.close(); }
+});
+
 test('Liquid Glass experiment saves its selected variant and requires restart', async () => {
   const { browser, page } = await launch(true);
   try {
