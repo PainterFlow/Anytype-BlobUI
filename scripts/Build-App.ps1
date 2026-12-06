@@ -230,6 +230,13 @@ catch [System.IO.IOException] {
 }
 Write-Host "BlobUI Settings was built at $distributionExecutable"
 
+& (Join-Path $PSScriptRoot 'Build-BlobPages.ps1')
+if ($LASTEXITCODE -ne 0) { throw "The Blob-Pages extension build failed with exit code $LASTEXITCODE." }
+$blobPagesBuild = Join-Path $workspaceRoot 'dist\blob-pages'
+$blobPagesPayload = Join-Path $distributionDirectory 'blob-pages'
+if (Test-Path -LiteralPath $blobPagesPayload) { Remove-Item -LiteralPath $blobPagesPayload -Recurse -Force }
+Copy-Item -LiteralPath $blobPagesBuild -Destination $blobPagesPayload -Recurse
+
 $launcherDirectory = Join-Path $distributionDirectory 'bin'
 $launcherExecutable = Join-Path $launcherDirectory 'blob-ui.exe'
 $developerMarker = Join-Path $distributionDirectory '.blobui-dev-build'
@@ -240,6 +247,7 @@ foreach ($path in @($launcherDirectory, $launcherExecutable, $developerMarker)) 
     }
 }
 [IO.Directory]::CreateDirectory($launcherDirectory) | Out-Null
+Copy-Item -LiteralPath $distributionExecutable -Destination (Join-Path $launcherDirectory 'blob-pages-host.exe') -Force
 try {
     [IO.File]::Copy($distributionExecutable, $launcherExecutable, $true)
 }

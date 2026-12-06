@@ -7,6 +7,7 @@ export const pageTitles = Object.freeze({
   "kanban-views": "Kanban Views",
   advanced: "Advanced Settings",
   codex: "Anyblob",
+  "blob-pages": "Blob-Pages",
 });
 
 const bootstrapSettings = typeof window !== "undefined" ? window.__BLOBUI_BOOTSTRAP_APP_STATE__?.settings || {} : {};

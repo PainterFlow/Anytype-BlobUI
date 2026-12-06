@@ -9,8 +9,14 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const removeListeners = [];
   let disposed = false;
   let appReload = null;
+  const inertBlobPagesDraft = {
+    subscribe: () => () => {}, getSnapshot: () => ({ loaded: true, locked: true, enabled: false }),
+    init() {}, isDirty: () => false, commit() {}, setLocked() {}, change() {}, discard() {},
+    async load() { return { enabled: false }; }, async save() {},
+  };
   const featureControllers = {
     anyblobDraft: controllers?.anyblobDraft || window.BlobUI.AnyblobDraft,
+    blobPagesDraft: controllers?.blobPagesDraft || window.BlobUI?.BlobPagesDraft || inertBlobPagesDraft,
     calendar: controllers?.calendar || window.BlobUI.CalendarPage,
     formula: controllers?.formula || window.BlobUI.FormulaPage,
     codex: controllers?.codex || window.BlobUI.CodexPage,
@@ -349,7 +355,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     restore: restoreEditSnapshot,
     equals: editSnapshotsEqual,
   });
-  const hasUnsavedChanges = () => editSession.isDirty() || featureControllers.anyblobDraft.isDirty();
+  const hasUnsavedChanges = () => editSession.isDirty() || featureControllers.anyblobDraft.isDirty() || featureControllers.blobPagesDraft.isDirty();
   let savedRefreshEpoch = 0;
   let appStateLoadGeneration = 0;
   const refreshBlocked = () => saveBusy || blobFolderBusy || blobRestoreReloadFailed || bannerReadPending || isInstallingUpdate();
@@ -416,6 +422,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   window.BlobUI.discardChanges = function discardChanges() {
     if (saveBusy || isInstallingUpdate() || !draft) return;
     featureControllers.anyblobDraft.discard();
+    featureControllers.blobPagesDraft.discard();
     editSession.discard();
   };
 
@@ -1539,6 +1546,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     featureControllers.formula.setLocked(settingsLocked || !draft, dirty);
     featureControllers.codex?.setLocked(settingsLocked || !draft);
     featureControllers.anyblobDraft.setLocked(settingsLocked || !draft);
+    featureControllers.blobPagesDraft.setLocked(settingsLocked || !draft);
     featureControllers.calendar?.setLocked(settingsLocked || !draft);
     appReload?.setLocked(settingsLocked || !draft);
     calendarColorsEnabled.disabled = settingsLocked || !draft || !window.appReady || calendarApiAvailability !== "available";
@@ -2189,7 +2197,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       return;
     }
 
-    if (!settingsChanged && !updaterSettingsChanged && !connectionChanged && !formulasChanged && !calendarRulesChanged && !featureControllers.anyblobDraft.isDirty() && !options.forceRebuild) return;
+    if (!settingsChanged && !updaterSettingsChanged && !connectionChanged && !formulasChanged && !calendarRulesChanged && !featureControllers.anyblobDraft.isDirty() && !featureControllers.blobPagesDraft.isDirty() && !options.forceRebuild) return;
 
     const submittedSettings = { ...draft };
     const submittedUpdaterSettings = updaterSettingsChanged ? { ...updaterDraft } : null;
@@ -2218,6 +2226,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     try {
       let result = null;
       await featureControllers.anyblobDraft.save();
+      await featureControllers.blobPagesDraft.save();
       if (submittedConnection) {
         result = await invoke("configure_connection", { connection: submittedConnection });
         connectionSaved = true;
@@ -3550,6 +3559,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     await featureControllers.formula?.refreshResults?.(invoke);
   });
   featureControllers.anyblobDraft.init({ invoke, onChange: updateSaveButton });
+  featureControllers.blobPagesDraft.init({ invoke, onChange: updateSaveButton });
   featureControllers.codex.init({ invoke, listen: nativeService.listen, navigate: showSettingsPage, read: () => draft?.codexIntegration, readSaved: () => editSession.getBaseline()?.settings?.codexIntegration, onChange(value) { if (!draft) return; draft.codexIntegration = value; markDirty(); } });
   featureControllers.calendar?.init({ registerReload: appReload.register,
     onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error) });

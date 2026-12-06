@@ -1,4 +1,5 @@
 import { createAnyblobDraft } from "../anyblob-draft.js";
+import { createBlobPagesDraft } from "../blob-pages-draft.js";
 import marked from "../vendor/marked.umd.js";
 import "../saved-state.js";
 import "../video-player.js";
@@ -23,6 +24,7 @@ import { AppDialogs, Onboarding, Sidebar, Titlebar, sidebarActionIcons, sidebarL
 import { Credits } from "../screens/credits.jsx";
 import { SettingsNavigation } from "../screens/settings-navigation.jsx";
 import { CodexPage } from "../screens/codex-page.jsx";
+import { BlobPagesIntegration } from "../screens/blob-pages.jsx";
 import { createCalendarController } from "../calendar-controller.js";
 import { createSettingsView, pageTitles } from "../state/settings-view.js";
 import { startSettingsApp } from "../app.js";
@@ -43,6 +45,7 @@ const objectMentionsController = createObjectMentionsController();
 const codexController = createCodexController({ objectMentions: objectMentionsController });
 const controllers = {
   anyblobDraft: createAnyblobDraft(),
+  blobPagesDraft: createBlobPagesDraft(),
   calendar: null,
   formula: window.BlobUI.FormulaPage,
   codex: codexController,
@@ -52,6 +55,7 @@ const controllers = {
 window.BlobUI.CodexPage = codexController;
 window.BlobUI.ObjectMentions = objectMentionsController;
 window.BlobUI.AnyblobDraft = controllers.anyblobDraft;
+window.BlobUI.BlobPagesDraft = controllers.blobPagesDraft;
 window.marked = marked;
 const calendarController = createCalendarController();
 controllers.calendar = calendarController;
@@ -142,6 +146,7 @@ function SettingsScreens() {
             selectedTab={advancedTab} onSelectTab={index => app?.selectAdvancedTab(index)}
             appSettings={appSettings} appSettingsActions={appSettingsActions} /></div>
           <div id="codex-page" className="settings-page" hidden={page !== "codex"}><CodexPage /></div>
+          <div id="blob-pages-page" className="settings-page" hidden={page !== "blob-pages"}><BlobPagesIntegration /></div>
         </div>
       </section>
       <div className="sr-only" id="save-status" role="status" aria-live="polite">
@@ -161,6 +166,7 @@ function SettingsScreens() {
     "kanban-views": ["Appearance", "Kanban Calculations"],
     advanced: settingsFields["developer-mode"] === true ? ["API Key", "App Settings", "Experiments"] : ["API Key", "App Settings"],
     codex: ["Settings", "Permissions"],
+    "blob-pages": [],
   };
   const locationIndexes = { preferences: preferenceTab, "calendar-events": calendarTab, "kanban-views": kanbanTab, advanced: advancedTab, codex: codexTab };
   const childLocation = locationChildren[page]?.[locationIndexes[page] ?? 0];

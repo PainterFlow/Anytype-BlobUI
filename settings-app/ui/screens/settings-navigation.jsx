@@ -71,6 +71,7 @@ export function SettingsNavigation({ page, onNavigate, onSection, developerMode 
     const accessibilityIcon = vectorIcon(<><circle cx="10" cy="10" r="7" /><circle cx="10" cy="6" r="1.2" fill="currentColor" stroke="none" /><path d="M6.5 8.5h7M10 8.5v3l-3 3m3-3 3 3" /></>);
     const advancedIcon = vectorIcon(<><path d="M3 5h14M3 10h14M3 15h14" /><circle cx="7" cy="5" r="2" /><circle cx="13" cy="10" r="2" /><circle cx="8" cy="15" r="2" /></>);
     const anyblobIcon = <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{Array.from({ length: 6 }, (_, index) => <path key={index} transform={`rotate(${index * 60} 12 12)`} d="M8.5 13V6l5-2.9a5.3 5.3 0 0 1 7.2 1.9" />)}</svg>;
+    const browserIcon = vectorIcon(<><rect x="2.5" y="3.5" width="15" height="13" rx="2" /><path d="M2.5 7h15M5.5 5.2h.01M7.5 5.2h.01" /></>);
     const withSections = labels => labels.map(label => ({ label, icon: sectionIcon(label) }));
     return React.createElement(liquidNavigation, {
       page, sectionIndexes, onNavigate, onSection,
@@ -83,6 +84,7 @@ export function SettingsNavigation({ page, onNavigate, onSection, developerMode 
       ],
       integrations: [
         { id: "codex", label: "Anyblob", icon: anyblobIcon, sections: withSections(["Settings", "Permissions"]) },
+        { id: "blob-pages", label: "Blob-Pages", icon: browserIcon },
       ],
     });
   }
@@ -110,6 +112,9 @@ export function SettingsNavigation({ page, onNavigate, onSection, developerMode 
       <span className="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         {Array.from({ length: 6 }, (_, index) => <path key={index} transform={`rotate(${index * 60} 12 12)`} d="M8.5 13V6l5-2.9a5.3 5.3 0 0 1 7.2 1.9" />)}
       </svg></span>
+    </NavigationGroup>
+    <NavigationGroup {...group("blob-pages")} label="Blob-Pages">
+      <svg className="nav-icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="2" /><path d="M2.5 7h15M5.5 5.2h.01M7.5 5.2h.01" /></svg>
     </NavigationGroup>
   </nav>;
 }

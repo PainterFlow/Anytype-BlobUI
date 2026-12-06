@@ -159,8 +159,22 @@ jobs:
             if (@($archive.Entries | Where-Object { $_.FullName -ceq 'bin/blob-ui.exe' }).Count -ne 1) {
               throw 'The release package must contain the Anyblob MCP launcher.'
             }
+            if (@($archive.Entries | Where-Object { $_.FullName -ceq 'bin/blob-pages-host.exe' }).Count -ne 1) {
+              throw 'The release package must contain the Blob-Pages native host.'
+            }
+            foreach ($name in @('blob-pages/extension/chromium/manifest.json', 'blob-pages/extension/firefox/manifest.json', 'blob-pages/install-metadata.json')) {
+              if (@($archive.Entries | Where-Object { $_.FullName -ceq $name }).Count -ne 1) {
+                throw "The release package must contain $name."
+              }
+            }
           } finally { $archive.Dispose() }
           Copy-Item -LiteralPath settings-app/markdowns/changelogs.md -Destination dist/changelogs.md -Force
+          foreach ($name in @('blob-pages-chromium.zip', 'blob-pages-firefox.zip')) {
+            $path = Join-Path 'dist' $name
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "The Blob-Pages build did not create $path." }
+            $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            [IO.File]::WriteAllText("$path.sha256", "$hash  $name`n", [Text.UTF8Encoding]::new($false))
+          }
 
       - name: Save validated release files
         uses: actions/upload-artifact@v4
@@ -172,6 +186,10 @@ jobs:
             dist/changelogs.md
             dist/${{ steps.validate_release.outputs.installer_asset }}
             dist/blobui-windows.zip
+            dist/blob-pages-chromium.zip
+            dist/blob-pages-firefox.zip
+            dist/blob-pages-chromium.zip.sha256
+            dist/blob-pages-firefox.zip.sha256
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag' && (startsWith(github.ref_name, 'v') || startsWith(github.ref_name, 'dev-'))
@@ -210,7 +228,7 @@ jobs:
           else
             gh release edit "$RELEASE_TAG" --notes-file dist/changelogs.md
           fi
-          gh release upload "$RELEASE_TAG" "dist/$INSTALLER_ASSET" dist/blobui-windows.zip --clobber
+          gh release upload "$RELEASE_TAG" "dist/$INSTALLER_ASSET" dist/blobui-windows.zip dist/blob-pages-chromium.zip dist/blob-pages-firefox.zip dist/blob-pages-chromium.zip.sha256 dist/blob-pages-firefox.zip.sha256 --clobber
           if [ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = "true" ]; then
             gh release edit "$RELEASE_TAG" --draft=false "${prerelease_args[@]}"
           elif [[ "$RELEASE_CHANNEL" == dev ]]; then
