@@ -78,7 +78,7 @@ test('React release notes render sanitized Markdown and stop video media when th
   }
 });
 
-test('What’s New keeps Glisse arrows circular and standard arrows squircle', {
+test('What’s New keeps Glisse and standard arrows circular', {
   skip: (!chromium || !chromePath) && 'Playwright and Chrome are required',
   timeout: 60000,
 }, async () => {
@@ -135,7 +135,7 @@ test('What’s New keeps Glisse arrows circular and standard arrows squircle', {
         });
         assert.equal(style.glisse, glass);
         if (style.supportsShape) {
-          assert.match(style.shape, glass ? /^(round|superellipse\(1\))$/ : /^(squircle|superellipse\(2\))$/);
+          assert.match(style.shape, /^(round|superellipse\(1\))$/);
         }
         if (glass) {
           assert.equal(style.width, '34px');

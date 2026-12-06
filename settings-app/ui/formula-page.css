@@ -3,7 +3,7 @@
 #formula-storage-message[data-status="success"] { color: var(--color-teal); }
 #kanban-views-panel-1, #formula-calculator-dialog, #formula-calculator-dialog button, #formula-calculator-dialog input, #formula-calculator-dialog textarea { font-family: var(--font-interface), "Segoe UI", sans-serif; }
 #formula-fields, .formula-calculator { border: 0; padding: 0; margin: 0; min-width: 0; }
-.formula-button, .formula-variable-button, .formula-remove-calculation, .formula-property-insert { min-height: 32px; border: 0; border-radius: 16px; corner-shape: squircle; padding: 4px 10px; background: var(--input-bg); color: var(--text); font-size: 13px; line-height: 20px; cursor: pointer; }
+.formula-button, .formula-variable-button, .formula-remove-calculation, .formula-property-insert { min-height: 32px; border: 0; border-radius: 16px; padding: 4px 10px; background: var(--input-bg); color: var(--text); font-size: 13px; line-height: 20px; cursor: pointer; }
 .formula-button:hover, .formula-variable-button:hover, .formula-remove-calculation:hover, .formula-property-insert:hover, .formula-key:hover { background: var(--hover); }
 #kanban-views-panel-1 button:focus-visible, #formula-calculator-dialog button:focus-visible { outline: 1px solid var(--text-secondary); outline-offset: 2px; }
 .formula-toolbar { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 32px; padding-bottom: 12px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
@@ -22,7 +22,7 @@
 .expandable-search[data-expanded="false"] input { visibility: hidden; padding: 0; }
 .expandable-search input::placeholder { color: var(--text-secondary); }
 .formula-view { border: 0; border-radius: 0; background: transparent; margin: 0; }
-.formula-view-row { display: grid; align-items: center; width: 100%; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; min-height: 56px; padding: 12px; border: 0; border-radius: 10px; corner-shape: squircle; background: transparent; text-align: left; color: var(--text); font-family: inherit; line-height: 22px; cursor: pointer; }
+.formula-view-row { display: grid; align-items: center; width: 100%; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; min-height: 56px; padding: 12px; border: 0; border-radius: 10px; background: transparent; text-align: left; color: var(--text); font-family: inherit; line-height: 22px; cursor: pointer; }
 .formula-view-row:hover { background: var(--hover); }
 .formula-view-name { font-size: 16px; font-weight: 400; overflow-wrap: anywhere; }
 .formula-source { justify-self: end; text-align: right; color: var(--text-secondary); font-size: 14px; font-weight: 400; overflow-wrap: anywhere; }
@@ -53,7 +53,7 @@
 .formula-property-picker .kanban-select-menu { left: 0; right: auto; width: max-content; min-width: 150px; max-width: min(300px, calc(100vw - 80px)); }
 .formula-property-picker .kanban-select-empty { padding: 8px 9px; color: var(--text-secondary); font-size: 12px; line-height: 16px; }
 .formula-keypad { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
-.formula-key { min-width: 0; height: 38px; padding: 2px; border: 0; border-radius: 9px; corner-shape: squircle; background: var(--input-bg); color: var(--text); font-size: 18px; line-height: 22px; cursor: pointer; }
+.formula-key { min-width: 0; height: 38px; padding: 2px; border: 0; border-radius: 9px; background: var(--input-bg); color: var(--text); font-size: 18px; line-height: 22px; cursor: pointer; }
 #formula-calculator-dialog .formula-calculator-status, #formula-calculator-dialog .formula-calculation-status { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-secondary); overflow-wrap: anywhere; }
 .formula-calculator-utility { display: flex; align-items: center; justify-content: flex-end; gap: 6px; height: 32px; min-height: 32px; margin: 0 0 5px; }
 .formula-calculator-utility .formula-key { min-width: 32px; height: 28px; font-size: 14px; }
