@@ -23,6 +23,11 @@ pub const MCP_PACKAGE_PATH: &str = "bin/blob-ui.exe";
 #[cfg(not(windows))]
 pub const MCP_PACKAGE_PATH: &str = "bin/blob-ui";
 
+#[cfg(windows)]
+pub const BLOB_PAGES_HOST_PACKAGE_PATH: &str = "bin/blob-pages-host.exe";
+#[cfg(not(windows))]
+pub const BLOB_PAGES_HOST_PACKAGE_PATH: &str = "bin/blob-pages-host";
+
 pub fn default_anytype_directory() -> std::path::PathBuf {
     #[cfg(target_os = "macos")]
     {

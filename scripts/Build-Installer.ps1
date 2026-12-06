@@ -114,13 +114,15 @@ if ($PackageRelease) {
     $null = Assert-WorkspacePath $packageRoot; $null = Assert-WorkspacePath $packagePath; $null = Assert-WorkspacePath $tempArchive
     try {
         [IO.Directory]::CreateDirectory($packageRoot) | Out-Null
-        foreach ($name in @('Dev', 'assets', 'bin', 'settings-app\dist')) { [IO.Directory]::CreateDirectory((Join-Path $packageRoot $name)) | Out-Null }
+        foreach ($name in @('Dev', 'assets', 'bin', 'settings-app\dist', 'blob-pages')) { [IO.Directory]::CreateDirectory((Join-Path $packageRoot $name)) | Out-Null }
         Copy-PackageTree (Join-Path $workspaceRoot 'Dev') (Join-Path $packageRoot 'Dev')
         Copy-PackageTree (Join-Path $workspaceRoot 'assets') (Join-Path $packageRoot 'assets')
         Copy-Item -LiteralPath $changelogSource -Destination (Join-Path $packageRoot 'changelogs.md')
         Copy-Item -LiteralPath $markdownImageManifest -Destination (Join-Path $packageRoot 'md-images.yaml')
         Copy-Item -LiteralPath $settingsExecutable -Destination (Join-Path $packageRoot 'settings-app\dist\blobui-settings.exe')
         Copy-Item -LiteralPath $settingsExecutable -Destination (Join-Path $packageRoot 'bin\blob-ui.exe')
+        Copy-Item -LiteralPath $settingsExecutable -Destination (Join-Path $packageRoot 'bin\blob-pages-host.exe')
+        Copy-PackageTree (Join-Path $workspaceRoot 'settings-app\dist\blob-pages') (Join-Path $packageRoot 'blob-pages')
         $packageManifest = @{ formatVersion = 1; version = $releaseVersion } | ConvertTo-Json -Compress
         [IO.File]::WriteAllText((Join-Path $packageRoot 'blobui-release.json'), $packageManifest + "`n", [Text.UTF8Encoding]::new($false))
         & $destinationExecutable --no-pause --validate-package $packageRoot

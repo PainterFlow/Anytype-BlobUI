@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Blob-Pages",
+  "short_name": "Blob-Pages",
+  "description": "Applies BlobUI themes and settings to public Anytype pages.",
+  "version": "@BLOB_PAGES_VERSION@",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "blob-pages@blobui",
+      "strict_min_version": "109.0"
+    }
+  },
+  "permissions": ["storage", "nativeMessaging"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "icons": {
+    "16": "icons/icon.png",
+    "32": "icons/icon.png",
+    "48": "icons/icon.png",
+    "96": "icons/icon.png",
+    "128": "icons/icon.png"
+  }
+}

@@ -1103,6 +1103,12 @@ mod tests {
         .unwrap();
         fs::create_dir_all(package.join("bin")).unwrap();
         fs::write(package.join(MCP_PACKAGE_PATH), b"mcp executable").unwrap();
+        fs::write(package.join(crate::platform::BLOB_PAGES_HOST_PACKAGE_PATH), b"blob pages host").unwrap();
+        fs::create_dir_all(package.join("blob-pages/extension/chromium")).unwrap();
+        fs::create_dir_all(package.join("blob-pages/extension/firefox")).unwrap();
+        fs::write(package.join("blob-pages/extension/chromium/manifest.json"), b"{}").unwrap();
+        fs::write(package.join("blob-pages/extension/firefox/manifest.json"), b"{}").unwrap();
+        fs::write(package.join("blob-pages/install-metadata.json"), b"{}").unwrap();
         fs::write(
             package.join("blobui-release.json"),
             br#"{"formatVersion":1,"version":"1.2.0"}"#,

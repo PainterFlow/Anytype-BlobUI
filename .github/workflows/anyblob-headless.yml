@@ -135,6 +135,18 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force $env:APPDATA, $env:LOCALAPPDATA | Out-Null
           ./scripts/Build-App.ps1 -s -c
+      - name: Validate Blob-Pages build artifacts
+        run: |
+          foreach ($path in @(
+            'settings-app/dist/blob-pages/extension/chromium/manifest.json',
+            'settings-app/dist/blob-pages/extension/firefox/manifest.json',
+            'settings-app/dist/blob-pages/install-metadata.json',
+            'settings-app/dist/bin/blob-pages-host.exe',
+            'dist/blob-pages-chromium.zip',
+            'dist/blob-pages-firefox.zip'
+          )) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing Blob-Pages build artifact: $path" }
+          }
       - name: Test Settings
         run: |
           cargo test --locked --release --manifest-path settings-app/Cargo.toml -- --test-threads=1

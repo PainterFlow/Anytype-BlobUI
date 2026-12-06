@@ -20,6 +20,7 @@ mod anyblob_mentions;
 mod api;
 mod autostart;
 mod backup;
+pub mod blob_pages;
 mod calculator;
 mod calendar;
 mod category_identity;
@@ -1952,13 +1953,19 @@ pub(crate) fn settings_root_for_install(install: &Path) -> Result<PathBuf, Strin
 fn workspace_app_root_from_executable(current_exe: Option<&Path>) -> Option<PathBuf> {
     let executable = current_exe?;
     let settings_name = if cfg!(windows) { "blobui-settings.exe" } else { "blobui-settings" };
+    let host_name = if cfg!(windows) { "blob-pages-host.exe" } else { "blob-pages-host" };
     if !executable
         .file_name()
-        .is_some_and(|name| name.eq_ignore_ascii_case(settings_name))
+        .is_some_and(|name| name.eq_ignore_ascii_case(settings_name) || name.eq_ignore_ascii_case(host_name))
     {
         return None;
     }
-    let dist = executable.parent()?;
+    let executable_directory = executable.parent()?;
+    let dist = if executable_directory.file_name().is_some_and(|name| name.eq_ignore_ascii_case("bin")) {
+        executable_directory.parent()?
+    } else {
+        executable_directory
+    };
     let project = dist.parent()?;
     let workspace = project.parent()?;
     if !dist
@@ -3360,6 +3367,11 @@ pub fn app_main() {
             anyblob::anyblob_status,
             anyblob_integration::anyblob_integration_status,
             anyblob::configure_anyblob,
+            blob_pages::blob_pages_status,
+            blob_pages::configure_blob_pages,
+            blob_pages::blob_pages_integration_status,
+            blob_pages::blob_pages_install_info,
+            blob_pages::reveal_blob_pages_extension,
             anyblob::configure_anyblob_agents_guide,
             calendar::load_calendar_rules,
             calendar::discover_calendar_colors,

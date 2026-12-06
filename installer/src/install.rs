@@ -1,4 +1,4 @@
-use crate::platform::{INSTALLER_EXECUTABLE, MCP_EXECUTABLE, MCP_PACKAGE_PATH, SETTINGS_EXECUTABLE, SETTINGS_PACKAGE_PATH};
+use crate::platform::{BLOB_PAGES_HOST_PACKAGE_PATH, INSTALLER_EXECUTABLE, MCP_EXECUTABLE, MCP_PACKAGE_PATH, SETTINGS_EXECUTABLE, SETTINGS_PACKAGE_PATH};
 use crate::transaction::{commit_update, FileChange};
 use regex::Regex;
 use serde_json::{json, Value};
@@ -81,6 +81,8 @@ pub fn uninstall(app: &Path, anytype: &Path) -> Result<(), String> {
         });
     }
     for path in [
+        app.join("blob-pages/native/chromium-host.json"),
+        app.join("blob-pages/native/firefox-host.json"),
         app.join(".blobui-install.json"),
         app.join(".blobui-app-managed-files.json"),
         anytype.join("blob/.blobui-managed-files.json"),
@@ -91,7 +93,87 @@ pub fn uninstall(app: &Path, anytype: &Path) -> Result<(), String> {
         });
     }
     // Preflight and rollback cover the whole removal. Never recursively delete a folder.
-    commit_update(changes)
+    let result = commit_update(changes);
+    #[cfg(windows)]
+    if result.is_ok() {
+        unregister_blob_pages_native_host();
+    }
+    result
+}
+
+fn register_blob_pages_native_host(app: &Path) {
+    let metadata = fs::read(app.join("blob-pages/install-metadata.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .unwrap_or_else(|| json!({}));
+    let chromium = metadata.get("chromiumExtensionId").and_then(Value::as_str).unwrap_or("gdbhncfmeflehaoicappobifpdpffofk");
+    let firefox = metadata.get("firefoxExtensionId").and_then(Value::as_str).unwrap_or("blob-pages@blobui");
+    let host = app.join(BLOB_PAGES_HOST_PACKAGE_PATH).to_string_lossy().into_owned();
+    let manifests = [
+        ("blob-pages/native/chromium-host.json", json!({
+            "name": "com.blobui.blobpages",
+            "description": "Blob-Pages settings host",
+            "path": host.clone(),
+            "type": "stdio",
+            "allowed_origins": [format!("chrome-extension://{chromium}/")],
+        })),
+        ("blob-pages/native/firefox-host.json", json!({
+            "name": "com.blobui.blobpages",
+            "description": "Blob-Pages settings host",
+            "path": host,
+            "type": "stdio",
+            "allowed_extensions": [firefox],
+        })),
+    ];
+    for (relative, manifest) in manifests {
+        let path = app.join(relative);
+        if let Some(parent) = path.parent() {
+            if fs::create_dir_all(parent).is_err() { return; }
+        }
+        let Ok(bytes) = serde_json::to_vec_pretty(&manifest) else { return };
+        if fs::write(path, bytes).is_err() { return; }
+    }
+    #[cfg(all(windows, not(test)))]
+    register_blob_pages_native_host_windows(app);
+}
+
+#[cfg(all(windows, not(test)))]
+fn register_blob_pages_native_host_windows(app: &Path) {
+    use windows_sys::Win32::System::Registry::*;
+    fn wide(value: &str) -> Vec<u16> { value.encode_utf16().chain(Some(0)).collect() }
+    for (key_path, manifest) in [
+        (r"Software\Google\Chrome\NativeMessagingHosts\com.blobui.blobpages", "blob-pages/native/chromium-host.json"),
+        (r"Software\Chromium\NativeMessagingHosts\com.blobui.blobpages", "blob-pages/native/chromium-host.json"),
+        (r"Software\Microsoft\Edge\NativeMessagingHosts\com.blobui.blobpages", "blob-pages/native/chromium-host.json"),
+        (r"Software\Mozilla\NativeMessagingHosts\com.blobui.blobpages", "blob-pages/native/firefox-host.json"),
+    ] {
+        let mut key = std::ptr::null_mut();
+        let path = wide(key_path);
+        let status = unsafe { RegCreateKeyExW(HKEY_CURRENT_USER, path.as_ptr(), 0, std::ptr::null(), 0, KEY_SET_VALUE, std::ptr::null(), &mut key, std::ptr::null_mut()) };
+        if status != 0 { continue; }
+        let value = wide(&app.join(manifest).to_string_lossy());
+        let bytes = unsafe { std::slice::from_raw_parts(value.as_ptr() as *const u8, value.len() * 2) };
+        unsafe {
+            RegSetValueExW(key, std::ptr::null(), 0, REG_SZ, bytes.as_ptr(), bytes.len() as u32);
+            RegCloseKey(key);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn unregister_blob_pages_native_host() {
+    use windows_sys::Win32::System::Registry::{RegDeleteTreeW, HKEY_CURRENT_USER};
+    for key in [
+        r"Software\Google\Chrome\NativeMessagingHosts\com.blobui.blobpages",
+        r"Software\Chromium\NativeMessagingHosts\com.blobui.blobpages",
+        r"Software\Microsoft\Edge\NativeMessagingHosts\com.blobui.blobpages",
+        r"Software\Mozilla\NativeMessagingHosts\com.blobui.blobpages",
+    ] {
+        let key = key.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+        unsafe {
+            let _ = RegDeleteTreeW(HKEY_CURRENT_USER, key.as_ptr());
+        }
+    }
 }
 
 #[derive(Default)]
@@ -199,6 +281,11 @@ pub fn install(
         fs::create_dir_all(&mcp_bin)
             .map_err(|e| format!("Could not prepare the Anyblob MCP launcher folder: {e}"))?;
         copy_file(&package.join(MCP_PACKAGE_PATH), &mcp_bin.join(MCP_EXECUTABLE))?;
+        copy_file(
+            &package.join(BLOB_PAGES_HOST_PACKAGE_PATH),
+            &mcp_bin.join(Path::new(BLOB_PAGES_HOST_PACKAGE_PATH).file_name().unwrap()),
+        )?;
+        copy_tree(&package.join("blob-pages"), &app.join("blob-pages"))?;
         copy_file(retained_installer, &app.join(INSTALLER_EXECUTABLE))
             .map_err(|error| format!("Could not retain the installer: {error}"))?;
         fs::write(
@@ -227,6 +314,7 @@ pub fn install(
             shortcut_created = true;
         }
         commit_update(changes)?;
+        register_blob_pages_native_host(&app);
         Ok(())
     })();
     if let Err(error) = install_result {
@@ -309,7 +397,11 @@ pub fn install_update(
         &data_bytes,
         false,
     )?);
-    commit_update(changes)
+    let result = commit_update(changes);
+    if result.is_ok() {
+        register_blob_pages_native_host(&app);
+    }
+    result
 }
 
 pub fn validate_update_target(app: &Path, anytype: &Path) -> Result<(), String> {
@@ -525,11 +617,16 @@ fn packaged_app_files(package: &Path) -> Result<BTreeMap<String, PathBuf>, Strin
     let mut files = BTreeMap::<String, PathBuf>::new();
     collect_managed_tree(&package.join("Dev"), "Dev", &mut files)?;
     collect_managed_tree(&package.join("assets"), "assets", &mut files)?;
+    collect_managed_tree(&package.join("blob-pages"), "blob-pages", &mut files)?;
     files.insert(
         SETTINGS_PACKAGE_PATH.into(),
         package.join(SETTINGS_PACKAGE_PATH),
     );
     files.insert(MCP_PACKAGE_PATH.into(), package.join(MCP_PACKAGE_PATH));
+    files.insert(
+        BLOB_PAGES_HOST_PACKAGE_PATH.into(),
+        package.join(BLOB_PAGES_HOST_PACKAGE_PATH),
+    );
     files.insert(
         SETTINGS_EXECUTABLE.into(),
         package.join(SETTINGS_PACKAGE_PATH),
@@ -614,6 +711,7 @@ fn validate_app_key(key: &str) -> Result<(), String> {
             .any(|part| part.is_empty() || part == "." || part == "..")
         || !(key == SETTINGS_EXECUTABLE
             || key == MCP_PACKAGE_PATH
+            || key == BLOB_PAGES_HOST_PACKAGE_PATH
             || key == INSTALLER_EXECUTABLE
             || key == "blobui-release.json"
             || key == "changelogs.md"
@@ -622,6 +720,7 @@ fn validate_app_key(key: &str) -> Result<(), String> {
             || key == "Changelogs.yaml"
             || key.starts_with("Dev/")
             || key.starts_with("assets/")
+            || key.starts_with("blob-pages/")
             || key.starts_with("settings-app/dist/"))
     {
         return Err(format!(
@@ -767,7 +866,11 @@ fn validate_package(package: &Path, version: &str) -> Result<(), String> {
         "Dev",
         "assets",
         MCP_PACKAGE_PATH,
+        BLOB_PAGES_HOST_PACKAGE_PATH,
         SETTINGS_PACKAGE_PATH,
+        "blob-pages/extension/chromium/manifest.json",
+        "blob-pages/extension/firefox/manifest.json",
+        "blob-pages/install-metadata.json",
         "blobui-release.json",
         "changelogs.md",
         "md-images.yaml",
@@ -1753,6 +1856,12 @@ mod tests {
         .unwrap();
         fs::create_dir_all(package.join("bin")).unwrap();
         fs::write(package.join(MCP_PACKAGE_PATH), b"mcp executable").unwrap();
+        fs::write(package.join(BLOB_PAGES_HOST_PACKAGE_PATH), executable).unwrap();
+        fs::create_dir_all(package.join("blob-pages/extension/chromium")).unwrap();
+        fs::create_dir_all(package.join("blob-pages/extension/firefox")).unwrap();
+        fs::write(package.join("blob-pages/extension/chromium/manifest.json"), b"{}").unwrap();
+        fs::write(package.join("blob-pages/extension/firefox/manifest.json"), b"{}").unwrap();
+        fs::write(package.join("blob-pages/install-metadata.json"), b"{}").unwrap();
         fs::write(
             package.join("blobui-release.json"),
             serde_json::to_vec(&json!({"formatVersion": 1, "version": version})).unwrap(),
