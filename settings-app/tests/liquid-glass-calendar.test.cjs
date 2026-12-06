@@ -66,18 +66,47 @@ test('Liquid Glass calendar color modal closes and keeps selectors stable', {
         closeHeight: closeBounds.height,
         closeDx: (iconBounds.x + iconBounds.width / 2) - (closeBounds.x + closeBounds.width / 2),
         closeDy: (iconBounds.y + iconBounds.height / 2) - (closeBounds.y + closeBounds.height / 2),
+        iconWidth: iconBounds.width,
+        iconHeight: iconBounds.height,
       };
     });
     assert.ok(Math.abs(before.closeWidth - 40) <= 0.1, 'The native Glisse close button uses its 40px width.');
     assert.ok(Math.abs(before.closeHeight - 40) <= 0.1, 'The native Glisse close button uses its 40px height.');
     assert.ok(Math.abs(before.closeDx) <= 0.1, 'The close glyph is horizontally centered.');
     assert.ok(Math.abs(before.closeDy) <= 0.1, 'The close glyph is vertically centered.');
+    assert.ok(before.iconWidth >= 19.5 && before.iconHeight >= 19.5, 'The close glyph is not undersized.');
 
     const closeButton = page.locator('#calendar-rule-dialog .lg-sheet-close');
     await closeButton.hover();
     await page.waitForTimeout(650);
     const hoverPickerX = await page.evaluate(() => document.querySelector('.calendar-property-picker').getBoundingClientRect().x);
     assert.ok(Math.abs(hoverPickerX - before.pickerX) <= 0.1, 'Hovering the close button does not move the selector.');
+
+    await page.locator('.calendar-modal-content > .formula-button').click();
+    await page.waitForFunction(() => document.getElementById('calendar-rule-dialog')?.dataset.screen === 'calendars');
+    await page.waitForSelector('.calendar-view-results .catalog-list-row');
+    const chooser = await page.evaluate(() => {
+      const card = document.querySelector('#calendar-rule-dialog .lg-modal-card').getBoundingClientRect();
+      const content = document.querySelector('.calendar-modal-content').getBoundingClientRect();
+      const toolbar = document.querySelector('.calendar-sticky-toolbar');
+      const row = document.querySelector('.calendar-view-results .catalog-list-row');
+      return {
+        inset: content.x - card.x,
+        toolbarBackground: getComputedStyle(toolbar).backgroundColor,
+        rowShape: getComputedStyle(row).getPropertyValue('corner-shape'),
+        rowWidth: row.getBoundingClientRect().width,
+      };
+    });
+    assert.ok(Math.abs(chooser.inset - 16) <= 0.1, 'The calendar chooser keeps the shared 16px modal inset.');
+    assert.equal(chooser.toolbarBackground, 'rgba(0, 0, 0, 0)', 'The fixed chooser toolbar does not paint an opaque stripe.');
+    assert.match(chooser.rowShape, /^(round|superellipse\(1\))$/, 'Glisse calendar rows keep Glisse round corners.');
+    assert.ok(chooser.rowWidth > 400, 'The calendar chooser rows use the modal width.');
+
+    await page.locator('.calendar-view-results .catalog-list-row').first().click();
+    await page.waitForFunction(() => document.getElementById('calendar-rule-dialog')?.dataset.screen === 'type');
+    assert.equal(await page.locator('.calendar-rule-row').count(), 2, 'Selecting a calendar returns to the rules screen with its override.');
+    const addShape = await page.locator('.calendar-modal-content > .formula-button').evaluate(button => getComputedStyle(button).getPropertyValue('corner-shape'));
+    assert.match(addShape, /^(round|superellipse\(1\))$/, 'Add override keeps Glisse round corners.');
 
     await closeButton.click();
     await page.waitForFunction(() => document.getElementById('calendar-rule-backdrop').hidden);

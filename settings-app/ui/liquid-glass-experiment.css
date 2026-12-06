@@ -2143,8 +2143,8 @@
 }
 :root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .lg-modal-bar .lg-sheet-close > svg,
 :root[data-liquid-glass="enabled"] .lg-sheet .lg-sheet-close > svg {
-  width: 16px !important;
-  height: 16px !important;
+  width: 20px !important;
+  height: 20px !important;
   margin: 0 !important;
   flex: 0 0 auto;
 }
@@ -2187,4 +2187,43 @@
 /* Dynamic Glisse toolbar groups keep stable component positions while they are hidden. */
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:empty {
   display: none;
+}
+
+/* Base Settings squircles belong to native controls only. Glisse supplies its
+   own shape through --lg-corner-shape on both component roots and their native
+   form controls; legacy class names are reused by the compatibility layer, so
+   this reset must win over the base rules without changing non-Glisse content. */
+:root[data-liquid-glass="enabled"] :where([class^="lg-"], [class*=" lg-"], .lg-input-trailing kbd, .lg-radio input, .lg-stepper button, .lg-select select, .lg-spinner > span),
+:root[data-liquid-glass="enabled"] :where([class^="lg-"], [class*=" lg-"])::before,
+:root[data-liquid-glass="enabled"] :where([class^="lg-"], [class*=" lg-"])::after,
+:root[data-liquid-glass="enabled"] .lg-input input,
+:root[data-liquid-glass="enabled"] .lg-combobox input,
+:root[data-liquid-glass="enabled"] .lg-slider input {
+  corner-shape: var(--lg-corner-shape, round) !important;
+}
+
+/* Keep the main scroll lane stable whether or not the current list overflows.
+   Glisse only applies its gutter while data-soften is present, so filtering a
+   long list down to a few rows otherwise changes the content width. */
+:root[data-liquid-glass="enabled"] .liquid-settings-scroll > .lg-scroll-view {
+  margin-inline-end: max(var(--lg-scroll-gutter, 10px), 10px);
+}
+
+/* The Logs control is asynchronous but occupies a fixed toolbar slot. Reserve
+   its group while it is disabled so the first log entry does not push the
+   neighboring toolbar controls or make the button appear to grow leftwards. */
+:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:has(> .lg-toolbar-item[aria-label="Logs"]:disabled) {
+  visibility: hidden;
+}
+
+/* Calendar rules use the shared 16px modal inset. The chooser toolbar is
+   already fixed outside the scrolling results, so it must not paint an opaque
+   classic-Settings stripe over the Liquid Glass modal material. */
+:root[data-liquid-glass="enabled"] .lg-dialog.calendar-rule-dialog .lg-modal-body {
+  padding-right: 16px !important;
+  padding-bottom: 16px !important;
+  padding-left: 16px !important;
+}
+:root[data-liquid-glass="enabled"] .lg-dialog.calendar-rule-dialog .calendar-sticky-toolbar {
+  background: transparent;
 }
