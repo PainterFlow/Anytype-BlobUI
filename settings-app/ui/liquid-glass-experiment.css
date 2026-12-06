@@ -1144,7 +1144,7 @@
 :root[data-liquid-glass="enabled"] .formula-toolbar .lg-input-shell {
   max-width: 240px;
 }
-:root[data-liquid-glass="enabled"] .formula-toolbar .liquid-reload-button.lg-button {
+:root[data-liquid-glass="enabled"] .calendar-modal-controls .formula-toolbar .liquid-reload-button.lg-button {
   width: 32px;
   height: 32px;
   min-width: 32px;
@@ -1153,7 +1153,7 @@
   border-radius: 50%;
   flex: 0 0 32px;
 }
-:root[data-liquid-glass="enabled"] .formula-toolbar .liquid-reload-button.lg-button > svg {
+:root[data-liquid-glass="enabled"] .calendar-modal-controls .formula-toolbar .liquid-reload-button.lg-button > svg {
   width: 20px;
   height: 20px;
 }
@@ -1580,6 +1580,7 @@
   overflow-y: auto;
   overflow-x: hidden;
 }
+:root[data-liquid-glass="enabled"] .lg-dialog .calendar-modal-content,
 :root[data-liquid-glass="enabled"] .lg-dialog .release-notes-content,
 :root[data-liquid-glass="enabled"] .lg-dialog .documentation-content,
 :root[data-liquid-glass="enabled"] .lg-dialog .markdown-content,
@@ -2023,6 +2024,14 @@
   min-height: 36px;
   border-radius: 18px !important;
 }
+:root[data-liquid-glass="enabled"] .calendar-modal-controls .formula-toolbar .liquid-reload-button.lg-button,
+:root[data-liquid-glass="enabled"] .calendar-modal-controls .formula-toolbar .glisse-menu-picker-root .lg-menu > .lg-button {
+  width: 32px !important;
+  min-width: 32px;
+  height: 32px !important;
+  min-height: 32px;
+  border-radius: 16px !important;
+}
 
 /* Compatibility modals use Glisse's native title bar and close button; never paint the legacy pinned headers underneath. */
 :root[data-liquid-glass="enabled"] .lg-dialog.lg-modal .release-notes-heading,
@@ -2184,6 +2193,10 @@
   opacity: 1;
 }
 
+:root[data-liquid-glass="enabled"] {
+  --lg-corner-shape: round;
+}
+
 /* Dynamic Glisse toolbar groups keep stable component positions while they are hidden. */
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:empty {
   display: none;
@@ -2199,7 +2212,7 @@
 :root[data-liquid-glass="enabled"] .lg-input input,
 :root[data-liquid-glass="enabled"] .lg-combobox input,
 :root[data-liquid-glass="enabled"] .lg-slider input {
-  corner-shape: var(--lg-corner-shape, round) !important;
+  corner-shape: round !important;
 }
 
 /* Keep the main scroll lane stable whether or not the current list overflows.
@@ -2209,12 +2222,8 @@
   margin-inline-end: max(var(--lg-scroll-gutter, 10px), 10px);
 }
 
-/* The Logs control is asynchronous but occupies a fixed toolbar slot. Reserve
-   its group while it is disabled so the first log entry does not push the
-   neighboring toolbar controls or make the button appear to grow leftwards. */
-:root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:has(> .lg-toolbar-item[aria-label="Logs"]:disabled) {
-  visibility: hidden;
-}
+/* The Logs control occupies a fixed toolbar slot even while disabled, so the
+   first log entry changes only availability, never geometry. */
 
 /* Calendar rules use the shared 16px modal inset. The chooser toolbar is
    already fixed outside the scrolling results, so it must not paint an opaque

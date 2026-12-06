@@ -16,11 +16,34 @@ function kanbanViews(count = 32) {
   }));
 }
 
-async function openLiquidSettings(browser, { views = [], viewport = { width: 1280, height: 900 } } = {}) {
+async function openLiquidSettings(browser, { views = [], viewport = { width: 1280, height: 900 }, delayCss = 0 } = {}) {
   const page = await browser.newPage({ viewport, colorScheme: 'dark' });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  if (delayCss) {
+    await page.route('**/assets/settings-root-*.css', async route => {
+      await new Promise(resolve => setTimeout(resolve, delayCss));
+      await route.continue();
+    });
+  }
   await page.addInitScript(views => {
+    window.__liquidToolbarSamples = [];
+    const sampleToolbar = () => {
+      const logs = document.querySelector('.liquid-settings-toolbar .lg-toolbar-item[aria-label="Logs"]');
+      const help = document.querySelector('.liquid-settings-toolbar #help-button');
+      if (logs && help) {
+        const group = logs.closest('.lg-toolbar-group');
+        window.__liquidToolbarSamples.push({
+          time: performance.now(), disabled: logs.disabled,
+          visibility: group ? getComputedStyle(group).visibility : 'missing',
+          width: group?.getBoundingClientRect().width || 0,
+          logsX: group?.getBoundingClientRect().x || 0,
+          helpX: help.getBoundingClientRect().x,
+        });
+      }
+      requestAnimationFrame(sampleToolbar);
+    };
+    requestAnimationFrame(sampleToolbar);
     window.__TAURI__ = { core: { invoke: async name => {
       if (name === 'get_app_state') return {
         ready: true, onboardingComplete: true, theme: 'dark', previewTheme: 'dark', hasSavedApiKey: true,
@@ -96,6 +119,76 @@ test('base Settings squircles do not leak into representative Glisse controls', 
   } finally { await browser.close(); }
 });
 
+
+async function rimAlphaAt(locator, x, y) {
+  return locator.evaluate(async (element, point) => {
+    const url = getComputedStyle(element).getPropertyValue('--lg-rim').match(/url\(["']?(.*?)["']?\)/)?.[1];
+    if (!url) return null;
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    const sx = Math.min(image.width - 1, Math.round(point[0] * image.width / element.offsetWidth));
+    const sy = Math.min(image.height - 1, Math.round(point[1] * image.height / element.offsetHeight));
+    return context.getImageData(sx, sy, 1, 1).data[3];
+  }, [x, y]);
+}
+
+async function elementPixels(page, locator, points) {
+  const box = await locator.boundingBox();
+  const margin = 3;
+  const shot = await page.screenshot({ clip: {
+    x: box.x - margin, y: box.y - margin,
+    width: box.width + margin * 2, height: box.height + margin * 2,
+  } });
+  return page.evaluate(async ({ base64, points: requested, margin: offset }) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + base64;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d');
+    context.drawImage(image, 0, 0);
+    return requested.map(([x, y]) => [...context.getImageData(Math.round(x + offset), Math.round(y + offset), 1, 1).data]);
+  }, { base64: shot.toString('base64'), points, margin });
+}
+
+function colourDistance(left, right) {
+  return Math.hypot(left[0] - right[0], left[1] - right[1], left[2] - right[2]);
+}
+
+test('rendered Glisse glass and switch tracks are circular in both switch states', { skip, timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ executablePath: chromePath, headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
+  try {
+    const { page, errors } = await openLiquidSettings(browser);
+    const toolbarButton = page.locator('.liquid-settings-toolbar .lg-toolbar-item').first();
+    assert.equal(await toolbarButton.evaluate(element => getComputedStyle(element).getPropertyValue('corner-top-left-shape')), 'superellipse(1)');
+    assert.ok((await rimAlphaAt(toolbarButton, 3, 3)) <= 2, 'The painted glass rim must be circular rather than filled into a squircle corner.');
+
+    const switchControl = page.locator('.lg-switch').first();
+    const track = switchControl.locator('.lg-switch-track').first();
+    const assertRoundTrack = async label => {
+      const pixels = await elementPixels(page, track, [[0, 0], [3, 3], [31, 13]]);
+      const [outside, corner, center] = pixels;
+      assert.ok(
+        colourDistance(corner, outside) < colourDistance(corner, center),
+        label + ': the switch track pixel at the circularly empty corner must stay outside the track.',
+      );
+    };
+    await assertRoundTrack('initial switch state');
+    await switchControl.click();
+    await page.waitForTimeout(250);
+    await assertRoundTrack('toggled switch state');
+    assert.deepEqual(errors.filter(error => !error.includes('Permissions policy violation')), []);
+    await page.close();
+  } finally { await browser.close(); }
+});
+
 test('filtering a long Liquid Glass list does not move rows when its scrollbar disappears', { skip, timeout: 60000 }, async () => {
   const browser = await chromium.launch({ executablePath: chromePath, headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
   try {
@@ -143,17 +236,49 @@ test('the asynchronous Logs control keeps a fixed toolbar slot', { skip, timeout
     });
     const empty = await measure();
     assert.deepEqual({ ...empty, helpX: undefined }, {
-      exists: true, disabled: true, visibility: 'hidden', groupWidth: 36, helpX: undefined,
-    }, 'An empty Logs control remains mounted as an invisible fixed-width slot.');
+      exists: true, disabled: true, visibility: 'visible', groupWidth: 36, helpX: undefined,
+    }, 'An empty Logs control remains mounted as a visible fixed-width slot.');
 
     await page.locator('#help-button').click();
     await page.locator('.lg-menu-card').getByText('What’s New?', { exact: true }).click();
     await page.waitForFunction(() => !document.querySelector('.liquid-settings-toolbar .lg-toolbar-item[aria-label="Logs"]')?.disabled);
     const populated = await measure();
     assert.equal(populated.disabled, false, 'The first new log entry enables the existing Logs control.');
-    assert.equal(populated.visibility, 'visible', 'The Logs control becomes visible in the reserved slot.');
+    assert.equal(populated.visibility, 'visible', 'The Logs control stays visible in the reserved slot.');
     assert.equal(populated.groupWidth, empty.groupWidth, 'The Logs group width does not change.');
     assert.ok(Math.abs(populated.helpX - empty.helpX) <= 0.1, `The Help control must not move: ${empty.helpX} -> ${populated.helpX}`);
+    assert.deepEqual(errors.filter(error => !error.includes('Permissions policy violation')), []);
+    await page.close();
+  } finally { await browser.close(); }
+});
+
+
+test('startup keeps the Logs toolbar slot visible and geometrically stable', { skip, timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ executablePath: chromePath, headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
+  try {
+    const { page, errors } = await openLiquidSettings(browser);
+    await page.waitForTimeout(800);
+    const samples = await page.evaluate(() => window.__liquidToolbarSamples);
+    assert.ok(samples.length > 5, 'The startup probe should capture toolbar frames.');
+    const first = samples[0];
+    for (const sample of samples) {
+      assert.equal(sample.visibility, 'visible', 'Logs must not pop in from a hidden slot during startup.');
+      assert.ok(Math.abs(sample.width - first.width) <= 0.1, `Logs width changed during startup: ${first.width} -> ${sample.width}`);
+      assert.ok(Math.abs(sample.helpX - first.helpX) <= 0.1, `Help moved during startup: ${first.helpX} -> ${sample.helpX}`);
+    }
+    assert.ok(samples.some(sample => sample.disabled === true), 'The startup probe should capture the initially empty Logs state.');
+    assert.deepEqual(errors.filter(error => !error.includes('Permissions policy violation')), []);
+    await page.close();
+  } finally { await browser.close(); }
+});
+
+test('a late-loading Liquid Glass stylesheet cannot leave squircle rims', { skip, timeout: 60000 }, async () => {
+  const browser = await chromium.launch({ executablePath: chromePath, headless: true, ignoreDefaultArgs: ['--hide-scrollbars'] });
+  try {
+    const { page, errors } = await openLiquidSettings(browser, { delayCss: 1200 });
+    const button = page.locator('.liquid-settings-toolbar .lg-toolbar-item').first();
+    await page.waitForTimeout(1500);
+    assert.ok((await rimAlphaAt(button, 3, 3)) <= 2, 'The painted rim must be circular even when the Liquid stylesheet is slow.');
     assert.deepEqual(errors.filter(error => !error.includes('Permissions policy violation')), []);
     await page.close();
   } finally { await browser.close(); }

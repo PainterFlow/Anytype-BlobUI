@@ -25,7 +25,7 @@ function RuleRow({ controller, label, override, onRemove, disabled, dialogRef })
   return <div className="calendar-rule-row">
     <div className="calendar-rule-name-group"><span className="calendar-rule-name">{label}</span>{onRemove && <button type="button" className="neutral-icon-button calendar-remove" aria-label="Remove override" title="Remove override" disabled={disabled} onClick={onRemove}><DeleteIcon /></button>}</div>
     <SelectPicker label={`${label} color property`} rootClassName="calendar-property-picker"
-      triggerClassName="formula-insert-property" menuClassName="calendar-property-menu" portalRef={dialogRef} options={selected.options} value={selected.value}
+      triggerClassName="formula-insert-property" menuClassName="calendar-property-menu" portalRef={dialogRef} preferCustomMenu options={selected.options} value={selected.value}
       disabled={disabled} onChange={value => controller.setRule(override, value)} />
   </div>;
 }

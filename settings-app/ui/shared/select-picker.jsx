@@ -298,7 +298,7 @@ export function BasicSelector({
   id, rootId, menuId, beforeOpen, label, labelId, valueId, descriptionId, options = [], sections: sectionInput, value, caption,
   onChange, multiple = false, selectionLimit = Infinity, closeOnSelect, disabled = false, inactive = false, emptyMessage,
   icon, pressed, title, portalRef, fixed = false, limitWidth = false, rootClassName = "", menuClassName = "",
-  triggerClassName = "", preservePointerFocus = false, restoreFocusOnSelect = true,
+  triggerClassName = "", preservePointerFocus = false, restoreFocusOnSelect = true, preferCustomMenu = false,
 }) {
   const liquidActive = useLiquidActive();
   const generatedId = useId().replace(/[^A-Za-z0-9_-]/g, "");
@@ -368,7 +368,7 @@ export function BasicSelector({
     </div>;
   }
 
-  const useGlissePicker = liquidActive && !multiple && !icon && !preservePointerFocus
+  const useGlissePicker = liquidActive && !multiple && !icon && !preservePointerFocus && !preferCustomMenu
     && flatOptions.every(option => !option.icon && !option.description);
   if (useGlissePicker) {
     // Glisse's Select renders a native <select>, whose dropdown is OS-drawn and can never look

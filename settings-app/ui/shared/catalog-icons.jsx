@@ -12,5 +12,5 @@ export function FilterIcon() {
 }
 
 export function ReloadIcon() {
-  return <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M16 5.5v4h-4M15.8 9.2a6 6 0 1 0-.7 4" /></svg>;
+  return <svg aria-hidden="true" viewBox="0 0 20 20" fill="none"><path d="M16 5.5v4h-4M15.8 9.2a6 6 0 1 0-.7 4" /></svg>;
 }
