@@ -241,8 +241,7 @@ button:focus-visible, input:focus-visible { outline: none; }
 
 .space-banner-controls { display: grid; justify-items: start; gap: 12px; }
 .space-banner-actions { display: flex; align-items: center; gap: 12px; min-height: 40px; }
-.banner-image-button, .release-notes-nav-button { min-height: 48px; padding: 0 18px; border: 0; border-radius: 24px; background: var(--active); color: var(--text); font-size: 16px; line-height: 24px; cursor: pointer; }
-.banner-image-button, .release-notes-nav-button:not(.lg-button) { corner-shape: squircle; }
+.banner-image-button, .release-notes-nav-button { min-height: 48px; padding: 0 18px; border: 0; border-radius: 24px; corner-shape: squircle; background: var(--active); color: var(--text); font-size: 16px; line-height: 24px; cursor: pointer; }
 .banner-image-button:hover:not(:disabled), .release-notes-nav-button:hover:not(:disabled) { background: var(--hover); }
 .banner-reset-button:hover:not(:disabled) { background: var(--active); }
 .banner-image-button:disabled, .banner-reset-button:disabled, .release-notes-nav-button:disabled { opacity: .48; cursor: default; }

@@ -401,7 +401,7 @@ export function LiquidGlassAppFrame({
 }) {
   const updateItem = actions.updateVisible ? { label: actions.updateTitle || "Update now", icon: icons.update, onSelect: actions.onUpdate, disabled: actions.updateDisabled } : null;
   const restartItem = actions.restartVisible ? { label: "Restart BlobUI", icon: icons.restart, onSelect: actions.onRestart, disabled: actions.restartDisabled } : null;
-  const logsItem = logRows.length > 0 ? { label: "Logs", icon: icons.log, onSelect: onToggleLogs, pressed: logOpen } : null;
+  const logsItem = { label: "Logs", icon: icons.log, onSelect: onToggleLogs, pressed: logOpen, disabled: logRows.length === 0 };
   const editItems = actions.saveVisible ? [
     { label: actions.saveBusy ? "Saving changes" : "Save changes", icon: icons.save, onSelect: actions.onSave, disabled: actions.saveDisabled || actions.saveBusy },
     { label: "Undo changes", icon: icons.discard, onSelect: actions.onDiscard, disabled: actions.discardDisabled },
