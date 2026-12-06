@@ -10,6 +10,7 @@ data.json
 *.dpapi
 /scripts/tests/.tmp/
 /.test-run/
+/settings-app/.test-run/
 /settings-app/target/
 /settings-app/gen/
 /settings-app/dist/
