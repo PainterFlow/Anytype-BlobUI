@@ -33,12 +33,16 @@ test('Liquid Glass calendar color modal closes and keeps selectors stable', {
         if (name === 'load_kanban_formulas') return { configuration: { version: 2, display: 'balanced', definitions: [] } };
         if (name === 'discover_kanban_views') return { views: [] };
         if (name === 'load_calendar_rules') return { version: 1, types: [] };
-        if (name === 'discover_calendar_colors') return {
+        if (name === 'discover_calendar_colors') {
+          window.__calendarDiscoveryCount = (window.__calendarDiscoveryCount || 0) + 1;
+          if (window.__calendarDiscoveryCount > 1) await new Promise(resolve => setTimeout(resolve, 450));
+          return {
           types: [{ spaceId: 'space-a', key: 'task', name: 'Task', space: 'Work', properties: [
             { key: 'status', name: 'Status', format: 'select' }, { key: 'done', name: 'Done', format: 'checkbox' },
           ] }],
           views: [{ target: target('month'), name: 'Month', space: 'Work', source: 'Tasks', kind: 'Calendar' }],
-        };
+          };
+        }
         if (name === 'discover_codex_spaces') return [];
         if (name === 'discover_anyblob_types') return { types: [], errors: [] };
         return null;
@@ -62,6 +66,8 @@ test('Liquid Glass calendar color modal closes and keeps selectors stable', {
       const iconBounds = close.querySelector('svg').getBoundingClientRect();
       return {
         pickerX: document.querySelector('.calendar-property-picker').getBoundingClientRect().x,
+        rowWidth: document.querySelector('.calendar-rule-row').getBoundingClientRect().width,
+        rowRight: document.querySelector('.calendar-rule-row').getBoundingClientRect().right,
         closeWidth: closeBounds.width,
         closeHeight: closeBounds.height,
         closeDx: (iconBounds.x + iconBounds.width / 2) - (closeBounds.x + closeBounds.width / 2),
@@ -78,9 +84,26 @@ test('Liquid Glass calendar color modal closes and keeps selectors stable', {
 
     const closeButton = page.locator('#calendar-rule-dialog .lg-sheet-close');
     await closeButton.hover();
-    await page.waitForTimeout(650);
-    const hoverPickerX = await page.evaluate(() => document.querySelector('.calendar-property-picker').getBoundingClientRect().x);
-    assert.ok(Math.abs(hoverPickerX - before.pickerX) <= 0.1, 'Hovering the close button does not move the selector.');
+    await page.waitForTimeout(1100);
+    const hoverGeometry = await page.evaluate(() => ({
+      pickerX: document.querySelector('.calendar-property-picker').getBoundingClientRect().x,
+      rowWidth: document.querySelector('.calendar-rule-row').getBoundingClientRect().width,
+      rowRight: document.querySelector('.calendar-rule-row').getBoundingClientRect().right,
+    }));
+    assert.ok(Math.abs(hoverGeometry.pickerX - before.pickerX) <= 0.1, 'Hovering the close button does not move the selector.');
+    assert.ok(Math.abs(hoverGeometry.rowWidth - before.rowWidth) <= 0.1, 'Hovering the close button does not shrink the selector row.');
+    assert.ok(Math.abs(hoverGeometry.rowRight - before.rowRight) <= 0.1, 'Hovering the close button does not move the row edge.');
+
+    assert.equal(await page.locator('.calendar-property-picker .lg-combobox').count(), 0, 'The property selector is a button/menu, not a search input.');
+    const picker = page.locator('.calendar-property-picker .kanban-select-trigger').first();
+    await picker.hover();
+    await page.waitForTimeout(350);
+    assert.equal(await page.locator('#calendar-override-search:visible').count(), 0, 'Hovering the property selector does not reveal the override search bar.');
+    assert.equal(await page.locator('.calendar-modal-controls:visible').count(), 0, 'Hovering the property selector does not reveal chooser controls.');
+    await picker.click();
+    await page.waitForSelector('.calendar-property-menu[data-state="open"]');
+    await page.locator('.calendar-property-menu [role="option"]').filter({ hasText: 'Status' }).click();
+    await page.waitForFunction(() => document.querySelector('.calendar-property-picker')?.textContent.includes('Status'));
 
     await page.locator('.calendar-modal-content > .formula-button').click();
     await page.waitForFunction(() => document.getElementById('calendar-rule-dialog')?.dataset.screen === 'calendars');
@@ -95,12 +118,30 @@ test('Liquid Glass calendar color modal closes and keeps selectors stable', {
         toolbarBackground: getComputedStyle(toolbar).backgroundColor,
         rowShape: getComputedStyle(row).getPropertyValue('corner-shape'),
         rowWidth: row.getBoundingClientRect().width,
+        reloadWidth: document.getElementById('calendar-override-reload').getBoundingClientRect().width,
+        filterWidth: document.querySelector('#calendar-override-filter-control button').getBoundingClientRect().width,
+        reloadFill: getComputedStyle(document.querySelector('#calendar-override-reload svg')).fill,
+        reloadStroke: getComputedStyle(document.querySelector('#calendar-override-reload svg')).stroke,
       };
     });
     assert.ok(Math.abs(chooser.inset - 16) <= 0.1, 'The calendar chooser keeps the shared 16px modal inset.');
     assert.equal(chooser.toolbarBackground, 'rgba(0, 0, 0, 0)', 'The fixed chooser toolbar does not paint an opaque stripe.');
     assert.match(chooser.rowShape, /^(round|superellipse\(1\))$/, 'Glisse calendar rows keep Glisse round corners.');
     assert.ok(chooser.rowWidth > 400, 'The calendar chooser rows use the modal width.');
+    assert.ok(Math.abs(chooser.reloadWidth - 32) <= 0.1, 'The reload button stays at the compact 32px toolbar size.');
+    assert.ok(Math.abs(chooser.filterWidth - 32) <= 0.1, 'The filter button stays at the compact 32px toolbar size.');
+    assert.equal(chooser.reloadFill, 'none', 'The reload icon must not paint a black fill while busy.');
+    assert.notEqual(chooser.reloadStroke, 'none', 'The reload icon keeps its visible stroke.');
+
+    const reload = page.locator('#calendar-override-reload').first();
+    await reload.click();
+    await page.waitForFunction(() => document.getElementById('calendar-override-reload')?.getAttribute('aria-busy') === 'true');
+    const busyIcon = await reload.locator('svg').evaluate(icon => ({
+      fill: getComputedStyle(icon).fill, stroke: getComputedStyle(icon).stroke,
+    }));
+    assert.equal(busyIcon.fill, 'none', 'The reload icon does not turn into a black filled glyph while reloading.');
+    assert.notEqual(busyIcon.stroke, 'none', 'The reload icon keeps its stroke visible while reloading.');
+    await page.waitForFunction(() => document.getElementById('calendar-override-reload')?.getAttribute('aria-busy') === 'false');
 
     await page.locator('.calendar-view-results .catalog-list-row').first().click();
     await page.waitForFunction(() => document.getElementById('calendar-rule-dialog')?.dataset.screen === 'type');
