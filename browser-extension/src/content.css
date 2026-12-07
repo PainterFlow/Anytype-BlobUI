@@ -110,7 +110,7 @@ html .menus .blob-pages-menu-wrap .dimmer {
 
 html .menus .blob-pages-menu-wrap .menu {
   z-index: 1;
-  width: 224px;
+  width: 240px;
   position: fixed;
   overflow: hidden;
   border: 0;
@@ -201,9 +201,9 @@ html .menus .blob-pages-menu .blob-pages-sync-button {
 }
 
 html .menus .blob-pages-menu .content .item.blob-pages-setting > .name {
-  flex: 0 0 80px !important;
-  width: 80px !important;
-  min-width: 80px;
+  flex: 0 0 96px !important;
+  width: 96px !important;
+  min-width: 96px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
