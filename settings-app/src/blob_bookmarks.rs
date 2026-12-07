@@ -13,6 +13,7 @@ const MAX_BOOKMARKS: usize = 5000;
 const MAX_TITLE_CHARS: usize = 4096;
 const MAX_URL_CHARS: usize = 4096;
 const MAX_WARNINGS: usize = 20;
+const WARNING_TTL_SECONDS: u64 = 15 * 60;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BookmarkCopy {
@@ -168,8 +169,12 @@ pub fn load_state(settings_root: &Path) -> SyncState {
         .filter_map(read_entry).collect();
     let pending_browser = value.get("pendingBrowser").and_then(Value::as_array).into_iter().flatten()
         .filter_map(read_mutation).collect();
+    let warning_cutoff = now().saturating_sub(WARNING_TTL_SECONDS);
     let warnings = value.get("warnings").and_then(Value::as_array).cloned().unwrap_or_default()
-        .into_iter().filter(|warning| warning.get("message").and_then(Value::as_str).is_some()).collect();
+        .into_iter().filter(|warning| {
+            warning.get("message").and_then(Value::as_str).is_some()
+                && warning.get("at").and_then(Value::as_u64).is_some_and(|at| at >= warning_cutoff)
+        }).collect();
     let tombstones = value.get("tombstones").and_then(Value::as_array).into_iter().flatten()
         .filter_map(Value::as_str).map(str::to_string).collect();
     SyncState { entries, pending_browser, warnings, tombstones }
@@ -467,6 +472,23 @@ mod tests {
     }
 
     #[test]
+    fn anytype_title_and_link_edits_update_the_paired_browser_bookmark() {
+        let initial_browser = vec![record("b1", "Same", "https://old.example/")];
+        let initial_anytype = vec![record("a1", "Same", "https://old.example/")];
+        let initial = plan_sync(SyncState::default(), &initial_browser, &initial_anytype, DIRECTION_BOTH);
+        assert!(initial.browser_mutations.is_empty() && initial.anytype_updates.is_empty());
+
+        let edited_anytype = vec![record("a1", "Edited in Anytype", "https://new.example/")];
+        let plan = plan_sync(initial.state, &initial_browser, &edited_anytype, DIRECTION_BOTH);
+        assert_eq!(plan.browser_mutations.len(), 1);
+        assert_eq!(plan.browser_mutations[0].operation, "update");
+        assert_eq!(plan.browser_mutations[0].browser_id.as_deref(), Some("b1"));
+        assert_eq!(plan.browser_mutations[0].title, "Edited in Anytype");
+        assert_eq!(plan.browser_mutations[0].url, normalize_url("https://new.example/").unwrap());
+        assert!(plan.anytype_updates.is_empty() && plan.anytype_creates.is_empty());
+    }
+
+    #[test]
     fn deleting_one_side_unlinks_without_recreating_or_deleting_the_survivor() {
         let key = key_for_url("https://example.com");
         let mut state = SyncState::default();
@@ -487,6 +509,21 @@ mod tests {
         let plan = plan_sync(plan.state, &browser_again, &anytype, DIRECTION_BOTH);
         assert_eq!(plan.state.entries.len(), 1, "adding the same URL on both sides clears the tombstone and pairs it again");
         assert!(plan.state.tombstones.is_empty());
+    }
+
+    #[test]
+    fn stale_persisted_warnings_expire_but_current_warnings_remain() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
+            .join(".test-run").join(format!("bookmark-warning-state-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let mut state = SyncState::default();
+        state.warnings.push(json!({"message":"stale warning","at":now().saturating_sub(WARNING_TTL_SECONDS + 1)}));
+        state.warnings.push(json!({"message":"current warning","at":now()}));
+        save_state(&root, &state).unwrap();
+        let loaded = load_state(&root);
+        assert_eq!(loaded.warnings.len(), 1);
+        assert_eq!(loaded.warnings[0]["message"], "current warning");
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

@@ -17,7 +17,7 @@ fn api_access(install: &Path) -> Result<ApiAccess, String> {
         return Err("Bookmark syncing requires the Anytype API connection to be enabled in Advanced settings.".into());
     }
     if !crate::api_credential_path(install)?.is_file() {
-        return Err("Bookmark syncing requires an Anytype API key. Add one in Advanced settings.".into());
+        return Err("Bookmark syncing requires an Anytype API key. Create one in Anytype Settings → Local API, then save it in BlobUI Advanced Settings → API Key.".into());
     }
     let key = crate::read_saved_api_key_at(install)?;
     let ip = crate::normalize_api_ip(data.pointer("/apiConnection/ip").and_then(Value::as_str))?;
@@ -53,17 +53,27 @@ fn full_string(row: &Value, key: &str) -> Option<String> {
     row.get(key).and_then(Value::as_str).map(str::to_string).filter(|value| !value.is_empty())
 }
 
+fn bookmark_type_key(types: &[Value]) -> Option<String> {
+    types.iter().find(|row| {
+        row.get("key").and_then(Value::as_str).is_some_and(|key| key.eq_ignore_ascii_case("bookmark"))
+            || row.get("name").and_then(Value::as_str).is_some_and(|name| name.eq_ignore_ascii_case("bookmark"))
+    })
+    .and_then(|row| row.get("key").and_then(Value::as_str).map(str::to_string))
+    .or_else(|| types.iter().any(|row| row.get("name").and_then(Value::as_str).is_some_and(|name| name.eq_ignore_ascii_case("bookmark"))).then(|| "bookmark".to_string()))
+}
+
 fn spaces(api: &ApiAccess) -> Result<Vec<Value>, String> {
     let spaces = crate::api::paged(&api.key, &api.ip, api.port, "GET", "/v2/spaces?ids=full", None)?;
     let mut output = Vec::new();
     for space in spaces {
         let Some(id) = full_string(&space, "id") else { continue; };
         let name = full_string(&space, "name").unwrap_or_else(|| "Untitled space".into());
-        let Ok(types) = crate::api::paged(&api.key, &api.ip, api.port, "GET", &format!("/v2/spaces/{id}/types"), None) else { continue; };
-        if !types.iter().any(|row| row.get("key").and_then(Value::as_str) == Some("bookmark")) { continue; }
-        let search = crate::api::request(&api.key, &api.ip, api.port, "POST", &format!("/v2/spaces/{id}/search?ids=full&limit=1"), Some(&json!({"type":"bookmark","fields":["source"]}))).ok();
+        let escaped_space = crate::api::encode_segment(&id);
+        let Ok(types) = crate::api::paged(&api.key, &api.ip, api.port, "GET", &format!("/v2/spaces/{escaped_space}/types"), None) else { continue; };
+        let Some(type_key) = bookmark_type_key(&types) else { continue; };
+        let search = crate::api::request(&api.key, &api.ip, api.port, "POST", &format!("/v2/spaces/{escaped_space}/search?ids=full&limit=1"), Some(&json!({"type":type_key,"fields":["source","name"]}))).ok();
         let has_bookmarks = search.and_then(|result| result.get("data").and_then(Value::as_array).map(|rows| !rows.is_empty())).unwrap_or(false);
-        output.push(json!({"id":id,"name":name,"hasBookmarks":has_bookmarks}));
+        output.push(json!({"id":id,"name":name,"hasBookmarks":has_bookmarks,"typeKey":type_key}));
     }
     Ok(output)
 }
@@ -85,26 +95,25 @@ fn choose_space(settings_root: &Path, settings: &Value, spaces: &[Value]) -> Res
 }
 
 fn object_url(row: &Value) -> Option<String> {
-    for key in ["source", "url"] {
-        let Some(raw) = crate::api::object_property(row, key, "") else { continue; };
-        if let Some(value) = crate::api::property_value(raw).ok().flatten()
-            .and_then(|value| value.as_str().map(str::to_string))
-            .and_then(|value| sync::normalize_url(&value)) {
-            return Some(value);
-        }
-    }
-    None
+    let raw = crate::api::object_property(row, "source", "Source")?;
+    crate::api::property_value(raw).ok().flatten()
+        .and_then(|value| value.as_str().map(str::to_string))
+        .and_then(|value| sync::normalize_url(&value))
 }
 
 fn match_url(url: &str) -> Option<String> {
     sync::normalize_url(url).map(|url| url.trim_end_matches('/').to_string())
 }
 
-fn anytype_bookmarks(api: &ApiAccess, space_id: &str) -> Result<Vec<sync::BookmarkRecord>, String> {
-    let rows = crate::api::paged(&api.key, &api.ip, api.port, "POST", &format!("/v2/spaces/{space_id}/search?ids=full"), Some(&json!({"type":"bookmark","fields":["source","url","name"]})))?;
+fn bookmark_search_body(type_key: &str) -> Value {
+    json!({"type":type_key,"fields":["source","name"]})
+}
+
+fn anytype_bookmarks(api: &ApiAccess, space_id: &str, type_key: &str) -> Result<Vec<sync::BookmarkRecord>, String> {
+    let escaped_space = crate::api::encode_segment(space_id);
+    let rows = crate::api::paged(&api.key, &api.ip, api.port, "POST", &format!("/v2/spaces/{escaped_space}/search?ids=full"), Some(&bookmark_search_body(type_key)))?;
     let mut records = Vec::new();
     for row in rows {
-        if row.get("type").and_then(Value::as_str).is_some_and(|kind| kind != "bookmark") { continue; }
         let (Some(id), Some(url)) = (full_string(&row, "id"), object_url(&row)) else { continue; };
         let Some(normalized_url) = match_url(&url) else { continue; };
         let title = full_string(&row, "name").filter(|name| !name.trim().is_empty()).unwrap_or_else(|| url.clone());
@@ -138,7 +147,7 @@ pub fn sync_bookmarks_at(settings_root: &Path, install: &Path, request: &Value) 
     sync::clear_pending(&mut state);
     state.warnings.clear();
     if request.get("browserPermission").and_then(Value::as_bool) != Some(true) {
-        return failed(settings_root, state, "Bookmark syncing requires browser bookmark permission in the Blob-Pages extension.".into(), &settings);
+        return failed(settings_root, state, "Bookmark syncing requires browser bookmark permission. Reload or reinstall the Blob-Pages extension and approve bookmark access if the browser asks.".into(), &settings);
     }
     let browser = match sync::browser_records(request.get("browserBookmarks").unwrap_or(&Value::Null)) {
         Ok(browser) => browser,
@@ -157,16 +166,20 @@ pub fn sync_bookmarks_at(settings_root: &Path, install: &Path, request: &Value) 
         Err(error) => return failed(settings_root, state, error, &settings),
     };
     if sync::writes_anytype(direction) && !write_permitted(&api, &space_id) {
-        return failed(settings_root, state, "Bookmark syncing to Anytype requires an Anytype API key with write permission for the selected space.".into(), &settings);
+        return failed(settings_root, state, "Bookmark syncing to Anytype requires an Anytype API key with write permission for the selected space. Create a replacement key in Anytype Settings → Local API, allow the bookmark space and choose Read-write, then save it in BlobUI Advanced Settings → API Key.".into(), &settings);
     }
-    let anytype = match anytype_bookmarks(&api, &space_id) {
+    let type_key = spaces.iter()
+        .find(|space| space.get("id").and_then(Value::as_str) == Some(space_id.as_str()))
+        .and_then(|space| space.get("typeKey")).and_then(Value::as_str).unwrap_or("bookmark").to_string();
+    let anytype = match anytype_bookmarks(&api, &space_id, &type_key) {
         Ok(records) => records,
         Err(error) => return failed(settings_root, state, format!("Bookmark syncing could not read Anytype bookmarks. {error}"), &settings),
     };
     let mut plan = sync::plan_sync(state, &browser, &anytype, direction);
+    let escaped_space = crate::api::encode_segment(&space_id);
     for create in &plan.anytype_creates {
-        let body = json!({"type":"bookmark","name":create.title,"properties":{"source":create.url}});
-        match crate::api::request(&api.key, &api.ip, api.port, "POST", &format!("/v2/spaces/{space_id}/objects"), Some(&body)) {
+        let body = json!({"type":type_key,"name":create.title,"properties":{"source":create.url}});
+        match crate::api::request(&api.key, &api.ip, api.port, "POST", &format!("/v2/spaces/{escaped_space}/objects"), Some(&body)) {
             Ok(result) => sync::update_anytype_success(&mut plan.state, &create.key, result.get("id").and_then(Value::as_str).map(str::to_string), &create.title, &create.url),
             Err(error) => sync::record_warning(&mut plan.state, format!("Bookmark syncing could not create an Anytype bookmark. {error}")),
         }
@@ -174,7 +187,8 @@ pub fn sync_bookmarks_at(settings_root: &Path, install: &Path, request: &Value) 
     for update in &plan.anytype_updates {
         let Some(object_id) = update.object_id.as_deref() else { continue; };
         let body = json!({"ops":[{"op":"set_properties","set":{"name":update.title,"source":update.url}}]});
-        match crate::api::request(&api.key, &api.ip, api.port, "PATCH", &format!("/v2/spaces/{space_id}/objects/{object_id}"), Some(&body)) {
+        let escaped_object = crate::api::encode_segment(object_id);
+        match crate::api::request(&api.key, &api.ip, api.port, "PATCH", &format!("/v2/spaces/{escaped_space}/objects/{escaped_object}"), Some(&body)) {
             Ok(_) => sync::update_anytype_success(&mut plan.state, &update.key, Some(object_id.into()), &update.title, &update.url),
             Err(error) => sync::record_warning(&mut plan.state, format!("Bookmark syncing could not update an Anytype bookmark. {error}")),
         }
@@ -208,4 +222,161 @@ pub fn discover_spaces_at(settings_root: &Path, install: &Path) -> Result<Value,
         }
     }
     Ok(json!({"spaces":spaces,"permission":api.permission,"writeAccess":api.permission == "readwrite","errors":[],"settings":settings.get("bookmarks").cloned().unwrap_or_else(|| json!({}))}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bookmark_type_resolves_the_system_bookmark_type_by_key_or_display_name() {
+        assert_eq!(bookmark_type_key(&[json!({"key":"bookmark","name":"Bookmark"})]).as_deref(), Some("bookmark"));
+        assert_eq!(bookmark_type_key(&[json!({"key":"Bookmark","name":"Bookmark"})]).as_deref(), Some("Bookmark"));
+        assert_eq!(bookmark_type_key(&[json!({"name":"Bookmark"})]).as_deref(), Some("bookmark"));
+        assert_eq!(bookmark_type_key(&[json!({"key":"page","name":"Page"})]), None);
+    }
+
+    #[test]
+    fn bookmark_search_requests_only_valid_source_and_name_fields() {
+        let body = bookmark_search_body("Bookmark");
+        assert_eq!(body["type"], "Bookmark");
+        assert_eq!(body["fields"], json!(["source","name"]));
+        assert!(!body["fields"].as_array().unwrap().iter().any(|field| field == "url"));
+    }
+
+    #[test]
+    fn bookmark_source_reads_primitive_and_link_typed_property_values() {
+        let primitive = json!({"properties":{"source":"https://example.com/"}});
+        assert_eq!(object_url(&primitive).as_deref(), Some("https://example.com/"));
+        let typed = json!({"properties":{"source":{"format":"url","url":"https://typed.example/"}}});
+        assert_eq!(object_url(&typed).as_deref(), Some("https://typed.example/"));
+        let display_name = json!({"properties":{"Source":"https://display.example/"}});
+        assert_eq!(object_url(&display_name).as_deref(), Some("https://display.example/"));
+    }
+
+    fn read_request(stream: &mut std::net::TcpStream) -> Vec<u8> {
+        use std::io::Read;
+        let mut request = Vec::new();
+        let mut chunk = [0u8; 4096];
+        let (header_end, content_length) = loop {
+            let count = stream.read(&mut chunk).unwrap();
+            assert_ne!(count, 0, "client closed before sending request headers");
+            request.extend_from_slice(&chunk[..count]);
+            if let Some(end) = request.windows(4).position(|window| window == b"\r\n\r\n") {
+                let header = String::from_utf8_lossy(&request[..end]);
+                let content_length = header.lines()
+                    .filter_map(|line| line.split_once(':'))
+                    .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                    .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+                    .unwrap_or(0);
+                break (end + 4, content_length);
+            }
+        };
+        while request.len() < header_end + content_length {
+            let count = stream.read(&mut chunk).unwrap();
+            assert_ne!(count, 0, "client closed before sending request body");
+            request.extend_from_slice(&chunk[..count]);
+        }
+        request
+    }
+
+    #[test]
+    fn sync_reads_source_and_patches_bookmark_edits_with_valid_v2_bodies() {
+        use std::io::Write;
+        use std::net::TcpListener;
+        use std::sync::{Arc, Mutex};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let requests = Arc::new(Mutex::new(Vec::<String>::new()));
+        let server_requests = Arc::clone(&requests);
+        let stop = Arc::new(AtomicBool::new(false));
+        let server_stop = Arc::clone(&stop);
+        let server = std::thread::spawn(move || {
+            loop {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(connection) => connection,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        if server_stop.load(Ordering::Relaxed) { break; }
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                        continue;
+                    }
+                    Err(error) => panic!("bookmark test server accept failed: {error}"),
+                };
+                let request = read_request(&mut stream);
+                let text = String::from_utf8_lossy(&request).to_string();
+                server_requests.lock().unwrap().push(text.clone());
+                let path = text.split_whitespace().nth(1).unwrap_or("");
+                let response = if path.starts_with("/v2/auth/whoami") {
+                    json!({"key_status":"scoped","grant":{"permission":"readwrite","restricted":false,"spaces":[]}})
+                } else if path.starts_with("/v2/spaces?") {
+                    json!({"data":[{"id":"space","name":"Space"}],"has_more":false})
+                } else if path.starts_with("/v2/spaces/space/types") {
+                    json!({"data":[{"key":"bookmark","name":"Bookmark"}],"has_more":false})
+                } else if path.starts_with("/v2/spaces/space/search") && path.ends_with("limit=1") {
+                    json!({"data":[],"has_more":false})
+                } else if path.starts_with("/v2/spaces/space/search") {
+                    json!({"data":[{"id":"a1","name":"Old","type":"Bookmark","properties":{"source":"https://old.example/"}}],"has_more":false})
+                } else if path.starts_with("/v2/spaces/space/objects/a1") {
+                    json!({"etag":"next"})
+                } else {
+                    panic!("unexpected bookmark sync API request: {path}");
+                };
+                let body = serde_json::to_vec(&response).unwrap();
+                write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+                stream.write_all(&body).unwrap();
+            }
+        });
+
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
+            .join(".test-run").join(format!("bookmark-host-{port}-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let install = root.join("install");
+        std::fs::create_dir_all(install.join("blob/credentials")).unwrap();
+        std::fs::write(install.join("blob/data.json"), serde_json::to_vec(&json!({
+            "apiConnection":{"enabled":true,"ip":"127.0.0.1","port":port}
+        })).unwrap()).unwrap();
+        std::fs::write(install.join("blob/credentials/anytype-api-key.dpapi"), crate::connection::encrypt_api_key("test-key").unwrap()).unwrap();
+        let settings_directory = root.join("Settings/blob-pages");
+        std::fs::create_dir_all(&settings_directory).unwrap();
+        std::fs::write(settings_directory.join("settings.json"), serde_json::to_vec(&json!({
+            "formatVersion":4,
+            "enabled":true,
+            "bookmarks":{"enabled":true,"direction":"both","spaceId":"space"}
+        })).unwrap()).unwrap();
+        let mut state = sync::SyncState::default();
+        state.entries.push(sync::SyncEntry {
+            key: "pair".into(),
+            browser_id: Some("b1".into()),
+            anytype_id: Some("a1".into()),
+            browser: Some(sync::BookmarkCopy { title: "Old".into(), url: "https://old.example/".into() }),
+            anytype: Some(sync::BookmarkCopy { title: "Old".into(), url: "https://old.example/".into() }),
+        });
+        sync::save_state(&root, &state).unwrap();
+
+        let response = sync_bookmarks_at(&root, &install, &json!({
+            "browserPermission":true,
+            "browserBookmarks":[{"id":"b1","title":"Edited in browser","url":"https://new.example/"}]
+        })).unwrap();
+        stop.store(true, Ordering::Relaxed);
+        server.join().unwrap();
+        assert_eq!(response["warnings"], json!([]));
+        assert_eq!(response["browserChanges"], json!([]));
+
+        let captured = requests.lock().unwrap();
+        let search = captured.iter().find(|request| request.contains("/search?ids=full&limit=100")).expect("main bookmark search");
+        let search_body: Value = serde_json::from_str(search.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(search_body["type"], "bookmark");
+        assert_eq!(search_body["fields"], json!(["source","name"]));
+        let patch = captured.iter().find(|request| request.starts_with("PATCH /v2/spaces/space/objects/a1"))
+            .unwrap_or_else(|| panic!("bookmark edit PATCH missing; captured {} requests: {}", captured.len(), captured.iter().map(|request| request.lines().next().unwrap_or("")).collect::<Vec<_>>().join(" | ")));
+        let patch_body: Value = serde_json::from_str(patch.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(patch_body, json!({"ops":[{"op":"set_properties","set":{"name":"Edited in browser","source":"https://new.example/"}}]}));
+        let saved = sync::load_state(&root);
+        assert_eq!(saved.entries[0].anytype.as_ref().unwrap().title, "Edited in browser");
+        assert_eq!(saved.entries[0].anytype.as_ref().unwrap().url, "https://new.example/");
+        let _ = std::fs::remove_dir_all(root);
+    }
 }
