@@ -266,9 +266,9 @@ html .menus .blob-pages-menu .blob-pages-switch input:disabled + .blob-pages-swi
 html .menus .blob-pages-menu .blob-pages-font-input,
 html .menus .blob-pages-menu .blob-pages-accent-input {
   box-sizing: border-box;
-  flex: 1 1 auto;
-  width: auto;
-  min-width: 0;
+  flex: 0 0 104px;
+  width: 104px;
+  min-width: 104px;
   height: 24px;
   margin: 0;
   border: 0;

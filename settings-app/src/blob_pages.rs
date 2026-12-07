@@ -417,6 +417,21 @@ fn register_windows(app: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn runtime_metadata() -> Value {
+    let Ok(exe) = std::env::current_exe() else { return Value::Null };
+    let mut candidates = Vec::new();
+    if let Some(parent) = exe.parent() {
+        candidates.push(parent.join("blob-pages/install-metadata.json"));
+        if let Some(root) = parent.parent().and_then(Path::parent) {
+            candidates.push(root.join("blob-pages/install-metadata.json"));
+        }
+    }
+    for path in candidates {
+        if path.is_file() { return read_optional_json(&path).unwrap_or(Value::Null); }
+    }
+    Value::Null
+}
+
 pub fn integration_status_at(app: &Path) -> Result<Value, String> {
     let settings = read_settings(app)?;
     let enabled = settings["enabled"] == true;
@@ -426,12 +441,15 @@ pub fn integration_status_at(app: &Path) -> Result<Value, String> {
         && app.join(HOST_EXECUTABLE).is_file();
     let client = read_optional_json(&app.join("Settings/blob-pages/client-state.json"))?;
     let metadata = read_optional_json(&app.join("blob-pages/install-metadata.json"))?;
+    let runtime_metadata = runtime_metadata();
     let connected = client.get("lastSeenAt").and_then(Value::as_u64).is_some();
     let status = if !installed { "notInstalled" } else if !enabled { "disabled" } else if connected { "connected" } else { "disconnected" };
     Ok(json!({
         "installed": installed,
         "enabled": enabled,
-        "version": client.get("extensionVersion").and_then(Value::as_str).or_else(|| metadata.get("version").and_then(Value::as_str)),
+        "version": runtime_metadata.get("version").and_then(Value::as_str)
+            .or_else(|| metadata.get("version").and_then(Value::as_str))
+            .or_else(|| client.get("extensionVersion").and_then(Value::as_str)),
         "latestVersion": null,
         "updateAvailable": false,
         "connection": status,
