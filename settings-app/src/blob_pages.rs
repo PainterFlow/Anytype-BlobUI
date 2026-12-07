@@ -183,7 +183,12 @@ fn client_state(settings_root: &Path, request: &Value) {
     if browser.len() > 32 || version.len() > 32 { return; }
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0);
     let bookmark_permission = request.get("browserPermission").and_then(Value::as_bool);
-    let value = json!({"formatVersion":1,"browser":browser,"extensionVersion":version,"lastSeenAt":now,"bookmarkPermission":bookmark_permission});
+    let mut value = json!({"formatVersion":1,"browser":browser,"extensionVersion":version,"lastSeenAt":now,"bookmarkPermission":bookmark_permission});
+    if let Some(profile) = bookmark_sync::profile_id(request) {
+        value["bookmarkProfileId"] = json!(profile);
+    } else if let Ok(previous) = read_optional_json(&blob_pages_directory(settings_root).join("client-state.json")) {
+        value["bookmarkProfileId"] = previous.get("bookmarkProfileId").cloned().unwrap_or(Value::Null);
+    }
     let _ = write_json(&blob_pages_directory(settings_root).join("client-state.json"), &value);
 }
 
@@ -503,7 +508,9 @@ pub fn integration_status_at(app: &Path) -> Result<Value, String> {
     let runtime_metadata = runtime_metadata();
     let connected = client.get("lastSeenAt").and_then(Value::as_u64).is_some();
     let status = if !installed { "notInstalled" } else if !enabled { "disabled" } else if connected { "connected" } else { "disconnected" };
-    let sync_state = bookmark_sync::load_state(app);
+    let space = settings.pointer("/bookmarks/spaceId").and_then(Value::as_str).unwrap_or("");
+    let sync_state = bookmark_sync::profile_id(&client)
+        .map(|profile| bookmark_sync::load_state(app, profile, space)).unwrap_or_default();
     let bookmark_sync_enabled = enabled && settings.pointer("/bookmarks/enabled").and_then(Value::as_bool) == Some(true);
     let mut errors: Vec<Value> = if bookmark_sync_enabled {
         sync_state.warnings.iter().map(|warning| json!({

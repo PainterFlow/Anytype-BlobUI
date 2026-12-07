@@ -101,8 +101,23 @@ fn object_url(row: &Value) -> Option<String> {
         .and_then(|value| sync::normalize_url(&value))
 }
 
-fn match_url(url: &str) -> Option<String> {
-    sync::normalize_url(url).map(|url| url.trim_end_matches('/').to_string())
+fn is_archived(value: &Value) -> bool {
+    ["/archived", "/is_archived", "/isArchived", "/object/archived", "/document/archived",
+        "/properties/archived", "/properties/is_archived", "/properties/isArchived"]
+        .iter().any(|path| value.pointer(path).and_then(Value::as_bool) == Some(true))
+}
+
+fn missing_anytype_bookmark(api: &ApiAccess, space: &str, id: &str) -> bool {
+    let id = crate::api::encode_segment(id);
+    let path = format!("/v2/spaces/{space}/objects/{id}?ids=full");
+    match crate::api::request(&api.key, &api.ip, api.port, "GET", &path, None) {
+        Ok(value) => is_archived(&value),
+        Err(error) => {
+            let detail = error.strip_prefix(&format!("GET {path}: ")).unwrap_or("");
+            detail.starts_with("This port did not provide the requested Anytype API v2 resource (HTTP 404).")
+                || detail.starts_with("Anytype returned HTTP 410 ")
+        }
+    }
 }
 
 fn bookmark_search_body(type_key: &str) -> Value {
@@ -114,8 +129,9 @@ fn anytype_bookmarks(api: &ApiAccess, space_id: &str, type_key: &str) -> Result<
     let rows = crate::api::paged(&api.key, &api.ip, api.port, "POST", &format!("/v2/spaces/{escaped_space}/search?ids=full"), Some(&bookmark_search_body(type_key)))?;
     let mut records = Vec::new();
     for row in rows {
+        if is_archived(&row) { continue; }
         let (Some(id), Some(url)) = (full_string(&row, "id"), object_url(&row)) else { continue; };
-        let Some(normalized_url) = match_url(&url) else { continue; };
+        let Some(normalized_url) = sync::match_url(&url) else { continue; };
         let title = full_string(&row, "name").filter(|name| !name.trim().is_empty()).unwrap_or_else(|| url.clone());
         records.push(sync::BookmarkRecord { id, title, url, normalized_url });
     }
@@ -130,53 +146,89 @@ fn warnings(state: &sync::SyncState) -> Vec<Value> {
     state.warnings.iter().map(|warning| json!({"error":warning.get("message").cloned().unwrap_or(Value::Null),"level":"warning","at":warning.get("at").cloned().unwrap_or(Value::Null)})).collect()
 }
 
-fn failed(settings_root: &Path, mut state: sync::SyncState, warning: String, settings: &Value) -> Result<Value, String> {
+fn failed(settings_root: &Path, profile: &str, space: &str, mut state: sync::SyncState, warning: String, settings: &Value) -> Result<Value, String> {
     sync::record_warning(&mut state, warning);
-    let _ = sync::save_state(settings_root, &state);
+    let _ = sync::save_state(settings_root, profile, space, &state);
     Ok(json!({"ok":true,"enabled":settings["enabled"] == true,"bookmarkSync":settings.get("bookmarks").cloned().unwrap_or_else(|| json!({})),"browserChanges":[],"warnings":warnings(&state)}))
 }
 
 pub fn sync_bookmarks_at(settings_root: &Path, install: &Path, request: &Value) -> Result<Value, String> {
+    let _lock = sync::lock_sync(settings_root)?;
     let settings = crate::blob_pages::read_settings(settings_root)?;
     let bookmarks = settings.get("bookmarks").cloned().unwrap_or_else(|| json!({}));
     if settings["enabled"] != true || bookmarks.get("enabled") != Some(&Value::Bool(true)) {
         return Ok(json!({"ok":true,"enabled":settings["enabled"] == true,"bookmarkSync":bookmarks,"browserChanges":[],"warnings":[]}));
     }
     let direction = bookmarks.get("direction").and_then(Value::as_str).unwrap_or(sync::DIRECTION_ANYTYPE_TO_BROWSER);
-    let mut state = sync::load_state(settings_root);
+    let profile = sync::profile_id(request).ok_or("Reload Blob-Pages to enable profile-safe bookmark syncing.")?;
+    let batch = sync::batch_id(request).ok_or("Bookmark sync batch ID is missing.")?;
+    let configured_space = bookmarks.get("spaceId").and_then(Value::as_str).unwrap_or("");
+    let mut state = sync::load_state(settings_root, profile, configured_space);
     sync::clear_pending(&mut state);
     state.warnings.clear();
     if request.get("browserPermission").and_then(Value::as_bool) != Some(true) {
-        return failed(settings_root, state, "Bookmark syncing requires browser bookmark permission. Reload or reinstall the Blob-Pages extension and approve bookmark access if the browser asks.".into(), &settings);
+        return failed(settings_root, profile, configured_space, state, "Bookmark syncing requires browser bookmark permission. Reload or reinstall the Blob-Pages extension and approve bookmark access if the browser asks.".into(), &settings);
     }
     let browser = match sync::browser_records(request.get("browserBookmarks").unwrap_or(&Value::Null)) {
         Ok(browser) => browser,
-        Err(error) => return failed(settings_root, state, format!("Bookmark syncing received an invalid browser bookmark snapshot. {error}"), &settings),
+        Err(error) => return failed(settings_root, profile, configured_space, state, format!("Bookmark syncing received an invalid browser bookmark snapshot. {error}"), &settings),
     };
     let api = match api_access(install) {
         Ok(api) => api,
-        Err(error) => return failed(settings_root, state, error, &settings),
+        Err(error) => return failed(settings_root, profile, configured_space, state, error, &settings),
     };
     let spaces = match spaces(&api) {
         Ok(spaces) => spaces,
-        Err(error) => return failed(settings_root, state, format!("Bookmark syncing could not inspect Anytype spaces. {error}"), &settings),
+        Err(error) => return failed(settings_root, profile, configured_space, state, format!("Bookmark syncing could not inspect Anytype spaces. {error}"), &settings),
     };
     let space_id = match choose_space(settings_root, &settings, &spaces) {
         Ok(space) => space,
-        Err(error) => return failed(settings_root, state, error, &settings),
+        Err(error) => return failed(settings_root, profile, configured_space, state, error, &settings),
     };
+    if space_id != configured_space {
+        state = sync::load_state(settings_root, profile, &space_id);
+        sync::clear_pending(&mut state);
+        state.warnings.clear();
+    }
     if sync::writes_anytype(direction) && !write_permitted(&api, &space_id) {
-        return failed(settings_root, state, "Bookmark syncing to Anytype requires an Anytype API key with write permission for the selected space. Create a replacement key in Anytype Settings → Local API, allow the bookmark space and choose Read-write, then save it in BlobUI Advanced Settings → API Key.".into(), &settings);
+        return failed(settings_root, profile, &space_id, state, "Bookmark syncing to Anytype requires an Anytype API key with write permission for the selected space. Create a replacement key in Anytype Settings → Local API, allow the bookmark space and choose Read-write, then save it in BlobUI Advanced Settings → API Key.".into(), &settings);
     }
     let type_key = spaces.iter()
         .find(|space| space.get("id").and_then(Value::as_str) == Some(space_id.as_str()))
         .and_then(|space| space.get("typeKey")).and_then(Value::as_str).unwrap_or("bookmark").to_string();
     let anytype = match anytype_bookmarks(&api, &space_id, &type_key) {
         Ok(records) => records,
-        Err(error) => return failed(settings_root, state, format!("Bookmark syncing could not read Anytype bookmarks. {error}"), &settings),
+        Err(error) => return failed(settings_root, profile, &space_id, state, format!("Bookmark syncing could not read Anytype bookmarks. {error}"), &settings),
     };
-    let mut plan = sync::plan_sync(state, &browser, &anytype, direction);
     let escaped_space = crate::api::encode_segment(&space_id);
+    let mut confirmed = sync::ConfirmedDeletions::default();
+    // Older extensions lack a trustworthy full-tree presence list and cannot request deletion.
+    if let Some(raw) = request.get("browserPresentIds").and_then(Value::as_array).filter(|ids| ids.len() <= 20_000) {
+        let present: std::collections::HashSet<_> = raw.iter().filter_map(Value::as_str).collect();
+        if raw.iter().all(|id| id.as_str().is_some_and(|id| !id.is_empty() && id.len() <= 512))
+            && browser.iter().all(|record| present.contains(record.id.as_str())) {
+            let anytype_ids: std::collections::HashSet<_> = anytype.iter().map(|record| record.id.as_str()).collect();
+            for entry in &state.entries {
+                if let (Some(browser_id), Some(anytype_id)) = (&entry.browser_id, &entry.anytype_id) {
+                    let browser_missing = !present.contains(browser_id.as_str());
+                    let anytype_missing = !anytype_ids.contains(anytype_id.as_str());
+                    if browser_missing { confirmed.browser.insert(browser_id.clone()); }
+                    if anytype_missing && missing_anytype_bookmark(&api, &escaped_space, anytype_id) {
+                        confirmed.anytype.insert(anytype_id.clone());
+                    }
+                }
+            }
+        }
+    }
+    let mut plan = sync::plan_sync_with_deletions(state, &browser, &anytype, direction, &confirmed);
+    for (_, object_id) in &plan.anytype_deletes {
+        let escaped_object = crate::api::encode_segment(object_id);
+        match crate::api::request(&api.key, &api.ip, api.port, "DELETE", &format!("/v2/spaces/{escaped_space}/objects/{escaped_object}"), None) {
+            Ok(_) => plan.state.entries.retain(|entry| entry.anytype_id.as_ref() != Some(object_id)),
+            Err(error) => sync::record_warning(&mut plan.state, format!(
+                "Bookmark syncing could not trash a paired Anytype bookmark. Anytype permits deletion only for objects created by this API key. {error}")),
+        }
+    }
     for create in &plan.anytype_creates {
         let body = json!({"type":type_key,"name":create.title,"properties":{"source":create.url}});
         match crate::api::request(&api.key, &api.ip, api.port, "POST", &format!("/v2/spaces/{escaped_space}/objects"), Some(&body)) {
@@ -193,14 +245,24 @@ pub fn sync_bookmarks_at(settings_root: &Path, install: &Path, request: &Value) 
             Err(error) => sync::record_warning(&mut plan.state, format!("Bookmark syncing could not update an Anytype bookmark. {error}")),
         }
     }
-    sync::save_state(settings_root, &plan.state)?;
+    plan.state.pending_batch = (!plan.browser_mutations.is_empty()).then(|| batch.to_string());
+    sync::save_state(settings_root, profile, &space_id, &plan.state)?;
     Ok(json!({"ok":true,"enabled":true,"bookmarkSync":bookmarks,"spaceId":space_id,"apiPermission":api.permission,"browserChanges":plan.browser_mutations.iter().map(mutation_json).collect::<Vec<_>>(),"warnings":warnings(&plan.state)}))
 }
 
 pub fn complete_bookmarks_at(settings_root: &Path, request: &Value) -> Result<Value, String> {
-    let mut state = sync::load_state(settings_root);
+    let _lock = sync::lock_sync(settings_root)?;
+    let profile = sync::profile_id(request).ok_or("Bookmark profile ID is missing.")?;
+    let batch = sync::batch_id(request).ok_or("Bookmark sync batch ID is missing.")?;
+    let space = request.get("spaceId").and_then(Value::as_str)
+        .filter(|value| !value.is_empty() && value.len() <= 512).ok_or("Bookmark space ID is missing.")?;
+    let mut state = sync::load_state(settings_root, profile, space);
+    if state.pending_batch.as_deref() != Some(batch) {
+        return Ok(json!({"ok":true,"ignored":true}));
+    }
     sync::complete_browser_mutations(&mut state, request.get("results").unwrap_or(&Value::Null));
-    sync::save_state(settings_root, &state)?;
+    state.pending_batch = None;
+    sync::save_state(settings_root, profile, space, &state)?;
     Ok(json!({"ok":true,"warnings":warnings(&state)}))
 }
 
@@ -227,6 +289,30 @@ pub fn discover_spaces_at(settings_root: &Path, install: &Path) -> Result<Value,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completion_cannot_cross_profiles_spaces_or_batches() {
+        let root = std::env::current_dir().unwrap().join("../.test-run")
+            .join(format!("bookmark-isolation-{}", std::process::id()));
+        let a = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let b = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let batch = "cccccccccccccccccccccccccccccccc";
+        let state = sync::SyncState { pending_batch: Some(batch.to_string()), ..Default::default() };
+        sync::save_state(&root, a, "one", &state).unwrap();
+        sync::save_state(&root, b, "one", &state).unwrap();
+        for (profile, space, id) in [(b, "two", batch), (a, "one", b), (a, "two", batch)] {
+            let result = complete_bookmarks_at(&root, &json!({
+                "bookmarkProfileId":profile, "bookmarkSyncId":id, "spaceId":space, "results":[]
+            })).unwrap();
+            assert_eq!(result["ignored"], true);
+        }
+        complete_bookmarks_at(&root, &json!({
+            "bookmarkProfileId":b, "bookmarkSyncId":batch, "spaceId":"one", "results":[]
+        })).unwrap();
+        assert_eq!(sync::load_state(&root, a, "one").pending_batch.as_deref(), Some(batch));
+        assert_eq!(sync::load_state(&root, b, "one").pending_batch, None);
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     #[test]
     fn bookmark_type_resolves_the_system_bookmark_type_by_key_or_display_name() {
@@ -292,6 +378,8 @@ mod tests {
         let port = listener.local_addr().unwrap().port();
         let requests = Arc::new(Mutex::new(Vec::<String>::new()));
         let server_requests = Arc::clone(&requests);
+        let scenario = Arc::new(std::sync::atomic::AtomicU8::new(0));
+        let server_scenario = Arc::clone(&scenario);
         let stop = Arc::new(AtomicBool::new(false));
         let server_stop = Arc::clone(&stop);
         let server = std::thread::spawn(move || {
@@ -309,6 +397,8 @@ mod tests {
                 let text = String::from_utf8_lossy(&request).to_string();
                 server_requests.lock().unwrap().push(text.clone());
                 let path = text.split_whitespace().nth(1).unwrap_or("");
+                let scenario = server_scenario.load(Ordering::Relaxed);
+                let mut status = "200 OK";
                 let response = if path.starts_with("/v2/auth/whoami") {
                     json!({"key_status":"scoped","grant":{"permission":"readwrite","restricted":false,"spaces":[]}})
                 } else if path.starts_with("/v2/spaces?") {
@@ -318,14 +408,23 @@ mod tests {
                 } else if path.starts_with("/v2/spaces/space/search") && path.ends_with("limit=1") {
                     json!({"data":[],"has_more":false})
                 } else if path.starts_with("/v2/spaces/space/search") {
-                    json!({"data":[{"id":"a1","name":"Old","type":"Bookmark","properties":{"source":"https://old.example/"}}],"has_more":false})
+                    json!({"data":[{"id":"a1","name":"Old","type":"Bookmark","archived":scenario >= 3,
+                        "properties":{"source":"https://old.example/"}}],"has_more":false})
+                } else if text.starts_with("GET /v2/spaces/space/objects/a1?") && scenario == 3 {
+                    status = "403 Forbidden";
+                    json!({"code":"scope_denied"})
+                } else if text.starts_with("GET /v2/spaces/space/objects/a1?") && scenario == 4 {
+                    json!({"archived":true})
+                } else if text.starts_with("DELETE /v2/spaces/space/objects/a1 ") && scenario == 1 {
+                    status = "403 Forbidden";
+                    json!({"code":"not_owned"})
                 } else if path.starts_with("/v2/spaces/space/objects/a1") {
                     json!({"etag":"next"})
                 } else {
                     panic!("unexpected bookmark sync API request: {path}");
                 };
                 let body = serde_json::to_vec(&response).unwrap();
-                write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
+                write!(stream, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
                 stream.write_all(&body).unwrap();
             }
         });
@@ -354,18 +453,19 @@ mod tests {
             browser: Some(sync::BookmarkCopy { title: "Old".into(), url: "https://old.example/".into() }),
             anytype: Some(sync::BookmarkCopy { title: "Old".into(), url: "https://old.example/".into() }),
         });
-        sync::save_state(&root, &state).unwrap();
+        sync::save_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space", &state).unwrap();
 
         let response = sync_bookmarks_at(&root, &install, &json!({
             "browserPermission":true,
+            "bookmarkProfileId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bookmarkSyncId":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "browserBookmarks":[{"id":"b1","title":"Edited in browser","url":"https://new.example/"}]
         })).unwrap();
-        stop.store(true, Ordering::Relaxed);
-        server.join().unwrap();
+
         assert_eq!(response["warnings"], json!([]));
         assert_eq!(response["browserChanges"], json!([]));
 
-        let captured = requests.lock().unwrap();
+        let captured = requests.lock().unwrap().clone();
         let search = captured.iter().find(|request| request.contains("/search?ids=full&limit=100")).expect("main bookmark search");
         let search_body: Value = serde_json::from_str(search.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(search_body["type"], "bookmark");
@@ -374,9 +474,38 @@ mod tests {
             .unwrap_or_else(|| panic!("bookmark edit PATCH missing; captured {} requests: {}", captured.len(), captured.iter().map(|request| request.lines().next().unwrap_or("")).collect::<Vec<_>>().join(" | ")));
         let patch_body: Value = serde_json::from_str(patch.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(patch_body, json!({"ops":[{"op":"set_properties","set":{"name":"Edited in browser","source":"https://new.example/"}}]}));
-        let saved = sync::load_state(&root);
+        let saved = sync::load_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space");
         assert_eq!(saved.entries[0].anytype.as_ref().unwrap().title, "Edited in browser");
         assert_eq!(saved.entries[0].anytype.as_ref().unwrap().url, "https://new.example/");
+        let delete_request = json!({
+            "browserPermission":true, "browserPresentIds":["folder"], "browserBookmarks":[],
+            "bookmarkProfileId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bookmarkSyncId":"cccccccccccccccccccccccccccccccc"
+        });
+        scenario.store(1, Ordering::Relaxed);
+        let refused = sync_bookmarks_at(&root, &install, &delete_request).unwrap();
+        assert!(refused["warnings"][0]["error"].as_str().unwrap().contains("HTTP 403"));
+        assert!(refused["browserChanges"].as_array().unwrap().is_empty());
+        assert_eq!(sync::load_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space").entries.len(), 1);
+        scenario.store(2, Ordering::Relaxed);
+        let deleted = sync_bookmarks_at(&root, &install, &delete_request).unwrap();
+        assert_eq!(deleted["warnings"], json!([]));
+        assert!(sync::load_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space").entries.is_empty());
+        sync::save_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space", &saved).unwrap();
+        let browser_present = json!({
+            "browserPermission":true, "browserPresentIds":["folder","b1"],
+            "browserBookmarks":[{"id":"b1","title":"Edited in browser","url":"https://new.example/"}],
+            "bookmarkProfileId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bookmarkSyncId":"dddddddddddddddddddddddddddddddd"
+        });
+        scenario.store(3, Ordering::Relaxed);
+        let inaccessible = sync_bookmarks_at(&root, &install, &browser_present).unwrap();
+        assert_eq!(inaccessible["browserChanges"], json!([]));
+        scenario.store(4, Ordering::Relaxed);
+        let archived = sync_bookmarks_at(&root, &install, &browser_present).unwrap();
+        assert_eq!(archived["browserChanges"][0]["operation"], "delete");
+        assert_eq!(archived["browserChanges"][0]["browserId"], "b1");
+        stop.store(true, Ordering::Relaxed);
+        server.join().unwrap();
+        assert_eq!(requests.lock().unwrap().iter().filter(|request| request.starts_with("DELETE /v2/spaces/space/objects/a1 ")).count(), 2);
         let _ = std::fs::remove_dir_all(root);
     }
 }
