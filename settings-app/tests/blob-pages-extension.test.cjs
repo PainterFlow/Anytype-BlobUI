@@ -281,3 +281,72 @@ test('Blob-Pages extension manifests use stable browser identities and any.coop 
   assert.match(background, /"onCreated"/);
   assert.match(background, /periodInMinutes:\s*SYNC_PERIOD_MINUTES/);
 });
+
+test("bookmark sync persists a profile ID and reuses an equivalent nested bookmark in place", async () => {
+  const { runInNewContext } = require("node:vm");
+  const { webcrypto } = require("node:crypto");
+  const background = fs.readFileSync(path.join(workspace, "browser-extension/src/background.js"), "utf8");
+  const original = { id: "shared-id", title: "Existing", url: "http://example.test/a/?id=7&UTM_medium=test" };
+  async function start(local) {
+    const requests = [];
+    const updates = [];
+    const removed = [];
+    const browser = {
+      storage: { local: { async get(key) { return { [key]: local[key] }; }, async set(value) { Object.assign(local, value); } } },
+      bookmarks: {
+        async getTree() { return [{ id: "folder", children: [original,
+          { id: "paired", title: "Remove", url: "https://remove.test/" },
+          { id: "changed", title: "Edited", url: "https://changed.test/" },
+        ] }]; },
+        async remove(id) { removed.push(id); },
+        async update(id, change) { updates.push([id, change]); return { id }; },
+        async create() { assert.fail("equivalent bookmark must not be copied out of its folder"); },
+        async move() { assert.fail("bookmark must stay in its folder"); },
+      },
+      runtime: {
+        getManifest: () => ({ version: "1.1.2" }),
+        onMessage: { addListener() {} },
+        async sendNativeMessage(_host, message) {
+          requests.push(message);
+          return message.command === "sync_bookmarks" ? { ok: true, spaceId: "test-space", browserChanges: [
+            { key: "equivalent", operation: "create", title: "From Anytype", url: "https://example.test/a?id=7" },
+            { key: "remove", operation: "delete", browserId: "paired", title: "Remove", url: "https://remove.test/" },
+            { key: "folder", operation: "delete", browserId: "folder", title: "Folder", url: "https://folder.test/" },
+            { key: "changed", operation: "delete", browserId: "changed", title: "Old", url: "https://changed.test/" },
+            { key: "gone", operation: "delete", browserId: "already-gone", title: "Gone", url: "https://gone.test/" },
+          ] } : { ok: true };
+        },
+      },
+    };
+    runInNewContext(background, { browser, crypto: webcrypto, URL, navigator: { userAgent: "Firefox/150" } });
+    await flush();
+    const [request, completion] = requests;
+    assert.match(request.bookmarkProfileId, /^[0-9a-f]{32}$/);
+    assert.match(request.bookmarkSyncId, /^[0-9a-f]{32}$/);
+    assert.equal(request.browserBookmarks[0].id, original.id);
+    assert.equal(request.browserBookmarks[0].url, original.url);
+    assert.equal(completion.bookmarkProfileId, request.bookmarkProfileId);
+    assert.equal(completion.bookmarkSyncId, request.bookmarkSyncId);
+    assert.equal(completion.spaceId, "test-space");
+    assert.equal(completion.results[0].browserId, original.id);
+    assert.deepEqual(removed, ["paired"]);
+    assert.equal(request.browserPresentIds.includes("folder"), true);
+    assert.equal(completion.results[1].ok, true);
+    assert.equal(completion.results[2].ok, false);
+    assert.equal(completion.results[3].ok, false);
+    assert.equal(completion.results[4].ok, true);
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0][0], original.id);
+    assert.equal(updates[0][1].title, "From Anytype");
+    assert.equal(updates[0][1].url, "https://example.test/a?id=7");
+    assert.equal(Object.hasOwn(updates[0][1], "parentId"), false);
+    return request;
+  }
+  const firstProfile = {};
+  const first = await start(firstProfile);
+  const reloaded = await start(firstProfile);
+  const other = await start({});
+  assert.equal(first.bookmarkProfileId, reloaded.bookmarkProfileId);
+  assert.notEqual(first.bookmarkSyncId, reloaded.bookmarkSyncId);
+  assert.notEqual(first.bookmarkProfileId, other.bookmarkProfileId);
+});

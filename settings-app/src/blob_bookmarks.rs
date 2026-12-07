@@ -67,12 +67,20 @@ pub struct SyncState {
     pub pending_browser: Vec<BrowserMutation>,
     pub warnings: Vec<Value>,
     pub tombstones: Vec<String>,
+    pub pending_batch: Option<String>,
+}
+
+#[derive(Default)]
+pub struct ConfirmedDeletions {
+    pub browser: BTreeSet<String>,
+    pub anytype: BTreeSet<String>,
 }
 
 pub struct SyncPlan {
     pub state: SyncState,
     pub anytype_creates: Vec<AnytypeMutation>,
     pub anytype_updates: Vec<AnytypeMutation>,
+    pub anytype_deletes: Vec<(String, String)>,
     pub browser_mutations: Vec<BrowserMutation>,
 }
 
@@ -88,8 +96,34 @@ pub fn writes_browser(direction: &str) -> bool {
     matches!(direction, DIRECTION_BOTH | DIRECTION_ANYTYPE_TO_BROWSER)
 }
 
-fn state_path(settings_root: &Path) -> PathBuf {
-    settings_root.join("Settings").join("blob-pages").join("bookmark-sync-state.json")
+pub fn profile_id(request: &Value) -> Option<&str> {
+    hex_id(request, "bookmarkProfileId")
+}
+
+pub fn batch_id(request: &Value) -> Option<&str> {
+    hex_id(request, "bookmarkSyncId")
+}
+
+fn hex_id<'a>(request: &'a Value, key: &str) -> Option<&'a str> {
+    request.get(key)?.as_str().filter(|value|
+        value.len() == 32 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+}
+
+fn state_path(settings_root: &Path, profile: &str, space: &str) -> PathBuf {
+    let key = format!("{profile}\0{space}");
+    // The old file had no profile owner; do not reuse potentially colliding IDs.
+    settings_root.join("Settings/blob-pages/bookmark-sync").join(format!("{:x}.json", Sha256::digest(key.as_bytes())))
+}
+
+pub fn lock_sync(settings_root: &Path) -> Result<fs::File, String> {
+    let directory = settings_root.join("Settings/blob-pages");
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let path = directory.join("bookmark-sync.lock");
+    crate::reject_reparse_component(&path)?;
+    let file = fs::OpenOptions::new().create(true).truncate(false).read(true).write(true)
+        .open(&path).map_err(|error| format!("Could not open the bookmark sync lock: {error}"))?;
+    file.lock().map_err(|error| format!("Could not lock bookmark sync: {error}"))?;
+    Ok(file)
 }
 
 fn now() -> u64 {
@@ -159,8 +193,8 @@ fn write_json(path: &Path, value: &Value) -> Result<(), String> {
     crate::storage::write_atomic(path, &bytes)
 }
 
-pub fn load_state(settings_root: &Path) -> SyncState {
-    let path = state_path(settings_root);
+pub fn load_state(settings_root: &Path, profile: &str, space: &str) -> SyncState {
+    let path = state_path(settings_root, profile, space);
     let Ok(bytes) = fs::read(&path) else { return SyncState::default(); };
     let Ok(value) = serde_json::from_slice::<Value>(bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes)) else {
         return SyncState::default();
@@ -177,18 +211,20 @@ pub fn load_state(settings_root: &Path) -> SyncState {
         }).collect();
     let tombstones = value.get("tombstones").and_then(Value::as_array).into_iter().flatten()
         .filter_map(Value::as_str).map(str::to_string).collect();
-    SyncState { entries, pending_browser, warnings, tombstones }
+    let pending_batch = hex_id(&value, "pendingBatch").map(str::to_string);
+    SyncState { entries, pending_browser, warnings, tombstones, pending_batch }
 }
 
-pub fn save_state(settings_root: &Path, state: &SyncState) -> Result<(), String> {
+pub fn save_state(settings_root: &Path, profile: &str, space: &str, state: &SyncState) -> Result<(), String> {
     let value = json!({
         "formatVersion": STATE_VERSION,
         "entries": state.entries.iter().map(entry_json).collect::<Vec<_>>(),
         "pendingBrowser": state.pending_browser.iter().map(mutation_json).collect::<Vec<_>>(),
         "warnings": state.warnings,
         "tombstones": state.tombstones,
+        "pendingBatch": state.pending_batch,
     });
-    write_json(&state_path(settings_root), &value)
+    write_json(&state_path(settings_root, profile, space), &value)
 }
 
 pub fn record_warning(state: &mut SyncState, message: impl Into<String>) {
@@ -215,8 +251,22 @@ pub fn normalize_url(value: &str) -> Option<String> {
     Some(parsed.to_string())
 }
 
-fn normalized_input_url(value: &str) -> Option<String> {
-    normalize_url(value).map(|url| url.trim_end_matches('/').to_string())
+pub fn match_url(value: &str) -> Option<String> {
+    let mut url = url::Url::parse(&normalize_url(value)?).ok()?;
+    // Use this only to match records, never to rewrite the stored URL.
+    let query = url.query().map(|query| query.split('&').filter(|field| {
+        let name = field.split('=').next().unwrap_or("").to_ascii_lowercase();
+        !name.starts_with("utm_") && !matches!(name.as_str(),
+            "fbclid" | "gclid" | "dclid" | "msclkid" | "mc_cid" | "mc_eid")
+    }).collect::<Vec<_>>().join("&"));
+    if let Some(query) = query.as_deref() {
+        url.set_query((!query.is_empty()).then_some(query));
+    }
+    let common_scheme = url.port().is_none();
+    let key = url.as_str();
+    let key = if common_scheme { key.split_once("://")?.1 } else { key };
+    let suffix = key.find(['?', '#']).unwrap_or(key.len());
+    Some(format!("{}{}", key[..suffix].trim_end_matches('/'), &key[suffix..]))
 }
 
 pub fn browser_records(value: &Value) -> Result<Vec<BookmarkRecord>, String> {
@@ -230,7 +280,7 @@ pub fn browser_records(value: &Value) -> Result<Vec<BookmarkRecord>, String> {
         let title = object.get("title").and_then(Value::as_str).unwrap_or("").trim();
         let title = if title.is_empty() { url.as_str() } else { title };
         if title.len() > MAX_TITLE_CHARS || title.chars().any(char::is_control) { continue; }
-        let Some(normalized_url) = normalized_input_url(&url) else { continue; };
+        let Some(normalized_url) = match_url(&url) else { continue; };
         records.push(BookmarkRecord { id: id.to_string(), title: title.to_string(), url, normalized_url });
     }
     Ok(records)
@@ -256,21 +306,43 @@ fn desired_copy(direction: &str, browser: &BookmarkCopy, anytype: &BookmarkCopy,
         DIRECTION_ANYTYPE_TO_BROWSER => anytype.clone(),
         DIRECTION_BROWSER_TO_ANYTYPE => browser.clone(),
         _ => {
-            let browser_changed = browser_snapshot.is_some_and(|snapshot| snapshot != browser);
-            let anytype_changed = anytype_snapshot.is_some_and(|snapshot| snapshot != anytype);
-            if anytype_changed && !browser_changed { anytype.clone() } else { browser.clone() }
+            fn choose(browser: &str, anytype: &str, before_browser: &str, before_anytype: &str) -> String {
+                if browser != before_browser && anytype == before_anytype {
+                    browser.to_string()
+                } else {
+                    anytype.to_string()
+                }
+            }
+            let (Some(before_browser), Some(before_anytype)) = (browser_snapshot, anytype_snapshot) else {
+                return anytype.clone();
+            };
+            BookmarkCopy {
+                title: choose(&browser.title, &anytype.title, &before_browser.title, &before_anytype.title),
+                url: choose(&browser.url, &anytype.url, &before_browser.url, &before_anytype.url),
+            }
         }
     }
 }
 
-pub fn plan_sync(mut state: SyncState, browser_records: &[BookmarkRecord], anytype_records: &[BookmarkRecord], direction: &str) -> SyncPlan {
-    let browser_records = unique_records(browser_records);
-    let anytype_records = unique_records(anytype_records);
+#[cfg(test)]
+fn plan_sync(state: SyncState, browser_records: &[BookmarkRecord], anytype_records: &[BookmarkRecord], direction: &str) -> SyncPlan {
+    plan_sync_with_deletions(state, browser_records, anytype_records, direction, &ConfirmedDeletions::default())
+}
+
+pub fn plan_sync_with_deletions(mut state: SyncState, browser_records: &[BookmarkRecord], anytype_records: &[BookmarkRecord],
+    direction: &str, confirmed: &ConfirmedDeletions) -> SyncPlan {
+    // Stable pairs must be looked up before deduplicating by URL.
     let browser_by_id: HashMap<_, _> = browser_records.iter().map(|record| (record.id.as_str(), record)).collect();
     let anytype_by_id: HashMap<_, _> = anytype_records.iter().map(|record| (record.id.as_str(), record)).collect();
+    let browser_records = unique_records(browser_records);
+    let anytype_records = unique_records(anytype_records);
     let mut paired_browser = BTreeSet::new();
     let mut paired_anytype = BTreeSet::new();
     let mut entries = Vec::new();
+    let mut next_entries = Vec::new();
+    let mut anytype_deletes = Vec::new();
+    let mut browser_mutations = Vec::new();
+    let mut reserved_urls = BTreeSet::new();
     let mut tombstones: BTreeSet<String> = state.tombstones.iter().cloned().collect();
 
     for mut entry in std::mem::take(&mut state.entries) {
@@ -282,13 +354,34 @@ pub fn plan_sync(mut state: SyncState, browser_records: &[BookmarkRecord], anyty
             paired_browser.insert(browser.id.clone());
             paired_anytype.insert(anytype.id.clone());
             entries.push((entry, (*browser).clone(), (*anytype).clone()));
-        } else if entry.browser_id.is_some() && entry.anytype_id.is_some() {
-            let survivor_url = browser.or(anytype).map(|record| record.normalized_url.clone());
-            let snapshot_url = entry.browser.as_ref().or(entry.anytype.as_ref())
-                .and_then(|copy| normalized_input_url(&copy.url));
-            if let Some(url) = survivor_url.or(snapshot_url) {
-                tombstones.insert(url);
+        } else if let (Some(browser_id), Some(anytype_id)) = (entry.browser_id.as_deref(), entry.anytype_id.as_deref()) {
+            let browser_deleted = browser.is_none() && confirmed.browser.contains(browser_id);
+            let anytype_deleted = anytype.is_none() && confirmed.anytype.contains(anytype_id);
+            let keys = [browser.map(|record| record.normalized_url.clone()), anytype.map(|record| record.normalized_url.clone()),
+                entry.browser.as_ref().and_then(|copy| match_url(&copy.url)),
+                entry.anytype.as_ref().and_then(|copy| match_url(&copy.url))];
+            if browser_deleted && anytype_deleted { continue; }
+            if browser_deleted && anytype.is_some() && !writes_anytype(direction)
+                || anytype_deleted && browser.is_some() && !writes_browser(direction) {
+                tombstones.extend(keys.into_iter().flatten());
+                continue;
             }
+            if browser_deleted && anytype.is_some() && writes_anytype(direction) {
+                anytype_deletes.push((entry.key.clone(), anytype_id.to_string()));
+            }
+            if anytype_deleted && writes_browser(direction) {
+                if let Some(record) = browser {
+                    browser_mutations.push(BrowserMutation {
+                        key: format!("delete-{}", key_for_url(&record.id)), operation: "delete".into(), browser_id: Some(record.id.clone()),
+                        title: record.title.clone(), url: record.url.clone(),
+                    });
+                }
+            }
+            // Keep the pairing for retry or while a missing record has not been confirmed deleted.
+            paired_browser.insert(browser_id.to_string());
+            paired_anytype.insert(anytype_id.to_string());
+            reserved_urls.extend(keys.into_iter().flatten());
+            next_entries.push(entry);
         }
     }
 
@@ -297,7 +390,7 @@ pub fn plan_sync(mut state: SyncState, browser_records: &[BookmarkRecord], anyty
     let anytype_by_url: BTreeMap<_, _> = unmatched_anytype.iter().map(|record| (record.normalized_url.as_str(), *record)).collect();
     for browser in unmatched_browser {
         let Some(anytype) = anytype_by_url.get(browser.normalized_url.as_str()).copied() else { continue; };
-        if paired_anytype.contains(&anytype.id) { continue; }
+        if paired_anytype.contains(&anytype.id) || reserved_urls.contains(&browser.normalized_url) { continue; }
         tombstones.remove(&browser.normalized_url);
         paired_browser.insert(browser.id.clone());
         paired_anytype.insert(anytype.id.clone());
@@ -312,8 +405,6 @@ pub fn plan_sync(mut state: SyncState, browser_records: &[BookmarkRecord], anyty
 
     let mut anytype_creates = Vec::new();
     let mut anytype_updates = Vec::new();
-    let mut browser_mutations = Vec::new();
-    let mut next_entries = Vec::new();
 
     for (mut entry, browser, anytype) in entries {
         let browser_copy = browser.copy();
@@ -348,7 +439,7 @@ pub fn plan_sync(mut state: SyncState, browser_records: &[BookmarkRecord], anyty
     }
 
     for browser in browser_records.iter().filter(|record| !paired_browser.contains(&record.id)) {
-        if !writes_anytype(direction) || tombstones.contains(&browser.normalized_url) { continue; }
+        if !writes_anytype(direction) || (tombstones.contains(&browser.normalized_url) || reserved_urls.contains(&browser.normalized_url)) { continue; }
         let key = key_for_url(&browser.normalized_url);
         anytype_creates.push(AnytypeMutation {
             key: key.clone(),
@@ -366,7 +457,7 @@ pub fn plan_sync(mut state: SyncState, browser_records: &[BookmarkRecord], anyty
     }
 
     for anytype in anytype_records.iter().filter(|record| !paired_anytype.contains(&record.id)) {
-        if !writes_browser(direction) || tombstones.contains(&anytype.normalized_url) { continue; }
+        if !writes_browser(direction) || (tombstones.contains(&anytype.normalized_url) || reserved_urls.contains(&anytype.normalized_url)) { continue; }
         let key = key_for_url(&anytype.normalized_url);
         browser_mutations.push(BrowserMutation {
             key: key.clone(),
@@ -387,7 +478,7 @@ pub fn plan_sync(mut state: SyncState, browser_records: &[BookmarkRecord], anyty
     state.entries = next_entries;
     state.pending_browser = browser_mutations.clone();
     state.tombstones = tombstones.into_iter().take(500).collect();
-    SyncPlan { state, anytype_creates, anytype_updates, browser_mutations }
+    SyncPlan { state, anytype_creates, anytype_updates, anytype_deletes, browser_mutations }
 }
 
 pub fn complete_browser_mutations(state: &mut SyncState, results: &Value) {
@@ -399,6 +490,10 @@ pub fn complete_browser_mutations(state: &mut SyncState, results: &Value) {
     for mutation in pending {
         let Some(result) = by_key.get(&mutation.key) else { continue; };
         if result.get("ok").and_then(Value::as_bool) == Some(true) {
+            if mutation.operation == "delete" {
+                state.entries.retain(|entry| entry.browser_id != mutation.browser_id);
+                continue;
+            }
             if let Some(entry) = state.entries.iter_mut().find(|entry| entry.key == mutation.key) {
                 entry.browser_id = result.get("browserId").and_then(Value::as_str).map(str::to_string).or(mutation.browser_id.clone());
                 entry.browser = Some(BookmarkCopy { title: mutation.title.clone(), url: mutation.url.clone() });
@@ -418,6 +513,7 @@ pub fn update_anytype_success(state: &mut SyncState, key: &str, object_id: Optio
 }
 
 pub fn clear_pending(state: &mut SyncState) {
+    state.pending_batch = None;
     state.pending_browser.clear();
 }
 
@@ -427,8 +523,42 @@ mod tests {
 
     fn record(id: &str, title: &str, url: &str) -> BookmarkRecord {
         let url = normalize_url(url).unwrap();
-        let normalized_url = url.trim_end_matches('/').to_string();
+        let normalized_url = match_url(&url).unwrap();
         BookmarkRecord { id: id.into(), title: title.into(), url, normalized_url }
+    }
+
+    #[test]
+    fn matching_ignores_trackers_but_preserves_meaningful_query_fragments_and_ports() {
+        assert_eq!(match_url("http://example.test/a/?UTM_source=feed&id=1&fbclid=z#part"),
+            match_url("https://example.test/a?id=1#part"));
+        assert_ne!(match_url("https://example.test/a?id=1"), match_url("https://example.test/a?id=2"));
+        assert_ne!(match_url("https://example.test/?q=a/"), match_url("https://example.test/?q=a"));
+        assert_ne!(match_url("https://example.test/a#one"), match_url("https://example.test/a#two"));
+        assert_ne!(match_url("http://example.test:8080/a"), match_url("https://example.test:8080/a"));
+    }
+
+    #[test]
+    fn two_way_initial_match_prefers_anytype_without_creating_a_duplicate() {
+        let browser = [record("b", "Browser", "http://example.test/a?utm_source=feed&id=9")];
+        let anytype = [record("a", "Anytype", "https://example.test/a?id=9")];
+        let plan = plan_sync(SyncState::default(), &browser, &anytype, DIRECTION_BOTH);
+        assert!(plan.anytype_creates.is_empty() && plan.anytype_updates.is_empty());
+        assert_eq!(plan.browser_mutations.len(), 1);
+        assert_eq!(plan.browser_mutations[0].browser_id.as_deref(), Some("b"));
+        assert_eq!(plan.browser_mutations[0].title, "Anytype");
+        assert_eq!(plan.browser_mutations[0].url, "https://example.test/a?id=9");
+    }
+
+    #[test]
+    fn anytype_wins_title_conflicts_without_losing_a_browser_only_url_edit() {
+        let initial_browser = [record("b", "Old", "https://example.test/old")];
+        let initial_anytype = [record("a", "Old", "https://example.test/old")];
+        let initial = plan_sync(SyncState::default(), &initial_browser, &initial_anytype, DIRECTION_BOTH);
+        let browser = [record("b", "Browser", "https://example.test/new")];
+        let anytype = [record("a", "Anytype", "https://example.test/old")];
+        let plan = plan_sync(initial.state, &browser, &anytype, DIRECTION_BOTH);
+        assert_eq!(plan.browser_mutations[0].title, "Anytype");
+        assert_eq!(plan.anytype_updates[0].url, "https://example.test/new");
     }
 
     #[test]
@@ -489,7 +619,7 @@ mod tests {
     }
 
     #[test]
-    fn deleting_one_side_unlinks_without_recreating_or_deleting_the_survivor() {
+    fn deleting_the_one_way_destination_leaves_the_source_and_does_not_recreate_it() {
         let key = key_for_url("https://example.com");
         let mut state = SyncState::default();
         state.entries.push(SyncEntry {
@@ -500,7 +630,9 @@ mod tests {
             anytype: Some(BookmarkCopy { title: "Same".into(), url: normalize_url("https://example.com/").unwrap() }),
         });
         let anytype = vec![record("a1", "Same", "https://example.com/")];
-        let plan = plan_sync(state, &[], &anytype, DIRECTION_BOTH);
+        let confirmed = ConfirmedDeletions { browser: BTreeSet::from(["b1".into()]), ..Default::default() };
+        let plan = plan_sync_with_deletions(state, &[], &anytype, DIRECTION_ANYTYPE_TO_BROWSER, &confirmed);
+        assert!(plan.anytype_deletes.is_empty());
         assert!(plan.browser_mutations.is_empty(), "a deleted browser bookmark must not be recreated");
         assert!(plan.anytype_updates.is_empty() && plan.anytype_creates.is_empty(), "the surviving Anytype bookmark must not be deleted or rewritten");
         assert_eq!(plan.state.tombstones.len(), 1);
@@ -512,6 +644,41 @@ mod tests {
     }
 
     #[test]
+    fn paired_source_deletions_follow_each_mode_and_wait_for_confirmation() {
+        fn state() -> SyncState {
+            let mut state = SyncState::default();
+            state.entries.push(SyncEntry { key: "pair".into(), browser_id: Some("b1".into()),
+                anytype_id: Some("a1".into()), ..Default::default() });
+            state
+        }
+        let browser = [record("b1", "Paired", "https://example.test/"), record("b2", "Other", "https://other.test/")];
+        let anytype = [record("a1", "Paired", "https://example.test/")];
+        let browser_deleted = ConfirmedDeletions { browser: BTreeSet::from(["b1".into()]), ..Default::default() };
+        let anytype_deleted = ConfirmedDeletions { anytype: BTreeSet::from(["a1".into()]), ..Default::default() };
+        for direction in [DIRECTION_BOTH, DIRECTION_BROWSER_TO_ANYTYPE] {
+            let plan = plan_sync_with_deletions(state(), &[], &anytype, direction, &browser_deleted);
+            assert_eq!(plan.anytype_deletes, vec![("pair".into(), "a1".into())]);
+            assert!(plan.browser_mutations.is_empty());
+            assert_eq!(plan.state.entries.len(), 1, "must retry if Anytype refuses the delete");
+        }
+        for direction in [DIRECTION_BOTH, DIRECTION_ANYTYPE_TO_BROWSER] {
+            let mut plan = plan_sync_with_deletions(state(), &browser[..1], &[], direction, &anytype_deleted);
+            assert_eq!(plan.browser_mutations.len(), 1);
+            assert_eq!(plan.browser_mutations[0].operation, "delete");
+            assert_eq!(plan.browser_mutations[0].browser_id.as_deref(), Some("b1"));
+            let key = plan.browser_mutations[0].key.clone();
+            complete_browser_mutations(&mut plan.state, &json!([{"key":key,"ok":true}]));
+            assert!(plan.state.entries.is_empty());
+        }
+        let plan = plan_sync_with_deletions(state(), &browser, &[], DIRECTION_BROWSER_TO_ANYTYPE, &anytype_deleted);
+        assert!(plan.browser_mutations.is_empty());
+        assert_eq!(plan.anytype_creates.len(), 1, "only the unrelated source bookmark can be copied");
+        let plan = plan_sync(state(), &browser[..1], &[], DIRECTION_BOTH);
+        assert!(plan.browser_mutations.is_empty() && plan.anytype_creates.is_empty());
+        assert_eq!(plan.state.entries.len(), 1, "a missing search record is not proof of deletion");
+    }
+
+    #[test]
     fn stale_persisted_warnings_expire_but_current_warnings_remain() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
             .join(".test-run").join(format!("bookmark-warning-state-{}", std::process::id()));
@@ -519,8 +686,8 @@ mod tests {
         let mut state = SyncState::default();
         state.warnings.push(json!({"message":"stale warning","at":now().saturating_sub(WARNING_TTL_SECONDS + 1)}));
         state.warnings.push(json!({"message":"current warning","at":now()}));
-        save_state(&root, &state).unwrap();
-        let loaded = load_state(&root);
+        save_state(&root, "profile-a", "space-a", &state).unwrap();
+        let loaded = load_state(&root, "profile-a", "space-a");
         assert_eq!(loaded.warnings.len(), 1);
         assert_eq!(loaded.warnings[0]["message"], "current warning");
         let _ = fs::remove_dir_all(root);

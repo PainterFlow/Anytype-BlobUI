@@ -6,6 +6,39 @@
   const SYNC_PERIOD_MINUTES = 5;
   let syncPromise = null;
   let syncQueued = false;
+  let profilePromise;
+  const PROFILE_KEY = "blobPages.bookmarkProfileId.v1";
+
+  function newId() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  function localStorageCall(method, arg) {
+    if (promiseApi) return api.storage.local[method](arg);
+    return new Promise((resolve, reject) => {
+      api.storage.local[method](arg, result => {
+        const error = api.runtime.lastError;
+        if (error) reject(new Error(error.message));
+        else resolve(result);
+      });
+    });
+  }
+
+  function bookmarkProfile() {
+    if (!profilePromise) {
+      profilePromise = (async () => {
+        const stored = (await localStorageCall("get", PROFILE_KEY))?.[PROFILE_KEY];
+        if (typeof stored === "string" && /^[a-f0-9]{32}$/.test(stored)) return stored;
+        const created = newId();
+        await localStorageCall("set", { [PROFILE_KEY]: created });
+        return created;
+      })().catch(error => {
+        profilePromise = null;
+        throw error;
+      });
+    }
+    return profilePromise;
+  }
 
   function browserFamily() {
     const userAgent = navigator.userAgent || "";
@@ -78,33 +111,61 @@
     }
   }
 
-  function flattenBookmarks(nodes, output = []) {
+  function flattenBookmarks(nodes, output = [], presentIds = null) {
     for (const node of Array.isArray(nodes) ? nodes : []) {
+      if (presentIds && node && node.id) presentIds.push(String(node.id));
       const url = webUrl(node && node.url);
       if (node && node.id && url) {
         output.push({ id: String(node.id), title: String(node.title || url), url });
       }
-      if (node && node.children) flattenBookmarks(node.children, output);
+      if (node && node.children) flattenBookmarks(node.children, output, presentIds);
     }
     return output;
   }
 
   function comparableUrl(value) {
-    const url = webUrl(value);
-    return url ? url.replace(/\/+$/, "") : String(value || "");
+    const web = webUrl(value);
+    if (!web) return null;
+    const url = new URL(web);
+    const query = url.search.slice(1).split("&").filter(field => {
+      const name = field.split("=")[0].toLowerCase();
+      return !name.startsWith("utm_") && !["fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid"].includes(name);
+    }).join("&");
+    url.search = query ? "?" + query : "";
+    const key = url.port ? url.href : url.href.slice(url.href.indexOf("://") + 3);
+    const boundary = key.search(/[?#]/);
+    const suffix = boundary < 0 ? key.length : boundary;
+    return key.slice(0, suffix).replace(/\/+$/, "") + key.slice(suffix);
   }
 
   async function applyBrowserMutation(mutation) {
     try {
+      if (mutation.operation === "delete" && mutation.browserId) {
+        const id = String(mutation.browserId);
+        const tree = await callBookmarks("getTree");
+        const presentIds = [];
+        const target = flattenBookmarks(tree, [], presentIds).find(bookmark => bookmark.id === id);
+        if (!Array.isArray(tree) || tree.length === 0) throw new Error("Could not verify the browser bookmark tree.");
+        if (!presentIds.includes(id)) return { key: mutation.key, ok: true, browserId: id };
+        // Never remove folders, non-web entries, or a bookmark changed after the sync snapshot.
+        if (!target || target.url !== webUrl(mutation.url) || target.title !== mutation.title) {
+          throw new Error("Skipped browser deletion because the paired bookmark changed.");
+        }
+        await callBookmarks("remove", id);
+        return { key: mutation.key, ok: true, browserId: id };
+      }
       if (mutation.operation === "update" && mutation.browserId) {
         const updated = await callBookmarks("update", String(mutation.browserId), { title: mutation.title, url: mutation.url });
         return { key: mutation.key, ok: true, browserId: String(updated && updated.id || mutation.browserId) };
       }
       if (mutation.operation === "create") {
         const tree = await callBookmarks("getTree");
-        const existing = flattenBookmarks(tree).find(bookmark => comparableUrl(bookmark.url) === comparableUrl(mutation.url));
+        const key = comparableUrl(mutation.url);
+        const existing = key && flattenBookmarks(tree).find(bookmark => comparableUrl(bookmark.url) === key);
         if (existing) {
-          if (existing.title !== mutation.title) await callBookmarks("update", existing.id, { title: mutation.title });
+          if (existing.title !== mutation.title || existing.url !== mutation.url) {
+            await callBookmarks("update", existing.id, { title: mutation.title, url: mutation.url });
+          }
           return { key: mutation.key, ok: true, browserId: existing.id };
         }
         const created = await callBookmarks("create", { title: mutation.title, url: mutation.url });
@@ -122,11 +183,16 @@
       return syncPromise;
     }
     syncPromise = (async () => {
-      const base = extensionBase();
+      const base = { ...extensionBase(), bookmarkProfileId: await bookmarkProfile(), bookmarkSyncId: newId() };
       let browserBookmarks = [];
+      let browserPresentIds;
       if (base.browserPermission) {
         try {
-          browserBookmarks = flattenBookmarks(await callBookmarks("getTree"));
+          const tree = await callBookmarks("getTree");
+          if (!Array.isArray(tree) || tree.length === 0) throw new Error("Could not read the browser bookmark tree.");
+          const ids = [];
+          browserBookmarks = flattenBookmarks(tree, [], ids);
+          browserPresentIds = ids;
         } catch {
           base.browserPermission = false;
         }
@@ -136,6 +202,7 @@
         command: "sync_bookmarks",
         trigger: String(trigger || "automatic"),
         browserBookmarks,
+        browserPresentIds,
       });
       const mutations = response && response.ok === true && Array.isArray(response.browserChanges) ? response.browserChanges : [];
       if (!mutations.length || !base.browserPermission) return response;
@@ -143,7 +210,7 @@
       for (const mutation of mutations.slice(0, 250)) {
         results.push(await applyBrowserMutation(mutation));
       }
-      await sendNativeMessage({ ...extensionBase(), command: "complete_bookmark_sync", results });
+      await sendNativeMessage({ ...base, command: "complete_bookmark_sync", spaceId: response.spaceId, results });
       return response;
     })().finally(() => {
       syncPromise = null;
