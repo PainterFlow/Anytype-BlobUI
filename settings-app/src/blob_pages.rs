@@ -48,24 +48,10 @@ pub fn read_settings(settings_root: &Path) -> Result<Value, String> {
     object.insert("formatVersion".into(), json!(FORMAT_VERSION));
     object.entry("enabled").or_insert(json!(false));
 
-    let mut preferences = normalize_preferences(object.get("preferences"))?;
-    let mut migrated_legacy = false;
-    if legacy_version < FORMAT_VERSION {
-        if let Some(legacy) = legacy_preferences(settings_root)? {
-            for key in ["themeMode", "fontFamily", "accentColor"] {
-                if preferences.get(key).is_none_or(Value::is_null)
-                    && !legacy.get(key).is_none_or(Value::is_null)
-                {
-                    preferences.insert(key.into(), legacy.get(key).cloned().unwrap_or(Value::Null));
-                    migrated_legacy = true;
-                }
-            }
-        }
-    }
+    let preferences = normalize_preferences(object.get("preferences"))?;
     object.insert("preferences".into(), Value::Object(preferences));
 
-    let legacy_path = blob_pages_directory(settings_root).join("web-overrides.json");
-    if (existed && legacy_version < FORMAT_VERSION) || (!existed && migrated_legacy && legacy_path.is_file()) {
+    if existed && legacy_version < FORMAT_VERSION {
         write_json(&path, &Value::Object(object.clone()))?;
     }
     Ok(Value::Object(object))
@@ -117,14 +103,6 @@ fn normalize_preferences(value: Option<&Value>) -> Result<Map<String, Value>, St
     preferences.insert("fontFamily".into(), font.map(Value::String).unwrap_or(Value::Null));
     preferences.insert("accentColor".into(), accent.map(Value::String).unwrap_or(Value::Null));
     Ok(preferences)
-}
-
-fn legacy_preferences(settings_root: &Path) -> Result<Option<Map<String, Value>>, String> {
-    let path = blob_pages_directory(settings_root).join("web-overrides.json");
-    if !path.is_file() { return Ok(None); }
-    let value = read_optional_json(&path)?;
-    let Some(document) = value.as_object() else { return Ok(None) };
-    normalize_preferences(document.get("overrides")).map(Some)
 }
 
 fn revision() -> String {
@@ -249,20 +227,6 @@ pub fn sync_settings_at(settings_root: &Path, install: &Path, request: &Value) -
     Ok(settings)
 }
 
-fn migrate_legacy_sync(settings_root: &Path, install: &Path, request: &Value) -> Result<Value, String> {
-    let mut settings = read_settings(settings_root)?;
-    let should_migrate = settings.get("synced").and_then(Value::as_object).is_none()
-        && settings.get("syncSettings").and_then(Value::as_bool) == Some(true);
-    if !should_migrate { return Ok(settings); }
-    let synced = capture_synced_settings(settings_root, install, request)?;
-    if let Some(object) = settings.as_object_mut() {
-        object.insert("synced".into(), Value::Object(synced));
-        object.remove("syncSettings");
-    }
-    write_settings_at(settings_root, &settings)?;
-    Ok(settings)
-}
-
 fn text_setting<'a>(object: Option<&'a Map<String, Value>>, key: &str) -> Option<&'a str> {
     object
         .and_then(|object| object.get(key))
@@ -270,13 +234,12 @@ fn text_setting<'a>(object: Option<&'a Map<String, Value>>, key: &str) -> Option
         .filter(|value| !value.trim().is_empty())
 }
 
-fn response(settings_root: &Path, install: &Path, request: &Value) -> Result<Value, String> {
+fn response(settings_root: &Path, _install: &Path, request: &Value) -> Result<Value, String> {
     client_state(settings_root, request);
     let settings = read_settings(settings_root)?;
     if settings["enabled"] != true {
         return Ok(json!({"ok":true,"enabled":false}));
     }
-    let settings = migrate_legacy_sync(settings_root, install, request)?;
 
     let preferences = settings.get("preferences").cloned().unwrap_or_else(|| json!({}));
     let preferences_object = preferences.as_object();
@@ -678,44 +641,17 @@ mod tests {
     }
 
     #[test]
-    fn legacy_continuous_sync_migrates_to_one_manual_snapshot() {
-        let root = fixture("legacy-sync");
-        write_settings_file(&root, json!({
-            "formatVersion":2,
-            "enabled":true,
-            "syncSettings":true,
-            "preferences":{"themeMode":"dark","fontFamily":"Arial","accentColor":null}
-        }));
-        let install = write_install(&root, json!({"settings":{
-            "fontFamily":"Inter",
-            "codeFontFamily":"Consolas",
-            "accentColor":"#DE50DE",
-            "includeSelections":true
-        }}), "light");
-        let value = response(&root, &install, &json!({"prefersDark":true})).unwrap();
-        assert_eq!(value["hasSynced"], true);
-        assert_eq!(value["effective"]["themeMode"], "dark", "existing manual overrides stay in effect during migration");
-        assert_eq!(value["syncedValues"]["themeMode"], "light");
-        let saved = read_settings(&root).unwrap();
-        assert!(saved.get("syncSettings").is_none());
-        assert!(saved.get("synced").is_some());
-        let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn legacy_web_overrides_migrate_into_global_preferences_once() {
-        let root = fixture("migration");
+    fn stale_web_overrides_are_not_migrated() {
+        let root = fixture("no-migration");
         let directory = blob_pages_directory(&root);
         fs::create_dir_all(&directory).unwrap();
         fs::write(directory.join("settings.json"), br#"{"formatVersion":1,"enabled":true}"#).unwrap();
         fs::write(directory.join("web-overrides.json"), br#"{"formatVersion":1,"overrides":{"themeMode":"light","fontFamily":"Inter"}}"#).unwrap();
         let migrated = read_settings(&root).unwrap();
         assert_eq!(migrated["formatVersion"], FORMAT_VERSION);
-        assert_eq!(migrated["preferences"]["themeMode"], "light");
-        assert_eq!(migrated["preferences"]["fontFamily"], "Inter");
-        save_preferences_at(&root, &json!({"fontFamily": null})).unwrap();
-        let saved = read_settings(&root).unwrap();
-        assert_eq!(saved["preferences"]["fontFamily"], Value::Null);
+        assert_eq!(migrated["preferences"]["themeMode"], Value::Null);
+        assert_eq!(migrated["preferences"]["fontFamily"], Value::Null);
+        assert_eq!(migrated["preferences"]["accentColor"], Value::Null);
         let _ = fs::remove_dir_all(root);
     }
 }

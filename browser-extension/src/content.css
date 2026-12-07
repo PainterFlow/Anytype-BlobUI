@@ -1,3 +1,7 @@
+html.blob-pages-theme.blob-pages-accent {
+  --color-control-accent: var(--color-blob-accent) !important;
+}
+
 html.blob-pages-theme body {
   font-family: var(--blob-pages-font-family, Inter), sans-serif !important;
 }
@@ -27,6 +31,26 @@ html.blob-pages-dark markuphighlight { background: rgba(64, 184, 245, 0.28) !imp
 html.blob-pages-theme .block.blockText .marker.check svg rect[fill="#2AA7EE"],
 html.blob-pages-theme .block.blockText .marker.check svg rect[fill="#2aa7ee"] {
   fill: var(--color-control-accent) !important;
+}
+
+html.blob-pages-theme .cellContent.c-checkbox .icon.active {
+  position: relative;
+  border-radius: 50%;
+  background: var(--color-control-accent) !important;
+  background-image: none !important;
+}
+
+html.blob-pages-theme .cellContent.c-checkbox .icon.active::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  width: 5px;
+  height: 9px;
+  border: solid var(--color-control-bg);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  box-sizing: border-box;
 }
 
 .blocks .block.blockFeatured .cell.blob-pages-empty-property,
@@ -86,7 +110,7 @@ html .menus .blob-pages-menu-wrap .dimmer {
 
 html .menus .blob-pages-menu-wrap .menu {
   z-index: 1;
-  width: var(--menu-width-common, 216px);
+  width: 216px;
   position: fixed;
   overflow: hidden;
   border: 0;
@@ -149,14 +173,24 @@ html .menus .blob-pages-menu .item::before {
   pointer-events: none;
 }
 
-html .menus .blob-pages-menu .blob-pages-setting {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+html .menus .blob-pages-menu .content .item.blob-pages-setting {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
   gap: 8px;
   min-height: 24px;
+  margin: 0 !important;
+  padding: 3px 12px !important;
   box-sizing: border-box;
   cursor: default;
+}
+
+html .menus .blob-pages-menu .content .item.blob-pages-setting:hover::before,
+html .menus .blob-pages-menu .content .item.blob-pages-setting:focus-within::before {
+  background: transparent !important;
+  opacity: 0 !important;
 }
 
 html .menus .blob-pages-menu .blob-pages-setting > .name,
@@ -289,18 +323,22 @@ html .menus .blob-pages-menu .blob-pages-accent-input:disabled {
 
 html .menus .blob-pages-menu .blob-pages-sync-button {
   appearance: none;
+  box-sizing: border-box;
   height: 24px;
   min-width: 52px;
   margin: 0;
   border: 0;
-  border-radius: 8px;
-  corner-shape: squircle;
-  padding: 0 10px;
+  border-radius: 999px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
   background: var(--color-shape-highlight-medium);
   color: var(--color-text-primary);
   font-family: inherit;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 1;
   letter-spacing: -0.08px;
   cursor: pointer;
 }

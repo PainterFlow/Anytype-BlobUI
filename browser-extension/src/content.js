@@ -29,7 +29,6 @@
   let menuCloseTimer = 0;
   const textTimers = { fontFamily: 0, accentColor: 0 };
   const textSaveDirty = { fontFamily: false, accentColor: false };
-  let statusTimer = 0;
   let saveNeeded = false;
   let saveInFlight = false;
   let syncInFlight = false;
@@ -235,28 +234,14 @@
     };
   }
 
-  function setMenuStatus(message, error = false, transient = false) {
-    if (!menu) return;
-    window.clearTimeout(statusTimer);
-    statusTimer = 0;
-    const status = menu.querySelector(".blob-pages-menu-note");
-    if (!status) return;
-    status.textContent = message || "";
-    status.hidden = !message;
-    status.classList.toggle("error", !!error);
-    if (transient && message) {
-      statusTimer = window.setTimeout(() => {
-        statusTimer = 0;
-        syncMenuValues();
-      }, 1600);
-    }
+  function setMenuStatus(message, error = false) {
+    if (error && message) console.error(`Blob-Pages: ${message}`);
   }
 
   function syncMenuValues() {
     if (!menu || !currentSettings) return;
     const dark = currentSettings.effective && currentSettings.effective.themeMode !== "light";
-    const synced = syncedValues();
-    const manual = preferences();
+    const effective = currentSettings.effective && typeof currentSettings.effective === "object" ? currentSettings.effective : {};
     const switchInput = menu.querySelector(".blob-pages-theme-input");
     const fontInput = menu.querySelector(".blob-pages-font-input");
     const accentInput = menu.querySelector(".blob-pages-accent-input");
@@ -268,27 +253,21 @@
     }
     if (fontInput) {
       fontInput.disabled = false;
-      fontInput.placeholder = synced.fontFamily ? `BlobUI: ${synced.fontFamily}` : "Anytype default";
+      fontInput.placeholder = "Anytype default";
       if (document.activeElement !== fontInput) {
-        fontInput.value = manual.fontFamily || "";
+        fontInput.value = typeof effective.fontFamily === "string" ? effective.fontFamily : "";
       }
     }
     if (accentInput) {
       accentInput.disabled = false;
-      accentInput.placeholder = synced.accentColor ? `BlobUI: ${synced.accentColor}` : "Anytype default";
+      accentInput.placeholder = "Anytype default";
       if (document.activeElement !== accentInput) {
-        accentInput.value = manual.accentColor || "";
+        accentInput.value = typeof effective.accentColor === "string" ? effective.accentColor : "";
       }
     }
     if (syncButton) {
       syncButton.disabled = syncInFlight;
       syncButton.textContent = syncInFlight ? "Syncing…" : "Sync";
-    }
-    const status = menu.querySelector(".blob-pages-menu-note");
-    if (status && !statusTimer) {
-      status.textContent = "";
-      status.hidden = true;
-      status.classList.remove("error");
     }
   }
 
@@ -450,7 +429,6 @@
             <span class="name">Sync settings</span>
             <button class="blob-pages-sync-button" type="button">Sync</button>
           </div>
-          <div class="sectionName blob-pages-menu-note" role="status" aria-live="polite" hidden></div>
         </div>
       </div>
       <div class="dimmer" aria-hidden="true"></div>`;
@@ -533,10 +511,7 @@
     const effective = settings.effective && typeof settings.effective === "object" ? settings.effective : {};
     const accent = safeAccentValue(effective.accentColor);
     if (!accent) return "";
-    const control = settings.includeSelections === false
-      ? ""
-      : "\n  --color-control-accent: var(--color-blob-accent);";
-    return `\n:root, html, html.themeDark {\n  --color-blob-accent: ${accent};${control}\n}\n`;
+    return `\n:root, html, html.themeDark {\n  --color-blob-accent: ${accent};\n  --color-control-accent: var(--color-blob-accent);\n}\n`;
   }
 
   function selectedBaseThemeCss(settings) {
@@ -561,6 +536,7 @@
       "blob-pages-dark",
       "blob-pages-light",
       "blob-pages-synced",
+      "blob-pages-accent",
       "themeDark",
     );
     document.documentElement.style.removeProperty("color-scheme");
@@ -592,6 +568,7 @@
     document.documentElement.classList.toggle("blob-pages-dark", dark);
     document.documentElement.classList.toggle("blob-pages-light", !dark);
     document.documentElement.classList.toggle("blob-pages-synced", response.hasSynced === true);
+    document.documentElement.classList.toggle("blob-pages-accent", !!safeAccentValue(effective.accentColor));
     document.documentElement.classList.toggle("themeDark", dark);
     document.documentElement.style.setProperty("color-scheme", dark ? "dark" : "light");
     if (typeof effective.fontFamily === "string" && effective.fontFamily.trim()) {
