@@ -274,7 +274,7 @@
   function positionMenu() {
     if (!button || !menu) return;
     const rect = button.getBoundingClientRect();
-    const width = menu.offsetWidth || 216;
+    const width = menu.offsetWidth || 224;
     menu.style.top = `${rect.bottom + 4}px`;
     menu.style.left = `${rect.right - width}px`;
   }
@@ -418,8 +418,8 @@
             </label>
           </div>
           <div class="item blob-pages-setting blob-pages-font-setting">
-            <span class="name">Text font</span>
-            <input class="blob-pages-font-input" type="text" maxlength="120" spellcheck="false" autocomplete="off" aria-label="Text font">
+            <span class="name">Font</span>
+            <input class="blob-pages-font-input" type="text" maxlength="120" spellcheck="false" autocomplete="off" aria-label="Font">
           </div>
           <div class="item blob-pages-setting blob-pages-accent-setting">
             <span class="name">Accent color</span>
