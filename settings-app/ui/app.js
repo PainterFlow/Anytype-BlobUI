@@ -10,7 +10,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   let disposed = false;
   let appReload = null;
   const inertBlobPagesDraft = {
-    subscribe: () => () => {}, getSnapshot: () => ({ loaded: true, locked: true, enabled: false, syncSettings: true }),
+    subscribe: () => () => {}, getSnapshot: () => ({ loaded: true, locked: true, enabled: false }),
     init() {}, isDirty: () => false, commit() {}, setLocked() {}, change() {}, discard() {},
     async load() { return { enabled: false }; }, async save() {},
   };

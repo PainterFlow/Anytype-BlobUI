@@ -61,10 +61,6 @@ export function BlobPagesIntegration() {
       <IntegrationStatusCheck label="Blob Pages Status" status={integrationStatus.connection}
         version={integrationStatus.version} latestVersion={integrationStatus.latestVersion} />
       </SettingsGroup>
-      <SettingsGroup className="settings-list blob-pages-sync-settings">
-        <Switch id="sync-blob-pages-settings" label="Sync Settings" className="native-accent-control settings-row"
-          checked={draft.syncSettings} disabled={draft.locked || !draft.enabled} onChange={syncSettings => draftController.change({ syncSettings })} />
-      </SettingsGroup>
     </SettingsSection>
     <p className="input-hint" role="status" id="blob-pages-integration-status">{status}</p>
     <SettingsDialog id="blob-pages-guide-dialog" title="Blob-Pages installation" open={guideOpen} onClose={() => setGuideOpen(false)}>

@@ -7,7 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const HOST_NAME: &str = "com.blobui.blobpages";
 pub const HOST_EXECUTABLE: &str = "bin/blob-pages-host.exe";
 const MAX_MESSAGE_BYTES: usize = 256 * 1024;
-const FORMAT_VERSION: u64 = 2;
+const FORMAT_VERSION: u64 = 3;
+const SYNCED_FORMAT_VERSION: u64 = 1;
 
 fn blob_pages_directory(settings_root: &Path) -> PathBuf {
     settings_root.join("Settings").join("blob-pages")
@@ -46,15 +47,12 @@ pub fn read_settings(settings_root: &Path) -> Result<Value, String> {
         .unwrap_or(1);
     object.insert("formatVersion".into(), json!(FORMAT_VERSION));
     object.entry("enabled").or_insert(json!(false));
-    if !object.get("syncSettings").is_some_and(Value::is_boolean) {
-        object.insert("syncSettings".into(), json!(true));
-    }
 
     let mut preferences = normalize_preferences(object.get("preferences"))?;
     let mut migrated_legacy = false;
     if legacy_version < FORMAT_VERSION {
         if let Some(legacy) = legacy_preferences(settings_root)? {
-            for key in ["themeMode", "fontFamily"] {
+            for key in ["themeMode", "fontFamily", "accentColor"] {
                 if preferences.get(key).is_none_or(Value::is_null)
                     && !legacy.get(key).is_none_or(Value::is_null)
                 {
@@ -73,12 +71,9 @@ pub fn read_settings(settings_root: &Path) -> Result<Value, String> {
     Ok(Value::Object(object))
 }
 
-pub fn configure_at(settings_root: &Path, enabled: bool, sync_settings: Option<bool>) -> Result<Value, String> {
+pub fn configure_at(settings_root: &Path, enabled: bool) -> Result<Value, String> {
     let mut settings = read_settings(settings_root)?;
     settings["enabled"] = json!(enabled);
-    if let Some(sync_settings) = sync_settings {
-        settings["syncSettings"] = json!(sync_settings);
-    }
     settings["formatVersion"] = json!(FORMAT_VERSION);
     write_json(&blob_pages_directory(settings_root).join("settings.json"), &settings)?;
     if enabled {
@@ -105,13 +100,22 @@ fn valid_font(value: &Value) -> Result<Option<String>, String> {
     Ok(Some(font.to_string()))
 }
 
+fn valid_accent(value: &Value) -> Result<Option<String>, String> {
+    if value.is_null() { return Ok(None); }
+    let accent = value.as_str().ok_or("The Blob-Pages accent color preference must be a string or null.")?.trim();
+    if accent.is_empty() { return Ok(None); }
+    crate::css::normalize_accent(accent).map(Some)
+}
+
 fn normalize_preferences(value: Option<&Value>) -> Result<Map<String, Value>, String> {
     let source = value.and_then(Value::as_object).cloned().unwrap_or_default();
     let mut preferences = Map::new();
     let theme_mode = valid_theme_mode(source.get("themeMode").unwrap_or(&Value::Null)).unwrap_or(Value::Null);
     let font = valid_font(source.get("fontFamily").unwrap_or(&Value::Null))?;
+    let accent = valid_accent(source.get("accentColor").unwrap_or(&Value::Null))?;
     preferences.insert("themeMode".into(), theme_mode);
     preferences.insert("fontFamily".into(), font.map(Value::String).unwrap_or(Value::Null));
+    preferences.insert("accentColor".into(), accent.map(Value::String).unwrap_or(Value::Null));
     Ok(preferences)
 }
 
@@ -139,6 +143,10 @@ pub fn save_preferences_at(settings_root: &Path, patch: &Value) -> Result<Value,
         let font = valid_font(value)?;
         preferences.insert("fontFamily".into(), font.map(Value::String).unwrap_or(Value::Null));
     }
+    if let Some(value) = patch_object.get("accentColor") {
+        let accent = valid_accent(value)?;
+        preferences.insert("accentColor".into(), accent.map(Value::String).unwrap_or(Value::Null));
+    }
     settings["preferences"] = Value::Object(preferences);
     settings["revision"] = json!(revision());
     write_json(&blob_pages_directory(settings_root).join("settings.json"), &settings)?;
@@ -154,93 +162,184 @@ fn client_state(settings_root: &Path, request: &Value) {
     let _ = write_json(&blob_pages_directory(settings_root).join("client-state.json"), &value);
 }
 
-fn response(settings_root: &Path, install: &Path, request: &Value) -> Result<Value, String> {
-    client_state(settings_root, request);
-    let settings = read_settings(settings_root)?;
-    if settings["enabled"] != true {
-        return Ok(json!({"ok":true,"enabled":false}));
-    }
-
+fn capture_synced_settings(settings_root: &Path, install: &Path, request: &Value) -> Result<Map<String, Value>, String> {
+    let settings_directory = settings_root.join("Settings");
     let data = crate::load_settings_data(install)?;
     let empty_settings = Map::new();
     let app_settings = data
         .get("settings")
         .and_then(Value::as_object)
         .unwrap_or(&empty_settings);
-    let preferences = settings.get("preferences").cloned().unwrap_or_else(|| json!({}));
-    let sync_settings = settings
-        .get("syncSettings")
+    let include_selections = crate::themes::effective_include_selections(&settings_directory, &data)?;
+    let accent = crate::themes::effective_accent(&settings_directory, &data)?;
+    let custom_themes = app_settings
+        .get("enableCustomThemes")
         .and_then(Value::as_bool)
-        .unwrap_or(true);
+        .unwrap_or(false);
+    let theme_scope = if custom_themes {
+        match crate::themes::preview_mode(&data)?.as_str() {
+            "light" => "light",
+            "dark" => "dark",
+            _ => "both",
+        }
+    } else {
+        "both"
+    };
+    let theme_css = if custom_themes {
+        crate::themes::render_generated_css_without_accent(&settings_directory, &data)?
+    } else {
+        crate::themes::render_publication_default_css("", include_selections, false)?
+    };
+    let fallback_css = crate::themes::render_publication_default_css("", include_selections, false)?;
 
     let app_theme = crate::read_anytype_theme(&install.join("devconfig.json"));
     let system_dark = request.get("prefersDark") != Some(&Value::Bool(false));
-    let synced_mode = match app_theme.as_str() {
+    let system_mode = match app_theme.as_str() {
         "dark" => "dark",
         "light" => "light",
         _ => if system_dark { "dark" } else { "light" },
     };
-    let manual_mode = preferences.get("themeMode").and_then(Value::as_str);
-    let theme_mode = manual_mode
-        .unwrap_or(if sync_settings { synced_mode } else { "dark" })
-        .to_string();
-
-    let raw_accent = app_settings
-        .get("accentColor")
-        .and_then(Value::as_str)
-        .unwrap_or(crate::DEFAULT_ACCENT);
-    let accent = if sync_settings {
-        crate::css::normalize_accent(raw_accent)?
-    } else {
-        crate::DEFAULT_ACCENT.to_string()
-    };
-    let include_selections = app_settings
-        .get("includeSelections")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
-    let custom_themes = sync_settings
-        && app_settings
-            .get("enableCustomThemes")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-    let css = if custom_themes {
-        crate::themes::render_generated_css(&settings_root.join("Settings"), &data)?
-    } else {
-        crate::themes::render_publication_default_css(&accent, include_selections, sync_settings)?
-    };
-
-    let synced_font = app_settings
+    let theme_mode = if theme_scope == "both" { system_mode } else { theme_scope };
+    let font = app_settings
         .get("fontFamily")
         .and_then(Value::as_str)
         .filter(|font| !font.trim().is_empty())
         .unwrap_or(crate::DEFAULT_FONT)
         .to_string();
-    let synced_code_font = app_settings
+    let code_font = app_settings
         .get("codeFontFamily")
         .and_then(Value::as_str)
         .filter(|font| !font.trim().is_empty())
         .unwrap_or(crate::DEFAULT_CODE_FONT)
         .to_string();
-    let manual_font = preferences
-        .get("fontFamily")
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0);
+
+    let mut synced = Map::new();
+    synced.insert("formatVersion".into(), json!(SYNCED_FORMAT_VERSION));
+    synced.insert("syncedAt".into(), json!(now));
+    synced.insert("themeMode".into(), json!(theme_mode));
+    synced.insert("themeScope".into(), json!(theme_scope));
+    synced.insert("fontFamily".into(), json!(font));
+    synced.insert("codeFontFamily".into(), json!(code_font));
+    synced.insert("accentColor".into(), json!(accent));
+    synced.insert("includeSelections".into(), json!(include_selections));
+    synced.insert("themeCss".into(), json!(theme_css));
+    synced.insert("fallbackThemeCss".into(), json!(fallback_css));
+    Ok(synced)
+}
+
+fn write_settings_at(settings_root: &Path, settings: &Value) -> Result<(), String> {
+    write_json(&blob_pages_directory(settings_root).join("settings.json"), settings)
+}
+
+pub fn sync_settings_at(settings_root: &Path, install: &Path, request: &Value) -> Result<Value, String> {
+    let mut settings = read_settings(settings_root)?;
+    let synced = capture_synced_settings(settings_root, install, request)?;
+    if let Some(object) = settings.as_object_mut() {
+        object.insert("synced".into(), Value::Object(synced));
+        object.insert("preferences".into(), json!({
+            "themeMode": null,
+            "fontFamily": null,
+            "accentColor": null,
+        }));
+        object.remove("syncSettings");
+        object.insert("revision".into(), json!(revision()));
+    }
+    write_settings_at(settings_root, &settings)?;
+    Ok(settings)
+}
+
+fn migrate_legacy_sync(settings_root: &Path, install: &Path, request: &Value) -> Result<Value, String> {
+    let mut settings = read_settings(settings_root)?;
+    let should_migrate = settings.get("synced").and_then(Value::as_object).is_none()
+        && settings.get("syncSettings").and_then(Value::as_bool) == Some(true);
+    if !should_migrate { return Ok(settings); }
+    let synced = capture_synced_settings(settings_root, install, request)?;
+    if let Some(object) = settings.as_object_mut() {
+        object.insert("synced".into(), Value::Object(synced));
+        object.remove("syncSettings");
+    }
+    write_settings_at(settings_root, &settings)?;
+    Ok(settings)
+}
+
+fn text_setting<'a>(object: Option<&'a Map<String, Value>>, key: &str) -> Option<&'a str> {
+    object
+        .and_then(|object| object.get(key))
         .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let font = if !manual_font.trim().is_empty() { manual_font } else if sync_settings { synced_font } else { String::new() };
-    let code_font = if sync_settings { synced_code_font } else { String::new() };
+        .filter(|value| !value.trim().is_empty())
+}
+
+fn response(settings_root: &Path, install: &Path, request: &Value) -> Result<Value, String> {
+    client_state(settings_root, request);
+    let settings = read_settings(settings_root)?;
+    if settings["enabled"] != true {
+        return Ok(json!({"ok":true,"enabled":false}));
+    }
+    let settings = migrate_legacy_sync(settings_root, install, request)?;
+
+    let preferences = settings.get("preferences").cloned().unwrap_or_else(|| json!({}));
+    let preferences_object = preferences.as_object();
+    let synced = settings.get("synced").and_then(Value::as_object);
+    let synced_theme_mode = text_setting(synced, "themeMode")
+        .filter(|mode| matches!(*mode, "light" | "dark"));
+    let synced_font = text_setting(synced, "fontFamily");
+    let synced_code_font = text_setting(synced, "codeFontFamily");
+    let synced_accent = text_setting(synced, "accentColor")
+        .and_then(|accent| crate::css::normalize_accent(accent).ok());
+    let manual_mode = text_setting(preferences_object, "themeMode")
+        .filter(|mode| matches!(*mode, "light" | "dark"));
+    let manual_font = text_setting(preferences_object, "fontFamily");
+    let manual_accent = text_setting(preferences_object, "accentColor")
+        .and_then(|accent| crate::css::normalize_accent(accent).ok());
+
+    let theme_mode = manual_mode.or(synced_theme_mode).unwrap_or("dark");
+    let font = manual_font.or(synced_font);
+    let accent = manual_accent.or_else(|| synced_accent.clone());
+    let include_selections = synced
+        .and_then(|synced| synced.get("includeSelections"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let theme_scope = text_setting(synced, "themeScope")
+        .filter(|scope| matches!(*scope, "light" | "dark"))
+        .unwrap_or("both");
+    let fallback_css = text_setting(synced, "fallbackThemeCss")
+        .map(str::to_string)
+        .map(Ok)
+        .unwrap_or_else(|| crate::themes::render_publication_default_css("", include_selections, false))?;
+    let theme_css = text_setting(synced, "themeCss")
+        .map(str::to_string)
+        .unwrap_or_else(|| fallback_css.clone());
+    let has_synced = synced.is_some();
+    let synced_values = if has_synced {
+        json!({
+            "themeMode": synced_theme_mode,
+            "fontFamily": synced_font,
+            "codeFontFamily": synced_code_font,
+            "accentColor": synced_accent,
+        })
+    } else {
+        Value::Null
+    };
 
     Ok(json!({
         "ok": true,
         "enabled": true,
-        "syncSettings": sync_settings,
+        "hasSynced": has_synced,
+        "syncedAt": synced.and_then(|synced| synced.get("syncedAt")).cloned().unwrap_or(Value::Null),
         "settingsRevision": settings.get("revision").cloned().unwrap_or(Value::Null),
         "preferences": preferences,
+        "syncedValues": synced_values,
+        "themeScope": theme_scope,
+        "includeSelections": include_selections,
         "effective": {
             "themeMode": theme_mode,
-            "fontFamily": if font.is_empty() { Value::Null } else { json!(font) },
-            "codeFontFamily": if code_font.is_empty() { Value::Null } else { json!(code_font) },
+            "fontFamily": font,
+            "codeFontFamily": synced_code_font,
+            "accentColor": accent,
         },
-        "themeCss": css,
+        "themeCss": theme_css,
+        "fallbackThemeCss": fallback_css,
         "hostVersion": env!("BLOBUI_BUILD_VERSION"),
     }))
 }
@@ -260,6 +359,10 @@ fn handle(request: &Value) -> Value {
             "get_settings" => response(&root, &install, request),
             "save_preferences" => {
                 save_preferences_at(&root, request.get("preferences").unwrap_or(&Value::Null))?;
+                response(&root, &install, request)
+            }
+            "sync_settings" => {
+                sync_settings_at(&root, &install, request)?;
                 response(&root, &install, request)
             }
             "save_overrides" => {
@@ -387,11 +490,11 @@ pub async fn blob_pages_status() -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn configure_blob_pages(enabled: bool, sync_settings: Option<bool>) -> Result<Value, String> {
+pub async fn configure_blob_pages(enabled: bool, _sync_settings: Option<bool>) -> Result<Value, String> {
     blocking(move || {
         let _guard = crate::wait_save_guard("Wait for the current save before changing Blob-Pages.")?;
         let install = crate::resolve_install_directory(&crate::app_data_directory())?;
-        configure_at(&crate::settings_root_for_install(&install)?, enabled, sync_settings)
+        configure_at(&crate::settings_root_for_install(&install)?, enabled)
     }).await
 }
 
@@ -439,23 +542,38 @@ pub async fn reveal_blob_pages_extension(browser: String) -> Result<(), String> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     fn fixture(name: &str) -> PathBuf {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join(".test-run").join(format!("blob-pages-{name}-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap(); root
     }
 
+    fn write_install(root: &Path, data: Value, theme: &str) -> PathBuf {
+        let install = root.join("install");
+        fs::create_dir_all(install.join("blob")).unwrap();
+        fs::write(install.join("devconfig.json"), serde_json::to_vec(&json!({"theme": theme})).unwrap()).unwrap();
+        fs::write(install.join("blob/data.json"), serde_json::to_vec(&data).unwrap()).unwrap();
+        install
+    }
+
+    fn write_settings_file(root: &Path, value: Value) {
+        let path = blob_pages_directory(root).join("settings.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, serde_json::to_vec(&value).unwrap()).unwrap();
+    }
+
     #[test]
-    fn settings_default_sync_on_and_preserve_unknown_fields() {
+    fn settings_default_to_manual_sync_and_preserve_unknown_fields() {
         let root = fixture("settings");
         let initial = read_settings(&root).unwrap();
+        assert_eq!(initial["formatVersion"], FORMAT_VERSION);
         assert_eq!(initial["enabled"], false);
-        assert_eq!(initial["syncSettings"], true);
+        assert!(initial.get("syncSettings").is_none());
         assert_eq!(initial["preferences"]["themeMode"], Value::Null);
-        let path = blob_pages_directory(&root).join("settings.json");
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, br#"{"formatVersion":2,"enabled":true,"syncSettings":false,"future":7}"#).unwrap();
-        configure_at(&root, false, None).unwrap();
-        let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(initial["preferences"]["accentColor"], Value::Null);
+        write_settings_file(&root, json!({"formatVersion":2,"enabled":true,"syncSettings":false,"future":7}));
+        configure_at(&root, false).unwrap();
+        let saved = read_settings(&root).unwrap();
         assert_eq!(saved["enabled"], false);
         assert_eq!(saved["syncSettings"], false);
         assert_eq!(saved["future"], 7);
@@ -463,56 +581,124 @@ mod tests {
     }
 
     #[test]
-    fn preferences_are_validated_and_written_atomically() {
+    fn preferences_validate_blobui_fonts_and_accent_values() {
         let root = fixture("preferences");
-        save_preferences_at(&root, &json!({"themeMode":"light","fontFamily":"Inter"})).unwrap();
+        save_preferences_at(&root, &json!({"themeMode":"light","fontFamily":"Inter","accentColor":"Blob Pink"})).unwrap();
         let saved = read_settings(&root).unwrap();
         assert_eq!(saved["preferences"]["themeMode"], "light");
         assert_eq!(saved["preferences"]["fontFamily"], "Inter");
+        assert_eq!(saved["preferences"]["accentColor"], "#DE50DE");
+        save_preferences_at(&root, &json!({"accentColor":"teal"})).unwrap();
+        assert_eq!(read_settings(&root).unwrap()["preferences"]["accentColor"], "var(--color-teal)");
+        save_preferences_at(&root, &json!({"accentColor":"#abc"})).unwrap();
+        assert_eq!(read_settings(&root).unwrap()["preferences"]["accentColor"], "#ABC");
+        assert!(save_preferences_at(&root, &json!({"accentColor":"white"})).is_err());
         assert!(save_preferences_at(&root, &json!({"fontFamily":"bad;font"})).is_err());
         let _ = fs::remove_dir_all(root);
     }
 
     #[test]
-    fn response_uses_global_preferences_when_sync_is_disabled() {
-        let root = fixture("response-unsynced");
-        let directory = blob_pages_directory(&root);
-        fs::create_dir_all(&directory).unwrap();
-        fs::write(directory.join("settings.json"), br#"{"formatVersion":2,"enabled":true,"syncSettings":false,"preferences":{"themeMode":"light","fontFamily":"Arial"}}"#).unwrap();
-        let install = root.join("install");
-        fs::create_dir_all(install.join("blob")).unwrap();
-        fs::write(install.join("devconfig.json"), br#"{"theme":"dark"}"#).unwrap();
-        fs::write(install.join("blob/data.json"), br##"{"settings":{"fontFamily":"Inter","codeFontFamily":"Consolas","accentColor":"#DE50DE"}}"##).unwrap();
+    fn manual_sync_snapshots_blobui_settings_and_preferences_override_it() {
+        let root = fixture("manual-sync");
+        write_settings_file(&root, json!({
+            "formatVersion":3,
+            "enabled":true,
+            "preferences":{"themeMode":"dark","fontFamily":"Arial","accentColor":"#123456"}
+        }));
+        let install = write_install(&root, json!({"settings":{
+            "fontFamily":"Inter",
+            "codeFontFamily":"Consolas",
+            "accentColor":"#DE50DE",
+            "includeSelections":true,
+            "enableCustomThemes":false
+        }}), "light");
+
+        let synced = sync_settings_at(&root, &install, &json!({"prefersDark":true})).unwrap();
+        assert_eq!(synced["preferences"]["themeMode"], Value::Null);
+        assert_eq!(synced["synced"]["themeMode"], "light");
+        assert_eq!(synced["synced"]["fontFamily"], "Inter");
+        assert_eq!(synced["synced"]["accentColor"], "#DE50DE");
+        assert!(synced.get("syncSettings").is_none());
+
         let value = response(&root, &install, &json!({"prefersDark":true})).unwrap();
-        assert_eq!(value["syncSettings"], false);
+        assert_eq!(value["hasSynced"], true);
         assert_eq!(value["effective"]["themeMode"], "light");
-        assert_eq!(value["effective"]["fontFamily"], "Arial");
-        assert_eq!(value["effective"]["codeFontFamily"], Value::Null);
-        let css = value["themeCss"].as_str().unwrap();
-        assert!(css.contains("html:not(.themeDark)"));
-        assert!(css.contains("html.themeDark"));
-        assert!(!css.contains("--color-blob-accent"));
+        assert_eq!(value["effective"]["fontFamily"], "Inter");
+        assert_eq!(value["effective"]["codeFontFamily"], "Consolas");
+        assert_eq!(value["effective"]["accentColor"], "#DE50DE");
+        assert!(!value["themeCss"].as_str().unwrap().contains("--color-blob-accent"));
+
+        write_install(&root, json!({"settings":{
+            "fontFamily":"Changed",
+            "codeFontFamily":"Changed Code",
+            "accentColor":"#00FF00",
+            "includeSelections":true,
+            "enableCustomThemes":false
+        }}), "dark");
+        let cached = response(&root, &install, &json!({"prefersDark":false})).unwrap();
+        assert_eq!(cached["effective"]["themeMode"], "light", "BlobUI changes must wait for another explicit sync");
+        assert_eq!(cached["effective"]["fontFamily"], "Inter");
+        assert_eq!(cached["effective"]["accentColor"], "#DE50DE");
+
+        save_preferences_at(&root, &json!({"themeMode":"dark","fontFamily":"Arial","accentColor":"teal"})).unwrap();
+        let overridden = response(&root, &install, &json!({"prefersDark":true})).unwrap();
+        assert_eq!(overridden["effective"]["themeMode"], "dark");
+        assert_eq!(overridden["effective"]["fontFamily"], "Arial");
+        assert_eq!(overridden["effective"]["accentColor"], "var(--color-teal)");
         let _ = fs::remove_dir_all(root);
     }
 
     #[test]
-    fn response_syncs_app_theme_fonts_and_accent_when_enabled() {
-        let root = fixture("response-synced");
-        let directory = blob_pages_directory(&root);
-        fs::create_dir_all(&directory).unwrap();
-        fs::write(directory.join("settings.json"), br#"{"formatVersion":2,"enabled":true,"syncSettings":true,"preferences":{"themeMode":"dark","fontFamily":"Arial"}}"#).unwrap();
-        let install = root.join("install");
-        fs::create_dir_all(install.join("blob")).unwrap();
-        fs::write(install.join("devconfig.json"), br#"{"theme":"light"}"#).unwrap();
-        fs::write(install.join("blob/data.json"), br##"{"settings":{"fontFamily":"Inter","codeFontFamily":"Consolas","accentColor":"#DE50DE","includeSelections":true}}"##).unwrap();
+    fn light_custom_themes_select_the_synced_light_scope() {
+        let root = fixture("light-custom-theme");
+        write_settings_file(&root, json!({"formatVersion":3,"enabled":true}));
+        let install = write_install(&root, json!({"settings":{
+            "fontFamily":"Inter",
+            "codeFontFamily":"Consolas",
+            "accentColor":"#DE50DE",
+            "includeSelections":true,
+            "enableCustomThemes":true,
+            "basedTheme":"light",
+            "themePreset":"",
+            "themeColor":"#FFFFFF"
+        }}), "dark");
+        sync_settings_at(&root, &install, &json!({"prefersDark":true})).unwrap();
         let value = response(&root, &install, &json!({"prefersDark":true})).unwrap();
-        assert_eq!(value["syncSettings"], true);
-        assert_eq!(value["effective"]["themeMode"], "dark");
-        assert_eq!(value["effective"]["fontFamily"], "Arial");
-        assert_eq!(value["effective"]["codeFontFamily"], "Consolas");
-        let css = value["themeCss"].as_str().unwrap();
-        assert!(css.contains("--color-blob-accent: #DE50DE"));
-        assert!(css.contains("--color-control-accent: var(--color-blob-accent)"));
+        assert_eq!(value["themeScope"], "light");
+        assert_eq!(value["effective"]["themeMode"], "light");
+        assert!(value["themeCss"].as_str().unwrap().contains("--color-bg-primary: #FFFFFF"));
+        assert!(value["fallbackThemeCss"].as_str().unwrap().contains("--color-bg-primary: #191918"));
+
+        save_preferences_at(&root, &json!({"themeMode":"dark"})).unwrap();
+        let overridden = response(&root, &install, &json!({"prefersDark":true})).unwrap();
+        assert_eq!(overridden["effective"]["themeMode"], "dark");
+        assert_eq!(overridden["themeScope"], "light");
+        assert_ne!(overridden["themeCss"], overridden["fallbackThemeCss"]);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn legacy_continuous_sync_migrates_to_one_manual_snapshot() {
+        let root = fixture("legacy-sync");
+        write_settings_file(&root, json!({
+            "formatVersion":2,
+            "enabled":true,
+            "syncSettings":true,
+            "preferences":{"themeMode":"dark","fontFamily":"Arial","accentColor":null}
+        }));
+        let install = write_install(&root, json!({"settings":{
+            "fontFamily":"Inter",
+            "codeFontFamily":"Consolas",
+            "accentColor":"#DE50DE",
+            "includeSelections":true
+        }}), "light");
+        let value = response(&root, &install, &json!({"prefersDark":true})).unwrap();
+        assert_eq!(value["hasSynced"], true);
+        assert_eq!(value["effective"]["themeMode"], "dark", "existing manual overrides stay in effect during migration");
+        assert_eq!(value["syncedValues"]["themeMode"], "light");
+        let saved = read_settings(&root).unwrap();
+        assert!(saved.get("syncSettings").is_none());
+        assert!(saved.get("synced").is_some());
         let _ = fs::remove_dir_all(root);
     }
 
@@ -524,7 +710,7 @@ mod tests {
         fs::write(directory.join("settings.json"), br#"{"formatVersion":1,"enabled":true}"#).unwrap();
         fs::write(directory.join("web-overrides.json"), br#"{"formatVersion":1,"overrides":{"themeMode":"light","fontFamily":"Inter"}}"#).unwrap();
         let migrated = read_settings(&root).unwrap();
-        assert_eq!(migrated["formatVersion"], 2);
+        assert_eq!(migrated["formatVersion"], FORMAT_VERSION);
         assert_eq!(migrated["preferences"]["themeMode"], "light");
         assert_eq!(migrated["preferences"]["fontFamily"], "Inter");
         save_preferences_at(&root, &json!({"fontFamily": null})).unwrap();

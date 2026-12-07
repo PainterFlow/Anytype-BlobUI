@@ -6,17 +6,73 @@ const { JSDOM } = require('jsdom');
 
 const workspace = path.resolve(__dirname, '..', '..');
 const source = fs.readFileSync(path.join(workspace, 'browser-extension/src/content.js'), 'utf8');
+const contentCss = fs.readFileSync(path.join(workspace, 'browser-extension/src/content.css'), 'utf8');
 const fixture = fs.readFileSync(path.join(workspace, 'browser-extension/tests/fixtures/anytype-public-page.html'), 'utf8');
 
-function settingsResponse(themeMode = 'dark', syncSettings = false) {
-  return {
-    ok: true,
-    enabled: true,
-    syncSettings,
-    preferences: { themeMode: null, fontFamily: null },
-    effective: { themeMode, fontFamily: syncSettings ? 'Inter' : null, codeFontFamily: syncSettings ? 'Consolas' : null },
-    themeCss: 'html.themeDark { --color-bg-primary: #191918; --color-text-primary: #eeeeee; --color-control-accent: #de50de; }',
+const CUSTOM_CSS = 'html, html.themeDark { --color-bg-primary: #FAFAFA; --color-control-accent: #252525; }';
+const FALLBACK_CSS = 'html:not(.themeDark) { --color-bg-primary: #FFFFFF; } html.themeDark { --color-bg-primary: #191918; --color-control-accent: #D4D4D4; }';
+const emptyPreferences = () => ({ themeMode: null, fontFamily: null, accentColor: null });
+
+function normalizeAccent(value) {
+  if (value === 'teal') return 'var(--color-teal)';
+  if (value === 'Blob Pink') return '#DE50DE';
+  return value;
+}
+
+function createHost({ synced = null, preferences = {} } = {}) {
+  const state = {
+    preferences: { ...emptyPreferences(), ...preferences },
+    synced,
+    themeScope: synced?.themeScope || 'both',
   };
+  const response = () => {
+    const manual = state.preferences;
+    const baseline = state.synced || {};
+    const effective = {
+      themeMode: manual.themeMode || baseline.themeMode || 'dark',
+      fontFamily: manual.fontFamily || baseline.fontFamily || null,
+      codeFontFamily: baseline.codeFontFamily || null,
+      accentColor: normalizeAccent(manual.accentColor || baseline.accentColor || null),
+    };
+    return {
+      ok: true,
+      enabled: true,
+      hasSynced: !!state.synced,
+      syncedAt: state.synced ? 123 : null,
+      preferences: { ...state.preferences },
+      syncedValues: state.synced ? {
+        themeMode: state.synced.themeMode,
+        fontFamily: state.synced.fontFamily,
+        codeFontFamily: state.synced.codeFontFamily,
+        accentColor: state.synced.accentColor,
+      } : null,
+      themeScope: state.themeScope,
+      includeSelections: true,
+      effective,
+      themeCss: CUSTOM_CSS,
+      fallbackThemeCss: FALLBACK_CSS,
+    };
+  };
+  const responder = message => {
+    if (message.type === 'save-preferences') {
+      state.preferences = { ...state.preferences, ...message.preferences };
+      return response();
+    }
+    if (message.type === 'sync-settings') {
+      state.preferences = emptyPreferences();
+      state.synced = {
+        themeMode: 'light',
+        themeScope: 'light',
+        fontFamily: 'Inter',
+        codeFontFamily: 'Consolas',
+        accentColor: '#123456',
+      };
+      state.themeScope = 'light';
+      return response();
+    }
+    return response();
+  };
+  return { state, responder };
 }
 
 function installChrome(window, responder) {
@@ -43,61 +99,73 @@ function installChrome(window, responder) {
   return { messages, storageListeners };
 }
 
+function publicationDom(responder) {
+  const dom = new JSDOM(fixture, {
+    url: 'https://any.coop/A9drcF6fXs9QvXiR114HjF7Lx5ZzrysS1PLZcWFRYYW9Jiob/Blob-Pages',
+    pretendToBeVisual: true,
+    runScripts: 'outside-only',
+  });
+  const chrome = installChrome(dom.window, responder);
+  dom.window.window = dom.window;
+  dom.window.eval(source);
+  return { dom, ...chrome };
+}
+
 async function flush(times = 10) {
   for (let index = 0; index < times; index += 1) {
     await new Promise(resolve => setTimeout(resolve, 0));
   }
 }
 
-test('Blob-Pages activates immediately on any.coop publications and edits apply live', async () => {
-  const dom = new JSDOM(fixture, {
-    url: 'https://any.coop/A9drcF6fXs9QvXiR114HjF7Lx5ZzrysS1PLZcWFRYYW9Jiob/Blob-Pages',
-    pretendToBeVisual: true,
-    runScripts: 'outside-only',
+test('Blob-Pages activates on publications and compact controls edit live', async () => {
+  const host = createHost({
+    synced: {
+      themeMode: 'dark',
+      fontFamily: 'Inter',
+      codeFontFamily: 'Consolas',
+      accentColor: '#de50de',
+    },
   });
-  const { messages } = installChrome(dom.window, message => {
-    if (message.type === 'save-preferences') {
-      return {
-        ...settingsResponse(message.preferences.themeMode || 'dark', false),
-        preferences: message.preferences,
-        effective: {
-          themeMode: message.preferences.themeMode || 'dark',
-          fontFamily: message.preferences.fontFamily,
-          codeFontFamily: null,
-        },
-      };
-    }
-    return settingsResponse('dark', false);
-  });
-  dom.window.window = dom.window;
-  dom.window.eval(source);
+  const { dom, messages } = publicationDom(host.responder);
   await flush();
 
   assert.equal(messages[0]?.type, 'get-settings');
   const button = dom.window.document.querySelector('.header .side.right .blob-pages-button');
   assert.ok(button, 'the gray Blob-Pages button is inserted into the Anytype header');
+  const icon = button.querySelector('svg');
+  assert.equal(icon.getAttribute('stroke'), 'currentColor');
+  assert.equal(Number(icon.getAttribute('stroke-width')) >= 2.5, true, 'the mouth is thick enough to match the app icon');
+  assert.equal(icon.querySelector('[opacity]'), null, 'the eyes and mouth use the same color');
+  assert.ok(icon.querySelector('path'), 'the mouth uses the BlobUI smile shape');
   assert.equal(dom.window.document.documentElement.classList.contains('themeDark'), true);
-  assert.equal(dom.window.document.documentElement.classList.contains('blob-pages-synced'), false);
+  assert.equal(dom.window.document.documentElement.classList.contains('blob-pages-synced'), true);
   const themeStyle = dom.window.document.getElementById('blob-pages-theme-css');
-  assert.match(themeStyle.textContent, /--color-control-accent:\s*#de50de !important/);
-
-  const cells = Array.from(dom.window.document.querySelectorAll('.blockFeatured .wrap > .cell'));
-  const visible = cells.filter(cell => !cell.classList.contains('blob-pages-empty-property'));
-  assert.ok(cells.some(cell => cell.classList.contains('isEmpty') && cell.classList.contains('blob-pages-empty-property')));
-  assert.ok(visible.at(-1).classList.contains('blob-pages-hide-bullet'));
-  assert.ok(visible.slice(0, -1).every(cell => !cell.classList.contains('blob-pages-hide-bullet')));
+  assert.match(themeStyle.textContent, /--color-control-accent:\s*var\(--color-blob-accent\) !important/);
+  assert.match(themeStyle.textContent, /--color-blob-accent:\s*#de50de !important/);
 
   button.click();
   await flush();
-  const wrap = dom.window.document.querySelector('#menu-blob-pages');
   const menu = dom.window.document.querySelector('.blob-pages-menu');
   assert.ok(menu, 'clicking the button opens the Anytype-style menu');
-  assert.equal(wrap.style.display, 'block');
-  assert.equal(wrap.classList.contains('show'), true);
-  assert.equal(button.classList.contains('hover'), true);
-  assert.equal(menu.querySelector('.blob-pages-theme-input').disabled, false);
+  const rows = Array.from(menu.querySelectorAll('.item'));
+  assert.deepEqual(rows.map(row => row.querySelector('.name')?.textContent), [
+    'Dark mode',
+    'Text font',
+    'Accent color',
+    'Sync settings',
+  ]);
+  assert.equal(rows.at(-1).querySelector('.blob-pages-sync-button')?.textContent, 'Sync');
+  assert.equal(menu.querySelector('.blob-pages-font-input').placeholder, 'BlobUI: Inter');
+  assert.equal(menu.querySelector('.blob-pages-accent-input').placeholder, 'BlobUI: #de50de');
 
-  menu.querySelector('.blob-pages-theme-input').click();
+  const switchInput = menu.querySelector('.blob-pages-theme-input');
+  assert.equal(switchInput.checked, true);
+  rows[0].querySelector('.name').click();
+  await flush(2);
+  assert.equal(switchInput.checked, true, 'the row label is not a click target');
+  assert.equal(messages.some(message => message.type === 'save-preferences'), false);
+
+  switchInput.click();
   await flush(2);
   assert.equal(dom.window.document.documentElement.classList.contains('themeDark'), false, 'theme changes before the native reply');
   assert.equal(dom.window.document.documentElement.classList.contains('blob-pages-light'), true);
@@ -113,24 +181,55 @@ test('Blob-Pages activates immediately on any.coop publications and edits apply 
   await flush();
   const fontSave = messages.filter(message => message.type === 'save-preferences').at(-1);
   assert.equal(fontSave?.preferences?.fontFamily, 'Arial');
+
+  const accent = menu.querySelector('.blob-pages-accent-input');
+  accent.value = 'teal';
+  accent.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  assert.match(themeStyle.textContent, /--color-blob-accent:\s*teal !important/, 'accent changes while typing');
+  accent.dispatchEvent(new dom.window.Event('blur'));
+  await flush();
+  const accentSave = messages.filter(message => message.type === 'save-preferences').at(-1);
+  assert.equal(accentSave?.preferences?.accentColor, 'teal');
+  assert.match(themeStyle.textContent, /--color-blob-accent:\s*var\(--color-teal\) !important/);
 });
 
-test('Blob-Pages menu controls remain editable while app syncing is enabled', async () => {
-  const dom = new JSDOM(fixture, {
-    url: 'https://any.coop/A9drcF6fXs9QvXiR114HjF7Lx5ZzrysS1PLZcWFRYYW9Jiob/Blob-Pages',
-    pretendToBeVisual: true,
-    runScripts: 'outside-only',
-  });
-  installChrome(dom.window, () => settingsResponse('light', true));
-  dom.window.window = dom.window;
-  dom.window.eval(source);
+test('Blob-Pages sync button imports BlobUI settings and manual mode overrides their scope', async () => {
+  const host = createHost();
+  const { dom, messages } = publicationDom(host.responder);
   await flush();
   dom.window.document.querySelector('.blob-pages-button').click();
   await flush();
   const menu = dom.window.document.querySelector('.blob-pages-menu');
-  assert.equal(menu.querySelector('.blob-pages-theme-input').disabled, false);
-  assert.equal(menu.querySelector('.blob-pages-font-input').disabled, false);
+  const syncRow = Array.from(menu.querySelectorAll('.item')).at(-1);
+  const syncButton = syncRow.querySelector('.blob-pages-sync-button');
+  const before = messages.length;
+  syncRow.querySelector('.name').click();
+  await flush(2);
+  assert.equal(messages.length, before, 'the sync row itself is not clickable');
+
+  syncButton.click();
+  await flush();
+  assert.equal(messages.some(message => message.type === 'sync-settings'), true);
+  assert.equal(dom.window.document.documentElement.classList.contains('blob-pages-light'), true, 'syncing switches the toggle state to the imported theme');
+  assert.equal(menu.querySelector('.blob-pages-theme-input').checked, false);
+  assert.equal(menu.querySelector('.blob-pages-font-input').placeholder, 'BlobUI: Inter');
+  assert.equal(menu.querySelector('.blob-pages-accent-input').placeholder, 'BlobUI: #123456');
   assert.equal(menu.querySelector('.blob-pages-menu-note').textContent, 'Synced from BlobUI');
+
+  const themeStyle = dom.window.document.getElementById('blob-pages-theme-css');
+  assert.match(themeStyle.textContent, /#FAFAFA/, 'the synced light custom theme is used in light mode');
+  menu.querySelector('.blob-pages-theme-input').click();
+  assert.equal(dom.window.document.documentElement.classList.contains('themeDark'), true);
+  assert.match(themeStyle.textContent, /#191918/, 'switching to dark immediately leaves the light-only synced theme');
+  assert.doesNotMatch(themeStyle.textContent, /#FAFAFA/);
+});
+
+test('Blob-Pages popup styles keep every option compact and rows non-clickable', () => {
+  assert.match(contentCss, /\.blob-pages-switch \{\s*width: 32px;\s*height: 18px/s);
+  assert.match(contentCss, /\.blob-pages-accent-input \{[\s\S]*?height: 24px/);
+  assert.match(contentCss, /\.blob-pages-sync-button \{[\s\S]*?height: 24px/);
+  assert.equal(contentCss.includes('.blob-pages-theme-setting:hover::before'), false);
+  assert.equal(source.includes('themeRow.addEventListener'), false);
 });
 
 test('Blob-Pages ignores ordinary websites and removes itself from any.coop error documents', async () => {
@@ -139,7 +238,7 @@ test('Blob-Pages ignores ordinary websites and removes itself from any.coop erro
     pretendToBeVisual: true,
     runScripts: 'outside-only',
   });
-  const ordinaryMessages = installChrome(ordinary.window, () => settingsResponse()).messages;
+  const ordinaryMessages = installChrome(ordinary.window, createHost().responder).messages;
   ordinary.window.window = ordinary.window;
   ordinary.window.eval(source);
   ordinary.window.document.dispatchEvent(new ordinary.window.Event('DOMContentLoaded', { bubbles: true }));
@@ -151,7 +250,7 @@ test('Blob-Pages ignores ordinary websites and removes itself from any.coop erro
     pretendToBeVisual: true,
     runScripts: 'outside-only',
   });
-  installChrome(error.window, () => settingsResponse());
+  installChrome(error.window, createHost().responder);
   error.window.window = error.window;
   error.window.eval(source);
   error.window.document.dispatchEvent(new error.window.Event('DOMContentLoaded', { bubbles: true }));

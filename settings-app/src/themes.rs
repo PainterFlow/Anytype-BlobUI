@@ -221,6 +221,50 @@ pub(crate) fn render_generated_css_with_include(
     render_generated_css_with_include_and_accent(settings_directory, data, include_selections, true)
 }
 
+pub(crate) fn render_generated_css_without_accent(
+    settings_directory: &Path,
+    data: &Value,
+) -> Result<String, String> {
+    let include_selections = effective_include_selections(settings_directory, data)?;
+    render_generated_css_with_include_and_accent(settings_directory, data, include_selections, false)
+}
+
+pub(crate) fn effective_accent(settings_directory: &Path, data: &Value) -> Result<String, String> {
+    ensure_builtin_themes(settings_directory)?;
+    let empty_settings = Map::new();
+    let settings = data
+        .get("settings")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty_settings);
+    let accent = crate::css::normalize_accent(
+        settings
+            .get("accentColor")
+            .and_then(Value::as_str)
+            .unwrap_or("#DE50DE"),
+    )?;
+    if !settings
+        .get("enableCustomThemes")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        return Ok(accent);
+    }
+    let selected_id = settings
+        .get("themePreset")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if selected_id.is_empty() {
+        return Ok(accent);
+    }
+    let preset = read_theme_file_if_present(&selected_theme_path(settings_directory, selected_id)?)?;
+    preset
+        .as_ref()
+        .and_then(|theme| theme.summary.accent_color.as_deref())
+        .map(crate::css::normalize_accent)
+        .transpose()
+        .map(|preset_accent| preset_accent.unwrap_or(accent))
+}
+
 fn render_generated_css_with_include_and_accent(
     settings_directory: &Path,
     data: &Value,
@@ -361,7 +405,7 @@ pub(crate) fn render_publication_default_css(
     Ok(css)
 }
 
-fn render_accent_settings(accent: &str, include_selections: bool) -> String {
+pub(crate) fn render_accent_settings(accent: &str, include_selections: bool) -> String {
     let mut css = String::from("\n:root, html, html.themeDark {\n");
     css.push_str(&format!("  --color-blob-accent: {accent};\n"));
     if include_selections {
