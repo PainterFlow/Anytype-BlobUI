@@ -155,8 +155,8 @@ test('Blob-Pages activates on publications and compact controls edit live', asyn
     'Sync settings',
   ]);
   assert.equal(rows.at(-1).querySelector('.blob-pages-sync-button')?.textContent, 'Sync');
-  assert.equal(menu.querySelector('.blob-pages-font-input').placeholder, 'BlobUI: Inter');
-  assert.equal(menu.querySelector('.blob-pages-accent-input').placeholder, 'BlobUI: #de50de');
+  assert.equal(menu.querySelector('.blob-pages-font-input').value, 'Inter');
+  assert.equal(menu.querySelector('.blob-pages-accent-input').value, '#de50de');
 
   const switchInput = menu.querySelector('.blob-pages-theme-input');
   assert.equal(switchInput.checked, true);
@@ -212,9 +212,9 @@ test('Blob-Pages sync button imports BlobUI settings and manual mode overrides t
   assert.equal(messages.some(message => message.type === 'sync-settings'), true);
   assert.equal(dom.window.document.documentElement.classList.contains('blob-pages-light'), true, 'syncing switches the toggle state to the imported theme');
   assert.equal(menu.querySelector('.blob-pages-theme-input').checked, false);
-  assert.equal(menu.querySelector('.blob-pages-font-input').placeholder, 'BlobUI: Inter');
-  assert.equal(menu.querySelector('.blob-pages-accent-input').placeholder, 'BlobUI: #123456');
-  assert.equal(menu.querySelector('.blob-pages-menu-note').textContent, 'Synced from BlobUI');
+  assert.equal(menu.querySelector('.blob-pages-font-input').value, 'Inter');
+  assert.equal(menu.querySelector('.blob-pages-accent-input').value, '#123456');
+  assert.equal(menu.querySelector('.blob-pages-menu-note'), null, 'sync errors stay out of the popup');
 
   const themeStyle = dom.window.document.getElementById('blob-pages-theme-css');
   assert.match(themeStyle.textContent, /#FAFAFA/, 'the synced light custom theme is used in light mode');
