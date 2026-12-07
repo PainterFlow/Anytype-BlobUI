@@ -226,7 +226,7 @@ test('Blob-Pages sync button imports BlobUI settings and manual mode overrides t
 
 test('Blob-Pages popup styles keep every option compact and rows non-clickable', () => {
   assert.match(contentCss, /\.blob-pages-switch \{\s*width: 32px;\s*height: 18px/s);
-  assert.match(contentCss, /\.blob-pages-accent-input \{[\s\S]*?flex: 0 0 108px !important/);
+  assert.match(contentCss, /\.blob-pages-setting > \.name \{[\s\S]*?flex: 0 0 76px !important/);
   assert.match(contentCss, /\.blob-pages-accent-input \{[\s\S]*?height: 24px/);
   assert.match(contentCss, /\.blob-pages-sync-button \{[\s\S]*?height: 24px/);
   assert.equal(contentCss.includes('.blob-pages-theme-setting:hover::before'), false);

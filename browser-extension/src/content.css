@@ -200,9 +200,10 @@ html .menus .blob-pages-menu .blob-pages-sync-button {
   z-index: 2;
 }
 
-html .menus .blob-pages-menu .blob-pages-setting > .name {
-  flex: 0 0 auto;
-  min-width: 0;
+html .menus .blob-pages-menu .content .item.blob-pages-setting > .name {
+  flex: 0 0 76px !important;
+  width: 76px !important;
+  min-width: 76px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -266,10 +267,9 @@ html .menus .blob-pages-menu .blob-pages-switch input:disabled + .blob-pages-swi
 html .menus .blob-pages-menu .content .item .blob-pages-font-input,
 html .menus .blob-pages-menu .content .item .blob-pages-accent-input {
   box-sizing: border-box;
-  flex: 0 0 108px !important;
-  width: 108px !important;
-  min-width: 108px !important;
-  max-width: 108px !important;
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
   height: 24px;
   margin: 0;
   border: 0;
