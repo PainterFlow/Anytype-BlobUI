@@ -263,12 +263,13 @@ html .menus .blob-pages-menu .blob-pages-switch input:disabled + .blob-pages-swi
   opacity: 0.4;
 }
 
-html .menus .blob-pages-menu .blob-pages-font-input,
-html .menus .blob-pages-menu .blob-pages-accent-input {
+html .menus .blob-pages-menu .content .item .blob-pages-font-input,
+html .menus .blob-pages-menu .content .item .blob-pages-accent-input {
   box-sizing: border-box;
-  flex: 0 0 104px;
-  width: 104px;
-  min-width: 104px;
+  flex: 0 0 108px !important;
+  width: 108px !important;
+  min-width: 108px !important;
+  max-width: 108px !important;
   height: 24px;
   margin: 0;
   border: 0;
