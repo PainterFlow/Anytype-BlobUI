@@ -517,7 +517,7 @@ pub fn integration_status_at(app: &Path) -> Result<Value, String> {
     if bookmark_sync_enabled
         && client.get("bookmarkPermission") == Some(&Value::Bool(false))
         && !errors.iter().any(|error| error.get("error").and_then(Value::as_str).is_some_and(|message| message.contains("browser bookmark permission"))) {
-        errors.push(json!({"error":"Bookmark syncing requires browser bookmark permission in the Blob-Pages extension.","level":"warning"}));
+        errors.push(json!({"error":"Bookmark syncing requires browser bookmark permission. Reload or reinstall the Blob-Pages extension and approve bookmark access if the browser asks.","level":"warning"}));
     }
     Ok(json!({
         "installed": installed,
