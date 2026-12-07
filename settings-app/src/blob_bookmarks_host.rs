@@ -23,6 +23,10 @@ fn api_access(install: &Path) -> Result<ApiAccess, String> {
     let ip = crate::normalize_api_ip(data.pointer("/apiConnection/ip").and_then(Value::as_str))?;
     let port = data.pointer("/apiConnection/port").and_then(Value::as_u64)
         .and_then(|port| u16::try_from(port).ok()).filter(|port| *port > 0).unwrap_or(31009);
+    api_access_for_key(key, ip, port)
+}
+
+fn api_access_for_key(key: String, ip: String, port: u16) -> Result<ApiAccess, String> {
     let whoami = crate::api::request(&key, &ip, port, "GET", "/v2/auth/whoami?ids=full&spaces=true", None)?;
     let permission = if whoami.get("key_status").and_then(Value::as_str) == Some("legacy") {
         "readwrite".to_string()
@@ -153,6 +157,12 @@ fn failed(settings_root: &Path, profile: &str, space: &str, mut state: sync::Syn
 }
 
 pub fn sync_bookmarks_at(settings_root: &Path, install: &Path, request: &Value) -> Result<Value, String> {
+    sync_bookmarks_with_access(settings_root, request, || api_access(install))
+}
+
+fn sync_bookmarks_with_access(
+    settings_root: &Path, request: &Value, read_access: impl FnOnce() -> Result<ApiAccess, String>,
+) -> Result<Value, String> {
     let _lock = sync::lock_sync(settings_root)?;
     let settings = crate::blob_pages::read_settings(settings_root)?;
     let bookmarks = settings.get("bookmarks").cloned().unwrap_or_else(|| json!({}));
@@ -173,7 +183,7 @@ pub fn sync_bookmarks_at(settings_root: &Path, install: &Path, request: &Value) 
         Ok(browser) => browser,
         Err(error) => return failed(settings_root, profile, configured_space, state, format!("Bookmark syncing received an invalid browser bookmark snapshot. {error}"), &settings),
     };
-    let api = match api_access(install) {
+    let api = match read_access() {
         Ok(api) => api,
         Err(error) => return failed(settings_root, profile, configured_space, state, error, &settings),
     };
@@ -432,12 +442,11 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
             .join(".test-run").join(format!("bookmark-host-{port}-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
-        let install = root.join("install");
-        std::fs::create_dir_all(install.join("blob/credentials")).unwrap();
-        std::fs::write(install.join("blob/data.json"), serde_json::to_vec(&json!({
-            "apiConnection":{"enabled":true,"ip":"127.0.0.1","port":port}
-        })).unwrap()).unwrap();
-        std::fs::write(install.join("blob/credentials/anytype-api-key.dpapi"), crate::connection::encrypt_api_key("test-key").unwrap()).unwrap();
+        // Keep OS credential storage out of this HTTP fixture. The fake key is
+        // still authenticated by the mock v2 server through the production path.
+        let run_sync = |request: &Value| {
+            sync_bookmarks_with_access(&root, request, || api_access_for_key("test-key".into(), "127.0.0.1".into(), port))
+        };
         let settings_directory = root.join("Settings/blob-pages");
         std::fs::create_dir_all(&settings_directory).unwrap();
         std::fs::write(settings_directory.join("settings.json"), serde_json::to_vec(&json!({
@@ -455,7 +464,7 @@ mod tests {
         });
         sync::save_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space", &state).unwrap();
 
-        let response = sync_bookmarks_at(&root, &install, &json!({
+        let response = run_sync(&json!({
             "browserPermission":true,
             "bookmarkProfileId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "bookmarkSyncId":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -482,12 +491,12 @@ mod tests {
             "bookmarkProfileId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bookmarkSyncId":"cccccccccccccccccccccccccccccccc"
         });
         scenario.store(1, Ordering::Relaxed);
-        let refused = sync_bookmarks_at(&root, &install, &delete_request).unwrap();
+        let refused = run_sync(&delete_request).unwrap();
         assert!(refused["warnings"][0]["error"].as_str().unwrap().contains("HTTP 403"));
         assert!(refused["browserChanges"].as_array().unwrap().is_empty());
         assert_eq!(sync::load_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space").entries.len(), 1);
         scenario.store(2, Ordering::Relaxed);
-        let deleted = sync_bookmarks_at(&root, &install, &delete_request).unwrap();
+        let deleted = run_sync(&delete_request).unwrap();
         assert_eq!(deleted["warnings"], json!([]));
         assert!(sync::load_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space").entries.is_empty());
         sync::save_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space", &saved).unwrap();
@@ -497,10 +506,10 @@ mod tests {
             "bookmarkProfileId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bookmarkSyncId":"dddddddddddddddddddddddddddddddd"
         });
         scenario.store(3, Ordering::Relaxed);
-        let inaccessible = sync_bookmarks_at(&root, &install, &browser_present).unwrap();
+        let inaccessible = run_sync(&browser_present).unwrap();
         assert_eq!(inaccessible["browserChanges"], json!([]));
         scenario.store(4, Ordering::Relaxed);
-        let archived = sync_bookmarks_at(&root, &install, &browser_present).unwrap();
+        let archived = run_sync(&browser_present).unwrap();
         assert_eq!(archived["browserChanges"][0]["operation"], "delete");
         assert_eq!(archived["browserChanges"][0]["browserId"], "b1");
         stop.store(true, Ordering::Relaxed);
