@@ -1,0 +1,92 @@
+name: Test Blob-Pages extensions
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - '.github/workflows/blob-pages.yml'
+      - 'browser-extension/**'
+      - 'scripts/Build-BlobPages.ps1'
+      - 'settings-app/package.json'
+      - 'settings-app/package-lock.json'
+      - 'settings-app/tests/blob-pages-extension.test.cjs'
+  push:
+    branches: [dev]
+    paths:
+      - '.github/workflows/blob-pages.yml'
+      - 'browser-extension/**'
+      - 'scripts/Build-BlobPages.ps1'
+      - 'settings-app/package.json'
+      - 'settings-app/package-lock.json'
+      - 'settings-app/tests/blob-pages-extension.test.cjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blob-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chrome:
+    name: Chrome extension
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.17.1
+          cache: npm
+          cache-dependency-path: settings-app/package-lock.json
+      - name: Install Blob-Pages test dependencies
+        working-directory: settings-app
+        run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Test Blob-Pages browser behavior
+        working-directory: settings-app
+        run: node --test tests/blob-pages-extension.test.cjs
+      - name: Build the Chrome extension package
+        run: ./scripts/Build-BlobPages.ps1 -Target chromium
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blob-pages-chromium
+          path: dist/blob-pages-chromium.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  firefox:
+    name: Firefox extension
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.17.1
+          cache: npm
+          cache-dependency-path: settings-app/package-lock.json
+      - name: Install Blob-Pages test dependencies
+        working-directory: settings-app
+        run: npm ci --prefer-offline --no-audit --no-fund
+      - name: Test Blob-Pages browser behavior
+        working-directory: settings-app
+        run: node --test tests/blob-pages-extension.test.cjs
+      - name: Build the Firefox extension package
+        run: ./scripts/Build-BlobPages.ps1 -Target firefox
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blob-pages-firefox
+          path: dist/blob-pages-firefox.zip
+          if-no-files-found: error
+          retention-days: 7

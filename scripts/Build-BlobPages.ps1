@@ -1,4 +1,7 @@
-param()
+param(
+    [ValidateSet('all', 'chromium', 'firefox')]
+    [string]$Target = 'all'
+)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Restore-ProcessEnvironment.ps1')
@@ -24,7 +27,14 @@ if (Test-Path -LiteralPath $outputRoot) { Remove-Item -LiteralPath $outputRoot -
 & node (Join-Path $workspaceRoot 'browser-extension\build.mjs') $outputRoot
 if ($LASTEXITCODE -ne 0) { throw "The Blob-Pages extension build failed with exit code $LASTEXITCODE." }
 
-foreach ($target in @('chromium', 'firefox')) {
+foreach ($packageTarget in @('chromium', 'firefox')) {
+    $staleArchivePath = Join-Path $workspaceRoot "dist\blob-pages-$packageTarget.zip"
+    $null = Assert-WorkspacePath $staleArchivePath
+    if (Test-Path -LiteralPath $staleArchivePath) { Remove-Item -LiteralPath $staleArchivePath -Force }
+}
+
+$targets = if ($Target -eq 'all') { @('chromium', 'firefox') } else { @($Target) }
+foreach ($target in $targets) {
     $targetDirectory = Join-Path $outputRoot "extension\$target"
     foreach ($required in @('manifest.json', 'background.js', 'content.js', 'content.css', 'icons\icon.png')) {
         if (-not (Test-Path -LiteralPath (Join-Path $targetDirectory $required) -PathType Leaf)) {
