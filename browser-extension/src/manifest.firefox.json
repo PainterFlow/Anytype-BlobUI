@@ -10,7 +10,7 @@
       "strict_min_version": "109.0"
     }
   },
-  "permissions": ["storage", "nativeMessaging"],
+  "permissions": ["storage", "nativeMessaging", "bookmarks", "alarms"],
   "background": {
     "scripts": ["background.js"]
   },

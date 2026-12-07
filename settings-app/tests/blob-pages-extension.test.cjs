@@ -269,4 +269,15 @@ test('Blob-Pages extension manifests use stable browser identities and any.coop 
   assert.deepEqual(chromium.content_scripts[0].matches, ['https://any.coop/*']);
   assert.deepEqual(firefox.content_scripts[0].matches, ['https://any.coop/*']);
   assert.equal(chromium.content_scripts[0].run_at, 'document_start');
+  for (const manifest of [chromium, firefox]) {
+    assert.ok(manifest.permissions.includes('bookmarks'));
+    assert.ok(manifest.permissions.includes('alarms'));
+  }
+
+  const background = fs.readFileSync(path.join(workspace, 'browser-extension/src/background.js'), 'utf8');
+  assert.match(background, /command:\s*"sync_bookmarks"/);
+  assert.match(background, /command:\s*"complete_bookmark_sync"/);
+  assert.match(background, /browserPermission/);
+  assert.match(background, /"onCreated"/);
+  assert.match(background, /periodInMinutes:\s*SYNC_PERIOD_MINUTES/);
 });

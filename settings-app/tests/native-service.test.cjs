@@ -45,6 +45,17 @@ test('native events are injectable and metadata errors reach the caller', async 
   assert.equal(listener, null);
 });
 
+test('Blob-Pages metadata warnings keep warning severity and are not duplicated', async () => {
+  const errors = [];
+  const service = serviceFor({ core: { invoke: async () => ({ errors: [{ error: 'bookmark permission missing', level: 'warning' }] }) } },
+    (message, error, level) => errors.push({ message, error, level }));
+  await service.invoke('blob_pages_integration_status');
+  await service.invoke('blob_pages_integration_status');
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0].message, 'bookmark permission missing');
+  assert.equal(errors[0].level, 'warning');
+});
+
 test('rejected metadata requests report the same error occurrence to callbacks and callers', async () => {
   const errors = [];
   const service = serviceFor({ core: { invoke: async () => { throw 'metadata unavailable'; } } }, (message, error) => errors.push({ message, error }));
