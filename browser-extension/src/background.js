@@ -47,11 +47,17 @@
         command: "get_settings",
         prefersDark: message.prefersDark === true,
       };
+    } else if (message.type === "save-preferences") {
+      request = {
+        ...base,
+        command: "save_preferences",
+        preferences: message.preferences && typeof message.preferences === "object" ? message.preferences : {},
+      };
     } else if (message.type === "save-overrides") {
       request = {
         ...base,
-        command: "save_overrides",
-        overrides: message.overrides && typeof message.overrides === "object" ? message.overrides : {},
+        command: "save_preferences",
+        preferences: message.overrides && typeof message.overrides === "object" ? message.overrides : {},
       };
     } else if (message.type === "ping") {
       request = { ...base, command: "ping" };

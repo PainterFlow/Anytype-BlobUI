@@ -4,9 +4,9 @@
 
   const api = typeof browser !== "undefined" ? browser : chrome;
   const promiseApi = typeof browser !== "undefined" && api === browser;
-  const CACHE_KEY = "blobPagesSettingsCache";
+  const CACHE_KEY = "blobPagesSettingsCacheV2";
+  const CACHE_FORMAT_VERSION = 2;
   const THEME_STYLE_ID = "blob-pages-theme-css";
-  const VARIABLE_PREFIXES = ["--color-", "--font-", "--blobui-"];
   const BLOB_ICON = `
     <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="6.2" cy="6.3" r="2.15" fill="currentColor" stroke="none" opacity="0.82"></circle>
@@ -17,20 +17,42 @@
   let initialized = false;
   let active = false;
   let currentSettings = null;
-  let currentVariables = null;
-  let appliedVariableNames = new Set();
+  let committedSettings = null;
   let themeStyle = null;
   let pageObserver = null;
   let headObserver = null;
   let syncQueued = false;
   let featuredCleanupActive = false;
   let button = null;
-  let modal = null;
+  let menuWrap = null;
+  let menu = null;
+  let menuCloseTimer = 0;
   let fontTimer = 0;
-  let latestSettingsRequest = 0;
+  let fontSaveDirty = false;
+  let statusTimer = 0;
+  let saveNeeded = false;
+  let saveInFlight = false;
+  let pageRejected = false;
 
-  function publicationDetected() {
-    return !!document.querySelector('meta[property="PublishFilesPath"]');
+  function anytypePublicationUrl() {
+    try {
+      const url = new URL(window.location.href);
+      const contentType = String(document.contentType || "").toLowerCase();
+      return url.protocol === "https:"
+        && url.hostname.toLowerCase() === "any.coop"
+        && url.pathname.length > 1
+        && (!contentType || contentType === "text/html");
+    } catch {
+      return false;
+    }
+  }
+
+  function documentShowsError() {
+    const contentType = String(document.contentType || "").toLowerCase();
+    if (contentType && contentType !== "text/html") return true;
+    if (!document.querySelector("main")) return true;
+    const text = (document.body?.textContent || "").trim().toLowerCase();
+    return /^404 page not found/.test(text);
   }
 
   function sendMessage(message) {
@@ -77,10 +99,59 @@
     });
   }
 
+  function cloneSettings(settings) {
+    return settings && typeof settings === "object"
+      ? JSON.parse(JSON.stringify(settings))
+      : null;
+  }
+
+  function normalizeResponse(response) {
+    if (!response || typeof response !== "object") return response;
+    const normalized = { ...response };
+    if (!normalized.preferences && normalized.overrides && typeof normalized.overrides === "object") {
+      normalized.preferences = normalized.overrides;
+    }
+    if (!normalized.preferences || typeof normalized.preferences !== "object") {
+      normalized.preferences = { themeMode: null, fontFamily: null };
+    }
+    if (typeof normalized.syncSettings !== "boolean") normalized.syncSettings = true;
+    return normalized;
+  }
+
+  function cacheResponse(response) {
+    return storageSet({
+      [CACHE_KEY]: {
+        formatVersion: CACHE_FORMAT_VERSION,
+        savedAt: Date.now(),
+        response: cloneSettings(response),
+      },
+    });
+  }
+
+  function registerStorageListener() {
+    const onChanged = api.storage && api.storage.onChanged;
+    if (!onChanged || typeof onChanged.addListener !== "function") return;
+    onChanged.addListener((changes, areaName) => {
+      if (areaName !== "local" || !changes || !changes[CACHE_KEY]) return;
+      const response = changes[CACHE_KEY].newValue?.response;
+      if (response && response.ok === true) applySettings(response, { committed: true });
+    });
+  }
+
   function fontList(family, fallback) {
     const cleaned = String(family || "").trim();
     if (!cleaned) return fallback;
     return `${JSON.stringify(cleaned)}, ${fallback}`;
+  }
+
+  function prioritizeCustomProperties(css) {
+    return String(css || "").replace(
+      /(--[A-Za-z0-9_-]+\s*:\s*)([^;{}]+?)(\s*(?:;|}))/g,
+      (match, name, value, ending) => {
+        if (/!important\s*$/i.test(value)) return match;
+        return `${name}${value.trimEnd()} !important${ending}`;
+      },
+    );
   }
 
   function styleElement() {
@@ -106,64 +177,6 @@
     moveThemeStyleToEnd();
   }
 
-  function clearInlineVariables() {
-    for (const name of appliedVariableNames) {
-      document.documentElement.style.removeProperty(name);
-    }
-    appliedVariableNames = new Set();
-  }
-
-  function applyInlineVariables(variables) {
-    clearInlineVariables();
-    for (const [name, value] of Object.entries(variables || {})) {
-      if (!VARIABLE_PREFIXES.some(prefix => name.startsWith(prefix))) continue;
-      if (typeof value !== "string" || !value.trim()) continue;
-      document.documentElement.style.setProperty(name, value.trim());
-      appliedVariableNames.add(name);
-    }
-  }
-
-  function fallbackVariableParse(css) {
-    const variables = {};
-    const pattern = /(--[A-Za-z0-9_-]+)\s*:\s*([^;{}]+)/g;
-    let match;
-    while ((match = pattern.exec(css))) {
-      variables[match[1]] = match[2].trim();
-    }
-    return variables;
-  }
-
-  async function computeVariables(css, dark) {
-    const names = Array.from(new Set(Array.from(css.matchAll(/--[A-Za-z0-9_-]+(?=\s*:)/g)).map(match => match[0])));
-    if (!names.length) return {};
-    if (!document.documentElement) return fallbackVariableParse(css);
-    const frame = document.createElement("iframe");
-    frame.setAttribute("aria-hidden", "true");
-    frame.tabIndex = -1;
-    frame.style.cssText = "position:absolute;width:0;height:0;border:0;visibility:hidden;pointer-events:none";
-    try {
-      document.documentElement.appendChild(frame);
-      const frameDocument = frame.contentDocument;
-      if (!frameDocument || !frame.contentWindow) return fallbackVariableParse(css);
-      frameDocument.documentElement.className = dark ? "themeDark" : "";
-      const style = frameDocument.createElement("style");
-      style.textContent = css;
-      frameDocument.head.appendChild(style);
-      await new Promise(resolve => setTimeout(resolve, 0));
-      const computed = frame.contentWindow.getComputedStyle(frameDocument.documentElement);
-      const variables = {};
-      for (const name of names) {
-        const value = computed.getPropertyValue(name);
-        if (value) variables[name] = value.trim();
-      }
-      return Object.keys(variables).length ? variables : fallbackVariableParse(css);
-    } catch {
-      return fallbackVariableParse(css);
-    } finally {
-      frame.remove();
-    }
-  }
-
   function ensureButton() {
     if (!active || !currentSettings) return;
     const container = document.querySelector(".header .side.right");
@@ -178,125 +191,224 @@
     button.addEventListener("click", event => {
       event.preventDefault();
       event.stopPropagation();
-      toggleModal();
+      toggleMenu();
     });
     container.insertBefore(button, container.firstChild);
   }
 
-  function syncModalValues() {
-    if (!modal || !currentSettings) return;
-    const dark = currentSettings.effective && currentSettings.effective.themeMode !== "light";
-    const toggle = modal.querySelector(".blob-pages-theme-switch");
-    const input = modal.querySelector("input");
-    if (toggle) {
-      toggle.setAttribute("aria-checked", dark ? "true" : "false");
-      toggle.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
-      toggle.title = dark ? "Switch to light mode" : "Switch to dark mode";
-    }
-    if (input && document.activeElement !== input) {
-      input.value = currentSettings.overrides && typeof currentSettings.overrides.fontFamily === "string"
-        ? currentSettings.overrides.fontFamily
-        : "";
-    }
+  function preferences() {
+    const source = currentSettings?.preferences && typeof currentSettings.preferences === "object"
+      ? currentSettings.preferences
+      : {};
+    return {
+      themeMode: typeof source.themeMode === "string" ? source.themeMode : null,
+      fontFamily: typeof source.fontFamily === "string" ? source.fontFamily : null,
+    };
   }
 
-  function modalStatus(message, error = false) {
-    if (!modal) return;
-    const status = modal.querySelector(".blob-pages-modal-status");
+  function syncingEnabled() {
+    return currentSettings?.syncSettings !== false;
+  }
+
+  function setMenuStatus(message, error = false, transient = false) {
+    if (!menu) return;
+    window.clearTimeout(statusTimer);
+    statusTimer = 0;
+    const status = menu.querySelector(".blob-pages-menu-note");
     if (!status) return;
     status.textContent = message || "";
+    status.hidden = !message;
     status.classList.toggle("error", !!error);
-  }
-
-  function closeModal() {
-    if (!modal) return;
-    modal.hidden = true;
-    button?.classList.remove("active");
-  }
-
-  function toggleModal() {
-    if (!modal) createModal();
-    if (!modal) return;
-    const opening = modal.hidden;
-    modal.hidden = !opening;
-    button?.classList.toggle("active", opening);
-    if (opening) {
-      syncModalValues();
-      modalStatus("");
-      modal.querySelector("input")?.focus();
+    if (transient && message) {
+      statusTimer = window.setTimeout(() => {
+        statusTimer = 0;
+        syncMenuValues();
+      }, 1600);
     }
   }
 
-  function saveOverrides(patch, statusMessage) {
-    const overrides = {
-      themeMode: currentSettings?.overrides && typeof currentSettings.overrides.themeMode === "string"
-        ? currentSettings.overrides.themeMode
-        : null,
-      fontFamily: currentSettings?.overrides && typeof currentSettings.overrides.fontFamily === "string"
-        ? currentSettings.overrides.fontFamily
-        : null,
-      ...patch,
-    };
-    modalStatus(statusMessage || "Saving…");
-    return sendMessage({ type: "save-overrides", overrides }).then(response => {
-      if (!response || response.ok !== true) {
-        modalStatus(response && response.error ? String(response.error) : "Could not save Blob-Pages settings.", true);
-        return response;
+  function syncMenuValues() {
+    if (!menu || !currentSettings) return;
+    const synced = syncingEnabled();
+    const dark = currentSettings.effective && currentSettings.effective.themeMode !== "light";
+    const switchInput = menu.querySelector(".blob-pages-theme-input");
+    const themeRow = menu.querySelector(".blob-pages-theme-setting");
+    const input = menu.querySelector(".blob-pages-font-input");
+    if (switchInput) {
+      switchInput.checked = dark;
+      switchInput.disabled = false;
+      switchInput.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    }
+    themeRow?.classList.remove("blob-pages-disabled");
+    if (input) {
+      input.disabled = false;
+      input.placeholder = synced ? "Synced from BlobUI" : "Anytype default";
+      if (document.activeElement !== input) {
+        input.value = preferences().fontFamily || "";
       }
-      modalStatus("Saved");
-      applySettings(response, null);
-      return response;
+    }
+    const status = menu.querySelector(".blob-pages-menu-note");
+    if (status && !statusTimer) {
+      status.textContent = synced ? "Synced from BlobUI" : "";
+      status.hidden = !synced;
+      status.classList.remove("error");
+    }
+  }
+
+  function positionMenu() {
+    if (!button || !menu) return;
+    const rect = button.getBoundingClientRect();
+    const width = menu.offsetWidth || 224;
+    menu.style.top = `${rect.bottom + 4}px`;
+    menu.style.left = `${rect.right - width}px`;
+  }
+
+  function closeMenu(restoreFocus = false) {
+    if (!menuWrap || menuWrap.style.display === "none") return;
+    window.clearTimeout(menuCloseTimer);
+    button?.classList.remove("hover");
+    menuWrap.classList.remove("show");
+    menuCloseTimer = window.setTimeout(() => {
+      if (menuWrap) menuWrap.style.display = "none";
+    }, 200);
+    if (restoreFocus) button?.focus();
+  }
+
+  function openMenu() {
+    createMenu();
+    if (!menuWrap || !menu || !button) return;
+    window.clearTimeout(menuCloseTimer);
+    syncMenuValues();
+    menuWrap.style.display = "block";
+    positionMenu();
+    requestAnimationFrame(() => {
+      button?.classList.add("hover");
+      menuWrap?.classList.add("show");
     });
   }
 
-  function createModal() {
-    if (!document.body) return;
-    modal = document.createElement("div");
-    modal.className = "blob-pages-popover";
-    modal.hidden = true;
-    modal.setAttribute("role", "dialog");
-    modal.setAttribute("aria-label", "Blob-Pages settings");
-    modal.innerHTML = `
-      <h2 class="blob-pages-popover-title">Blob-Pages</h2>
-      <div class="blob-pages-modal-row">
-        <label id="blob-pages-theme-label">Dark mode</label>
-        <button type="button" class="blob-pages-theme-switch" role="switch" aria-checked="true" aria-labelledby="blob-pages-theme-label"></button>
-      </div>
-      <label class="blob-pages-font-field">
-        <span class="blob-pages-font-label">Text font</span>
-        <input type="text" maxlength="120" spellcheck="false" autocomplete="off" placeholder="Use the app font">
-      </label>
-      <p class="blob-pages-modal-status" role="status" aria-live="polite"></p>`;
-    modal.addEventListener("click", event => event.stopPropagation());
-    modal.querySelector(".blob-pages-theme-switch").addEventListener("click", () => {
-      if (!currentSettings) return;
-      const dark = currentSettings.effective && currentSettings.effective.themeMode !== "light";
-      void saveOverrides({ themeMode: dark ? "light" : "dark" });
-    });
-    const input = modal.querySelector("input");
-    const saveFont = () => {
-      if (!currentSettings) return;
-      const value = input.value.trim();
-      const existing = typeof currentSettings.overrides?.fontFamily === "string" ? currentSettings.overrides.fontFamily : "";
-      if (value === existing) return;
-      void saveOverrides({ fontFamily: value || null });
+  function toggleMenu() {
+    if (menuWrap && menuWrap.style.display !== "none") closeMenu();
+    else openMenu();
+  }
+
+  function previewPreferences(patch) {
+    if (!currentSettings) return;
+    const preview = cloneSettings(currentSettings);
+    preview.preferences = { ...preferences(), ...patch };
+    preview.effective = {
+      ...(preview.effective && typeof preview.effective === "object" ? preview.effective : {}),
+      themeMode: preview.preferences.themeMode
+        || (syncingEnabled() && typeof preview.effective?.themeMode === "string" ? preview.effective.themeMode : "dark"),
+      fontFamily: preview.preferences.fontFamily
+        || (syncingEnabled() && typeof preview.effective?.fontFamily === "string" ? preview.effective.fontFamily : null),
+      codeFontFamily: syncingEnabled() && typeof preview.effective?.codeFontFamily === "string"
+        ? preview.effective.codeFontFamily
+        : null,
     };
+    applySettings(preview);
+  }
+
+  function queuePreferenceSave() {
+    if (!currentSettings) return;
+    saveNeeded = true;
+    if (saveInFlight) return;
+    saveInFlight = true;
+    (async () => {
+      while (saveNeeded) {
+        saveNeeded = false;
+        setMenuStatus("Saving…");
+        const response = normalizeResponse(await sendMessage({
+          type: "save-preferences",
+          preferences: preferences(),
+        }));
+        if (response && response.ok === true) {
+          applySettings(response, { committed: true });
+          void cacheResponse(response);
+          setMenuStatus("Saved", false, true);
+        } else {
+          if (committedSettings) applySettings(committedSettings);
+          setMenuStatus(response && response.error ? String(response.error) : "Could not save Blob-Pages settings.", true);
+          break;
+        }
+      }
+      saveInFlight = false;
+    })();
+  }
+
+  function saveFontNow(input) {
+    window.clearTimeout(fontTimer);
+    if (!fontSaveDirty || !currentSettings) return;
+    fontSaveDirty = false;
+    input.value = input.value.trim();
+    queuePreferenceSave();
+  }
+
+  function createMenu() {
+    if (menuWrap && menuWrap.isConnected) return;
+    if (!document.body) return;
+    let menus = document.querySelector(".menus");
+    if (!menus) {
+      menus = document.createElement("div");
+      menus.className = "menus";
+      document.body.insertBefore(menus, document.body.firstChild);
+    }
+    menuWrap = document.createElement("div");
+    menuWrap.id = "menu-blob-pages";
+    menuWrap.className = "menuWrap blob-pages-menu-wrap";
+    menuWrap.style.display = "none";
+    menuWrap.innerHTML = `
+      <div class="menu vertical blob-pages-menu" role="dialog" aria-label="Blob-Pages settings">
+        <div class="content">
+          <div class="sectionName blob-pages-menu-title">Blob-Pages</div>
+          <div class="item blob-pages-setting blob-pages-theme-setting">
+            <span class="name">Dark mode</span>
+            <label class="blob-pages-switch">
+              <input class="blob-pages-theme-input" type="checkbox" role="switch">
+              <span class="blob-pages-switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="item blob-pages-setting blob-pages-font-setting">
+            <label class="blob-pages-font-field">
+              <span class="name">Text font</span>
+              <input class="blob-pages-font-input" type="text" maxlength="120" spellcheck="false" autocomplete="off">
+            </label>
+          </div>
+          <div class="sectionName blob-pages-menu-note" role="status" aria-live="polite" hidden></div>
+        </div>
+      </div>
+      <div class="dimmer" aria-hidden="true"></div>`;
+    menus.appendChild(menuWrap);
+    menu = menuWrap.querySelector(".blob-pages-menu");
+
+    menuWrap.querySelector(".dimmer").addEventListener("click", () => closeMenu());
+    const switchInput = menu.querySelector(".blob-pages-theme-input");
+    const themeRow = menu.querySelector(".blob-pages-theme-setting");
+    switchInput.addEventListener("change", () => {
+      if (!currentSettings) return;
+      previewPreferences({ themeMode: switchInput.checked ? "dark" : "light" });
+      queuePreferenceSave();
+    });
+    themeRow.addEventListener("click", event => {
+      if (event.target.closest(".blob-pages-switch")) return;
+      switchInput.click();
+    });
+
+    const input = menu.querySelector(".blob-pages-font-input");
     input.addEventListener("input", () => {
+      if (!currentSettings) return;
+      previewPreferences({ fontFamily: input.value.trim() || null });
+      fontSaveDirty = true;
       window.clearTimeout(fontTimer);
-      fontTimer = window.setTimeout(saveFont, 550);
+      fontTimer = window.setTimeout(() => saveFontNow(input), 650);
     });
-    input.addEventListener("blur", () => {
-      window.clearTimeout(fontTimer);
-      saveFont();
-    });
+    input.addEventListener("blur", () => saveFontNow(input));
     input.addEventListener("keydown", event => {
       if (event.key === "Enter") {
         event.preventDefault();
-        window.clearTimeout(fontTimer);
-        saveFont();
+        saveFontNow(input);
       }
     });
-    document.body.appendChild(modal);
   }
 
   function cleanupFeaturedRelations() {
@@ -339,16 +451,10 @@
       childList: true,
       subtree: true,
     });
-    document.addEventListener("click", event => {
-      if (!modal || modal.hidden) return;
-      if (modal.contains(event.target) || button?.contains(event.target)) return;
-      closeModal();
-    }, true);
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape" && modal && !modal.hidden) {
+      if (event.key === "Escape" && menuWrap && menuWrap.style.display !== "none") {
         event.stopPropagation();
-        closeModal();
-        button?.focus();
+        closeMenu(true);
       }
     }, true);
     queuePageSync();
@@ -357,94 +463,96 @@
   function removePresentation() {
     active = false;
     currentSettings = null;
-    document.documentElement.classList.remove("blob-pages-theme", "blob-pages-dark", "blob-pages-light", "themeDark");
+    document.documentElement.classList.remove(
+      "blob-pages-theme",
+      "blob-pages-dark",
+      "blob-pages-light",
+      "blob-pages-synced",
+      "themeDark",
+    );
     document.documentElement.style.removeProperty("color-scheme");
     document.documentElement.style.removeProperty("--blob-pages-font-family");
     document.documentElement.style.removeProperty("--blob-pages-code-font");
-    clearInlineVariables();
     themeStyle?.remove();
     button?.remove();
-    modal?.remove();
+    menuWrap?.remove();
     button = null;
-    modal = null;
+    menuWrap = null;
+    menu = null;
   }
 
-  function applySettings(response, cachedVariables) {
-    if (!response || response.ok !== true || response.enabled !== true) {
-      if (response && response.ok === true) removePresentation();
+  function applySettings(response, options = {}) {
+    if (pageRejected) return;
+    response = normalizeResponse(response);
+    if (!response || response.ok !== true) return;
+    if (response.enabled !== true) {
+      removePresentation();
       return;
     }
     active = true;
     currentSettings = response;
+    if (options.committed === true) committedSettings = cloneSettings(response);
+
     const effective = response.effective && typeof response.effective === "object" ? response.effective : {};
     const dark = effective.themeMode !== "light";
     document.documentElement.classList.add("blob-pages-theme");
     document.documentElement.classList.toggle("blob-pages-dark", dark);
     document.documentElement.classList.toggle("blob-pages-light", !dark);
+    document.documentElement.classList.toggle("blob-pages-synced", syncingEnabled());
     document.documentElement.classList.toggle("themeDark", dark);
     document.documentElement.style.setProperty("color-scheme", dark ? "dark" : "light");
-    document.documentElement.style.setProperty("--blob-pages-font-family", fontList(effective.fontFamily, "Inter"));
-    document.documentElement.style.setProperty("--blob-pages-code-font", fontList(effective.codeFontFamily, "Plex"));
+    if (typeof effective.fontFamily === "string" && effective.fontFamily.trim()) {
+      document.documentElement.style.setProperty("--blob-pages-font-family", fontList(effective.fontFamily, "Inter"));
+    } else {
+      document.documentElement.style.removeProperty("--blob-pages-font-family");
+    }
+    if (typeof effective.codeFontFamily === "string" && effective.codeFontFamily.trim()) {
+      document.documentElement.style.setProperty("--blob-pages-code-font", fontList(effective.codeFontFamily, "Plex"));
+    } else {
+      document.documentElement.style.removeProperty("--blob-pages-code-font");
+    }
 
-    const css = typeof response.themeCss === "string" ? response.themeCss : "";
     const style = styleElement();
-    style.textContent = css;
+    style.textContent = prioritizeCustomProperties(typeof response.themeCss === "string" ? response.themeCss : "");
     moveThemeStyleToEnd();
     watchHead();
     watchPage();
     queuePageSync();
-
-    if (cachedVariables && typeof cachedVariables === "object") {
-      currentVariables = cachedVariables;
-      applyInlineVariables(cachedVariables);
-    } else {
-      const request = ++latestSettingsRequest;
-      computeVariables(css, dark).then(variables => {
-        if (!active || request !== latestSettingsRequest || currentSettings !== response) return;
-        currentVariables = variables;
-        applyInlineVariables(variables);
-        void storageSet({
-          [CACHE_KEY]: {
-            savedAt: Date.now(),
-            response,
-            variables,
-          },
-        });
-      });
-    }
+    syncMenuValues();
   }
 
   async function initialize() {
     if (initialized) return;
     initialized = true;
+    registerStorageListener();
     const cached = await storageGet(CACHE_KEY);
     const cache = cached && cached[CACHE_KEY];
-    if (cache && cache.response && cache.response.ok === true && cache.response.enabled === true) {
-      applySettings(cache.response, cache.variables || null);
+    if (cache?.formatVersion === CACHE_FORMAT_VERSION && cache.response?.ok === true) {
+      applySettings(cache.response, { committed: true });
     }
-    const response = await sendMessage({
+    const response = normalizeResponse(await sendMessage({
       type: "get-settings",
       prefersDark: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches,
-    });
+    }));
     if (response && response.ok === true) {
-      if (response.enabled === true) {
-        void storageSet({
-          [CACHE_KEY]: {
-            savedAt: Date.now(),
-            response,
-            variables: currentVariables || cache?.variables || {},
-          },
-        });
-      }
-      applySettings(response, null);
+      applySettings(response, { committed: true });
+      void cacheResponse(response);
     }
   }
 
   function detectAndInitialize() {
-    if (!publicationDetected()) return;
+    if (!anytypePublicationUrl()) return;
     initialize();
   }
 
   detectAndInitialize();
-  document.addEventListener("DOMContentLoaded", detectAndInitialize, { once: true });
+  document.addEventListener("DOMContentLoaded", () => {
+    if (!anytypePublicationUrl() || documentShowsError()) {
+      pageRejected = true;
+      removePresentation();
+      return;
+    }
+    detectAndInitialize();
+    queuePageSync();
+  }, { once: true });
 })();
