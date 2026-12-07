@@ -4,14 +4,14 @@
 
   const api = typeof browser !== "undefined" ? browser : chrome;
   const promiseApi = typeof browser !== "undefined" && api === browser;
-  const CACHE_KEY = "blobPagesSettingsCacheV2";
-  const CACHE_FORMAT_VERSION = 2;
+  const CACHE_KEY = "blobPagesSettingsCacheV3";
+  const CACHE_FORMAT_VERSION = 3;
   const THEME_STYLE_ID = "blob-pages-theme-css";
   const BLOB_ICON = `
-    <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="6.2" cy="6.3" r="2.15" fill="currentColor" stroke="none" opacity="0.82"></circle>
-      <circle cx="13.8" cy="6.3" r="2.15" fill="currentColor" stroke="none" opacity="0.82"></circle>
-      <path d="M4.8 10.2c.7 3.7 2.8 5.5 5.2 5.5s4.5-1.8 5.2-5.5"></path>
+    <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="6.1" cy="6.1" r="2.25" fill="currentColor" stroke="none"></circle>
+      <circle cx="13.9" cy="6.1" r="2.25" fill="currentColor" stroke="none"></circle>
+      <path d="M5 10.1c.65 3.45 2.25 5.15 5 5.15s4.35-1.7 5-5.15"></path>
     </svg>`;
 
   let initialized = false;
@@ -27,11 +27,12 @@
   let menuWrap = null;
   let menu = null;
   let menuCloseTimer = 0;
-  let fontTimer = 0;
-  let fontSaveDirty = false;
+  const textTimers = { fontFamily: 0, accentColor: 0 };
+  const textSaveDirty = { fontFamily: false, accentColor: false };
   let statusTimer = 0;
   let saveNeeded = false;
   let saveInFlight = false;
+  let syncInFlight = false;
   let pageRejected = false;
 
   function anytypePublicationUrl() {
@@ -112,9 +113,13 @@
       normalized.preferences = normalized.overrides;
     }
     if (!normalized.preferences || typeof normalized.preferences !== "object") {
-      normalized.preferences = { themeMode: null, fontFamily: null };
+      normalized.preferences = { themeMode: null, fontFamily: null, accentColor: null };
     }
-    if (typeof normalized.syncSettings !== "boolean") normalized.syncSettings = true;
+    if (!normalized.syncedValues || typeof normalized.syncedValues !== "object") {
+      normalized.syncedValues = null;
+    }
+    if (!["light", "dark", "both"].includes(normalized.themeScope)) normalized.themeScope = "both";
+    if (typeof normalized.includeSelections !== "boolean") normalized.includeSelections = true;
     return normalized;
   }
 
@@ -196,18 +201,38 @@
     container.insertBefore(button, container.firstChild);
   }
 
-  function preferences() {
-    const source = currentSettings?.preferences && typeof currentSettings.preferences === "object"
-      ? currentSettings.preferences
+  function preferences(settings = currentSettings) {
+    const source = settings?.preferences && typeof settings.preferences === "object"
+      ? settings.preferences
       : {};
     return {
       themeMode: typeof source.themeMode === "string" ? source.themeMode : null,
       fontFamily: typeof source.fontFamily === "string" ? source.fontFamily : null,
+      accentColor: typeof source.accentColor === "string" ? source.accentColor : null,
     };
   }
 
-  function syncingEnabled() {
-    return currentSettings?.syncSettings !== false;
+  function syncedValues(settings = currentSettings) {
+    const source = settings?.syncedValues && typeof settings.syncedValues === "object"
+      ? settings.syncedValues
+      : {};
+    return {
+      themeMode: ["light", "dark"].includes(source.themeMode) ? source.themeMode : null,
+      fontFamily: typeof source.fontFamily === "string" && source.fontFamily.trim() ? source.fontFamily : null,
+      accentColor: typeof source.accentColor === "string" && source.accentColor.trim() ? source.accentColor : null,
+      codeFontFamily: typeof source.codeFontFamily === "string" && source.codeFontFamily.trim() ? source.codeFontFamily : null,
+    };
+  }
+
+  function fallbackEffective(settings = currentSettings) {
+    const manual = preferences(settings);
+    const synced = syncedValues(settings);
+    return {
+      themeMode: manual.themeMode || synced.themeMode || "dark",
+      fontFamily: manual.fontFamily || synced.fontFamily || null,
+      accentColor: manual.accentColor || synced.accentColor || null,
+      codeFontFamily: synced.codeFontFamily,
+    };
   }
 
   function setMenuStatus(message, error = false, transient = false) {
@@ -229,28 +254,40 @@
 
   function syncMenuValues() {
     if (!menu || !currentSettings) return;
-    const synced = syncingEnabled();
     const dark = currentSettings.effective && currentSettings.effective.themeMode !== "light";
+    const synced = syncedValues();
+    const manual = preferences();
     const switchInput = menu.querySelector(".blob-pages-theme-input");
-    const themeRow = menu.querySelector(".blob-pages-theme-setting");
-    const input = menu.querySelector(".blob-pages-font-input");
+    const fontInput = menu.querySelector(".blob-pages-font-input");
+    const accentInput = menu.querySelector(".blob-pages-accent-input");
+    const syncButton = menu.querySelector(".blob-pages-sync-button");
     if (switchInput) {
       switchInput.checked = dark;
       switchInput.disabled = false;
       switchInput.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
     }
-    themeRow?.classList.remove("blob-pages-disabled");
-    if (input) {
-      input.disabled = false;
-      input.placeholder = synced ? "Synced from BlobUI" : "Anytype default";
-      if (document.activeElement !== input) {
-        input.value = preferences().fontFamily || "";
+    if (fontInput) {
+      fontInput.disabled = false;
+      fontInput.placeholder = synced.fontFamily ? `BlobUI: ${synced.fontFamily}` : "Anytype default";
+      if (document.activeElement !== fontInput) {
+        fontInput.value = manual.fontFamily || "";
       }
+    }
+    if (accentInput) {
+      accentInput.disabled = false;
+      accentInput.placeholder = synced.accentColor ? `BlobUI: ${synced.accentColor}` : "Anytype default";
+      if (document.activeElement !== accentInput) {
+        accentInput.value = manual.accentColor || "";
+      }
+    }
+    if (syncButton) {
+      syncButton.disabled = syncInFlight;
+      syncButton.textContent = syncInFlight ? "Syncing…" : "Sync";
     }
     const status = menu.querySelector(".blob-pages-menu-note");
     if (status && !statusTimer) {
-      status.textContent = synced ? "Synced from BlobUI" : "";
-      status.hidden = !synced;
+      status.textContent = "";
+      status.hidden = true;
       status.classList.remove("error");
     }
   }
@@ -258,7 +295,7 @@
   function positionMenu() {
     if (!button || !menu) return;
     const rect = button.getBoundingClientRect();
-    const width = menu.offsetWidth || 224;
+    const width = menu.offsetWidth || 216;
     menu.style.top = `${rect.bottom + 4}px`;
     menu.style.left = `${rect.right - width}px`;
   }
@@ -298,13 +335,7 @@
     preview.preferences = { ...preferences(), ...patch };
     preview.effective = {
       ...(preview.effective && typeof preview.effective === "object" ? preview.effective : {}),
-      themeMode: preview.preferences.themeMode
-        || (syncingEnabled() && typeof preview.effective?.themeMode === "string" ? preview.effective.themeMode : "dark"),
-      fontFamily: preview.preferences.fontFamily
-        || (syncingEnabled() && typeof preview.effective?.fontFamily === "string" ? preview.effective.fontFamily : null),
-      codeFontFamily: syncingEnabled() && typeof preview.effective?.codeFontFamily === "string"
-        ? preview.effective.codeFontFamily
-        : null,
+      ...fallbackEffective(preview),
     };
     applySettings(preview);
   }
@@ -336,12 +367,51 @@
     })();
   }
 
-  function saveFontNow(input) {
-    window.clearTimeout(fontTimer);
-    if (!fontSaveDirty || !currentSettings) return;
-    fontSaveDirty = false;
+  function saveTextPreferenceNow(key, input) {
+    window.clearTimeout(textTimers[key]);
+    textTimers[key] = 0;
+    if (!textSaveDirty[key] || !currentSettings) return;
+    textSaveDirty[key] = false;
     input.value = input.value.trim();
     queuePreferenceSave();
+  }
+
+  function wireTextPreferenceInput(input, key) {
+    input.addEventListener("input", () => {
+      if (!currentSettings) return;
+      previewPreferences({ [key]: input.value.trim() || null });
+      textSaveDirty[key] = true;
+      window.clearTimeout(textTimers[key]);
+      textTimers[key] = window.setTimeout(() => saveTextPreferenceNow(key, input), 650);
+    });
+    input.addEventListener("blur", () => saveTextPreferenceNow(key, input));
+    input.addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        saveTextPreferenceNow(key, input);
+      }
+    });
+  }
+
+  async function syncSettingsNow() {
+    if (!currentSettings || syncInFlight) return;
+    syncInFlight = true;
+    syncMenuValues();
+    setMenuStatus("Syncing…");
+    const response = normalizeResponse(await sendMessage({
+      type: "sync-settings",
+      prefersDark: window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches,
+    }));
+    syncInFlight = false;
+    if (response && response.ok === true) {
+      applySettings(response, { committed: true });
+      void cacheResponse(response);
+      syncMenuValues();
+      setMenuStatus("Synced from BlobUI", false, true);
+    } else {
+      syncMenuValues();
+      setMenuStatus(response && response.error ? String(response.error) : "Could not sync BlobUI settings.", true);
+    }
   }
 
   function createMenu() {
@@ -369,10 +439,16 @@
             </label>
           </div>
           <div class="item blob-pages-setting blob-pages-font-setting">
-            <label class="blob-pages-font-field">
-              <span class="name">Text font</span>
-              <input class="blob-pages-font-input" type="text" maxlength="120" spellcheck="false" autocomplete="off">
-            </label>
+            <span class="name">Text font</span>
+            <input class="blob-pages-font-input" type="text" maxlength="120" spellcheck="false" autocomplete="off" aria-label="Text font">
+          </div>
+          <div class="item blob-pages-setting blob-pages-accent-setting">
+            <span class="name">Accent color</span>
+            <input class="blob-pages-accent-input" type="text" maxlength="128" spellcheck="false" autocomplete="off" aria-label="Accent color">
+          </div>
+          <div class="item blob-pages-setting blob-pages-sync-setting">
+            <span class="name">Sync settings</span>
+            <button class="blob-pages-sync-button" type="button">Sync</button>
           </div>
           <div class="sectionName blob-pages-menu-note" role="status" aria-live="polite" hidden></div>
         </div>
@@ -383,31 +459,18 @@
 
     menuWrap.querySelector(".dimmer").addEventListener("click", () => closeMenu());
     const switchInput = menu.querySelector(".blob-pages-theme-input");
-    const themeRow = menu.querySelector(".blob-pages-theme-setting");
     switchInput.addEventListener("change", () => {
       if (!currentSettings) return;
       previewPreferences({ themeMode: switchInput.checked ? "dark" : "light" });
       queuePreferenceSave();
     });
-    themeRow.addEventListener("click", event => {
-      if (event.target.closest(".blob-pages-switch")) return;
-      switchInput.click();
-    });
 
-    const input = menu.querySelector(".blob-pages-font-input");
-    input.addEventListener("input", () => {
-      if (!currentSettings) return;
-      previewPreferences({ fontFamily: input.value.trim() || null });
-      fontSaveDirty = true;
-      window.clearTimeout(fontTimer);
-      fontTimer = window.setTimeout(() => saveFontNow(input), 650);
-    });
-    input.addEventListener("blur", () => saveFontNow(input));
-    input.addEventListener("keydown", event => {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        saveFontNow(input);
-      }
+    wireTextPreferenceInput(menu.querySelector(".blob-pages-font-input"), "fontFamily");
+    wireTextPreferenceInput(menu.querySelector(".blob-pages-accent-input"), "accentColor");
+    menu.querySelector(".blob-pages-sync-button").addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      void syncSettingsNow();
     });
   }
 
@@ -460,6 +523,36 @@
     queuePageSync();
   }
 
+  function safeAccentValue(value) {
+    const accent = String(value || "").trim();
+    if (!accent || accent.length > 128 || /[;{}<>]/.test(accent)) return null;
+    return accent;
+  }
+
+  function accentSettingsCss(settings) {
+    const effective = settings.effective && typeof settings.effective === "object" ? settings.effective : {};
+    const accent = safeAccentValue(effective.accentColor);
+    if (!accent) return "";
+    const control = settings.includeSelections === false
+      ? ""
+      : "\n  --color-control-accent: var(--color-blob-accent);";
+    return `\n:root, html, html.themeDark {\n  --color-blob-accent: ${accent};${control}\n}\n`;
+  }
+
+  function selectedBaseThemeCss(settings) {
+    const effective = settings.effective && typeof settings.effective === "object" ? settings.effective : {};
+    const mode = effective.themeMode === "light" ? "light" : "dark";
+    const scope = ["light", "dark"].includes(settings.themeScope) ? settings.themeScope : "both";
+    const syncedCss = typeof settings.themeCss === "string" ? settings.themeCss : "";
+    const fallbackCss = typeof settings.fallbackThemeCss === "string" ? settings.fallbackThemeCss : "";
+    const useSynced = scope === "both" || scope === mode;
+    return useSynced || !fallbackCss ? syncedCss : fallbackCss;
+  }
+
+  function renderedThemeCss(settings) {
+    return `${selectedBaseThemeCss(settings)}${accentSettingsCss(settings)}`;
+  }
+
   function removePresentation() {
     active = false;
     currentSettings = null;
@@ -498,7 +591,7 @@
     document.documentElement.classList.add("blob-pages-theme");
     document.documentElement.classList.toggle("blob-pages-dark", dark);
     document.documentElement.classList.toggle("blob-pages-light", !dark);
-    document.documentElement.classList.toggle("blob-pages-synced", syncingEnabled());
+    document.documentElement.classList.toggle("blob-pages-synced", response.hasSynced === true);
     document.documentElement.classList.toggle("themeDark", dark);
     document.documentElement.style.setProperty("color-scheme", dark ? "dark" : "light");
     if (typeof effective.fontFamily === "string" && effective.fontFamily.trim()) {
@@ -513,7 +606,7 @@
     }
 
     const style = styleElement();
-    style.textContent = prioritizeCustomProperties(typeof response.themeCss === "string" ? response.themeCss : "");
+    style.textContent = prioritizeCustomProperties(renderedThemeCss(response));
     moveThemeStyleToEnd();
     watchHead();
     watchPage();

@@ -59,6 +59,12 @@
         command: "save_preferences",
         preferences: message.overrides && typeof message.overrides === "object" ? message.overrides : {},
       };
+    } else if (message.type === "sync-settings") {
+      request = {
+        ...base,
+        command: "sync_settings",
+        prefersDark: message.prefersDark === true,
+      };
     } else if (message.type === "ping") {
       request = { ...base, command: "ping" };
     }

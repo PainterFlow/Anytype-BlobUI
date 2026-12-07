@@ -24,8 +24,8 @@ html.blob-pages-dark .bgColor-teal { background: rgba(32, 200, 184, 0.18) !impor
 html.blob-pages-dark .bgColor-lime { background: rgba(78, 204, 78, 0.18) !important; }
 html.blob-pages-dark markuphighlight { background: rgba(64, 184, 245, 0.28) !important; }
 
-html.blob-pages-synced .block.blockText .marker.check svg rect[fill="#2AA7EE"],
-html.blob-pages-synced .block.blockText .marker.check svg rect[fill="#2aa7ee"] {
+html.blob-pages-theme .block.blockText .marker.check svg rect[fill="#2AA7EE"],
+html.blob-pages-theme .block.blockText .marker.check svg rect[fill="#2aa7ee"] {
   fill: var(--color-control-accent) !important;
 }
 
@@ -86,7 +86,7 @@ html .menus .blob-pages-menu-wrap .dimmer {
 
 html .menus .blob-pages-menu-wrap .menu {
   z-index: 1;
-  width: var(--menu-width-common, 224px);
+  width: var(--menu-width-common, 216px);
   position: fixed;
   overflow: hidden;
   border: 0;
@@ -99,9 +99,9 @@ html .menus .blob-pages-menu-wrap .menu {
   text-align: left;
   transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
   backface-visibility: hidden;
-  font-size: var(--font-size-common, 14px);
-  line-height: var(--line-height-common, 22px);
-  letter-spacing: var(--letter-spacing-common, -0.12px);
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: -0.08px;
 }
 
 html .menus .blob-pages-menu-wrap.show .menu {
@@ -110,30 +110,30 @@ html .menus .blob-pages-menu-wrap.show .menu {
 }
 
 html .menus .blob-pages-menu .content {
-  max-height: 368px;
-  padding: 8px 0;
+  max-height: 320px;
+  padding: 6px 0;
   overflow-x: hidden;
   overflow-y: auto;
   border-radius: inherit;
 }
 
 html .menus .blob-pages-menu .sectionName {
-  padding: 5px 14px;
+  padding: 3px 12px;
   color: var(--color-text-secondary);
-  font-size: var(--font-size-small, 12px);
+  font-size: 11px;
   font-weight: 500;
-  line-height: var(--line-height-small, 18px);
-  letter-spacing: var(--letter-spacing-small, 0);
+  line-height: 16px;
+  letter-spacing: 0;
 }
 
 html .menus .blob-pages-menu .item {
   width: 100%;
-  padding: 4px 14px;
+  padding: 3px 12px;
   position: relative;
   display: block;
   color: var(--color-text-primary);
-  font-size: var(--font-size-common, 14px);
-  line-height: 20px;
+  font-size: 12px;
+  line-height: 18px;
   background: var(--color-bg-primary);
 }
 
@@ -149,46 +149,35 @@ html .menus .blob-pages-menu .item::before {
   pointer-events: none;
 }
 
-html .menus .blob-pages-menu .blob-pages-theme-setting:hover::before {
-  background: var(--color-shape-highlight-medium) !important;
-}
-
 html .menus .blob-pages-menu .blob-pages-setting {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 28px;
+  gap: 8px;
+  min-height: 24px;
   box-sizing: border-box;
+  cursor: default;
 }
 
 html .menus .blob-pages-menu .blob-pages-setting > .name,
-html .menus .blob-pages-menu .blob-pages-font-field,
-html .menus .blob-pages-menu .blob-pages-switch {
+html .menus .blob-pages-menu .blob-pages-switch,
+html .menus .blob-pages-menu .blob-pages-sync-button {
   position: relative;
   z-index: 2;
 }
 
-html .menus .blob-pages-menu .blob-pages-font-setting {
-  display: block;
-  cursor: default;
-}
-
-html .menus .blob-pages-menu .blob-pages-font-field {
-  display: block;
-  width: 100%;
-}
-
-html .menus .blob-pages-menu .blob-pages-font-field .name {
-  display: block;
-  margin: 0 0 5px;
-  line-height: 20px;
+html .menus .blob-pages-menu .blob-pages-setting > .name {
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 html .menus .blob-pages-menu .blob-pages-switch {
-  width: 40px;
-  height: 24px;
-  flex: 0 0 40px;
+  width: 32px;
+  height: 18px;
+  flex: 0 0 32px;
   display: block;
 }
 
@@ -196,8 +185,8 @@ html .menus .blob-pages-menu .blob-pages-switch input {
   position: absolute;
   inset: 0;
   z-index: 2;
-  width: 40px;
-  height: 24px;
+  width: 32px;
+  height: 18px;
   margin: 0;
   opacity: 0;
   cursor: pointer;
@@ -206,7 +195,7 @@ html .menus .blob-pages-menu .blob-pages-switch input {
 html .menus .blob-pages-menu .blob-pages-switch-track {
   position: absolute;
   inset: 0;
-  border-radius: 24px;
+  border-radius: 18px;
   background: var(--color-control-inactive);
   transition: background 0.15s ease;
   pointer-events: none;
@@ -217,8 +206,8 @@ html .menus .blob-pages-menu .blob-pages-switch-track::after {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 20px;
-  height: 20px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: var(--color-control-bg);
   transition: transform 0.15s ease;
@@ -229,7 +218,7 @@ html .menus .blob-pages-menu .blob-pages-switch input:checked + .blob-pages-swit
 }
 
 html .menus .blob-pages-menu .blob-pages-switch input:checked + .blob-pages-switch-track::after {
-  transform: translateX(16px);
+  transform: translateX(14px);
 }
 
 html .menus .blob-pages-menu .blob-pages-switch input:disabled {
@@ -240,42 +229,85 @@ html .menus .blob-pages-menu .blob-pages-switch input:disabled + .blob-pages-swi
   opacity: 0.4;
 }
 
-html .menus .blob-pages-menu .blob-pages-font-input {
+html .menus .blob-pages-menu .blob-pages-font-input,
+html .menus .blob-pages-menu .blob-pages-accent-input {
   box-sizing: border-box;
-  width: 100%;
-  height: 48px;
-  margin: 0 0 4px;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
   border: 0;
-  border-radius: 18px;
+  border-radius: 8px;
   corner-shape: squircle;
-  padding: 0 14px;
+  padding: 0 8px;
   outline: none;
   background: var(--color-shape-highlight-medium);
   color: var(--color-text-primary);
   font-family: inherit;
-  font-size: 14px;
-  line-height: 20px;
-  letter-spacing: -0.12px;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: -0.08px;
   user-select: text;
 }
 
+html .menus .blob-pages-menu .blob-pages-font-input,
+html .menus .blob-pages-menu .blob-pages-accent-input,
+html .menus .blob-pages-menu .blob-pages-sync-button {
+  position: relative;
+  z-index: 2;
+}
+
 html .menus .blob-pages-menu .blob-pages-font-input:hover,
-html .menus .blob-pages-menu .blob-pages-font-input:focus {
+html .menus .blob-pages-menu .blob-pages-font-input:focus,
+html .menus .blob-pages-menu .blob-pages-accent-input:hover,
+html .menus .blob-pages-menu .blob-pages-accent-input:focus,
+html .menus .blob-pages-menu .blob-pages-sync-button:hover,
+html .menus .blob-pages-menu .blob-pages-sync-button:focus {
   background: var(--color-shape-highlight-dark);
 }
 
-html .menus .blob-pages-menu .blob-pages-font-input:focus-visible {
+html .menus .blob-pages-menu .blob-pages-font-input:focus-visible,
+html .menus .blob-pages-menu .blob-pages-accent-input:focus-visible,
+html .menus .blob-pages-menu .blob-pages-sync-button:focus-visible {
   outline: none;
 }
 
-html .menus .blob-pages-menu .blob-pages-font-input::placeholder {
+html .menus .blob-pages-menu .blob-pages-font-input::placeholder,
+html .menus .blob-pages-menu .blob-pages-accent-input::placeholder {
   color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-html .menus .blob-pages-menu .blob-pages-font-input:disabled {
+html .menus .blob-pages-menu .blob-pages-font-input:disabled,
+html .menus .blob-pages-menu .blob-pages-accent-input:disabled {
   opacity: 0.55;
   cursor: default;
   user-select: none;
+}
+
+html .menus .blob-pages-menu .blob-pages-sync-button {
+  appearance: none;
+  height: 24px;
+  min-width: 52px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  corner-shape: squircle;
+  padding: 0 10px;
+  background: var(--color-shape-highlight-medium);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: -0.08px;
+  cursor: pointer;
+}
+
+html .menus .blob-pages-menu .blob-pages-sync-button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 html .menus .blob-pages-menu .blob-pages-menu-note.error {
