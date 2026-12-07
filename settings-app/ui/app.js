@@ -450,7 +450,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   const nativeService = createNativeService({
     tauri,
-    onMetadataError: (message, error) => addLog(message, "error", error),
+    onMetadataError: (message, error, level = "error") => addLog(message, level === "warning" ? "warning" : "error", error),
   });
   const invoke = nativeService.invoke;
   const metadataPending = nativeService.metadataPending;

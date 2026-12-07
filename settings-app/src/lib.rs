@@ -20,6 +20,8 @@ mod anyblob_mentions;
 mod api;
 mod autostart;
 mod backup;
+mod blob_bookmarks;
+mod blob_bookmarks_host;
 pub mod blob_pages;
 mod calculator;
 mod calendar;
@@ -3369,6 +3371,8 @@ pub fn app_main() {
             anyblob::configure_anyblob,
             blob_pages::blob_pages_status,
             blob_pages::configure_blob_pages,
+            blob_pages::configure_blob_pages_bookmarks,
+            blob_pages::discover_blob_pages_bookmark_spaces,
             blob_pages::blob_pages_integration_status,
             blob_pages::blob_pages_install_info,
             blob_pages::reveal_blob_pages_extension,

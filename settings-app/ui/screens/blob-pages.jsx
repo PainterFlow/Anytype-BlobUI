@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clearStaleSaveStatus, normalizeIntegrationStatus } from "../anyblob-status.js";
 import { IntegrationStatusCheck } from "../shared/integration-status-check.jsx";
-import { Button, SettingsGroup, SettingsHeading, SettingsSection, Switch } from "../shared/settings-controls.jsx";
+import { Button, SettingsGroup, SettingsHeading, SettingsRow, SettingsSection, Switch } from "../shared/settings-controls.jsx";
+import { SearchSelectPicker, SelectPicker } from "../shared/select-picker.jsx";
 import { SettingsDialog } from "../shared/settings-dialog.jsx";
 import { useControllers } from "../state/controllers-context.jsx";
 
@@ -47,6 +48,10 @@ export function BlobPagesIntegration() {
   }, [api]);
   useEffect(() => controllers.appReload?.register(refresh), [api]);
   useEffect(() => {
+    if (!api || !draft.enabled || !draft.bookmarkEnabled) return;
+    void draftController.loadSpaces?.();
+  }, [api, draft.enabled, draft.bookmarkEnabled]);
+  useEffect(() => {
     if (draft.enabled && integrationStatus.connection === "disconnected") setGuideOpen(true);
   }, [draft.enabled, integrationStatus.connection]);
 
@@ -60,6 +65,35 @@ export function BlobPagesIntegration() {
         checked={draft.enabled} disabled={draft.locked} onChange={enabled => draftController.change({ enabled })} />
       <IntegrationStatusCheck label="Blob Pages Status" status={integrationStatus.connection}
         version={integrationStatus.version} latestVersion={integrationStatus.latestVersion} />
+      </SettingsGroup>
+    </SettingsSection>
+    <SettingsSection aria-labelledby="blob-pages-bookmark-heading">
+      <SettingsHeading id="blob-pages-bookmark-heading" title="Bookmark" />
+      <SettingsGroup className="settings-list blob-pages-bookmark-settings">
+        <Switch id="enable-bookmark-sync" label="Enable bookmark syncing" className="native-accent-control settings-row"
+          checked={draft.bookmarkEnabled} disabled={draft.locked || !draft.enabled}
+          onChange={bookmarkEnabled => draftController.change({ bookmarkEnabled })} />
+        <SettingsRow className="native-accent-control settings-row" label="Syncing Way">
+          <SelectPicker id="bookmark-sync-direction" label="Syncing Way" value={draft.bookmarkDirection}
+            disabled={draft.locked || !draft.enabled || !draft.bookmarkEnabled}
+            options={[
+              { value: "both", label: "Both Way" },
+              { value: "browserToAnytype", label: "Browser to Anytype" },
+              { value: "anytypeToBrowser", label: "Anytype to Browser" },
+            ]}
+            onChange={bookmarkDirection => draftController.change({ bookmarkDirection })} fixed />
+        </SettingsRow>
+        <SettingsRow className="native-accent-control settings-row" label="Default Space">
+          <SearchSelectPicker id="bookmark-sync-space" label="Default Space" value={draft.bookmarkSpaceId}
+            disabled={draft.locked || !draft.enabled || !draft.bookmarkEnabled || !draft.bookmarkSpaces.length}
+            options={(draft.bookmarkSpaceId && !draft.bookmarkSpaces.some(space => space.id === draft.bookmarkSpaceId)
+              ? [{ id: draft.bookmarkSpaceId, name: "Selected space" }, ...draft.bookmarkSpaces]
+              : draft.bookmarkSpaces).map(space => ({ value: space.id, label: space.name || "Untitled space" }))}
+            caption={draft.bookmarkSpaces.find(space => space.id === draft.bookmarkSpaceId)?.name || (draft.bookmarkSpaceId ? "Selected space" : "")}
+            placeholder="Search spaces" emptyMessage={draft.bookmarkSpacesError ? "Spaces could not be loaded." : "No spaces with bookmarks found."}
+            rootClassName="bookmark-space-picker" menuClassName="bookmark-space-picker-menu"
+            onChange={bookmarkSpaceId => draftController.change({ bookmarkSpaceId })} />
+        </SettingsRow>
       </SettingsGroup>
     </SettingsSection>
     <p className="input-hint" role="status" id="blob-pages-integration-status">{status}</p>

@@ -1,3 +1,4 @@
+use crate::blob_bookmarks as bookmark_sync;
 use serde_json::{json, Map, Value};
 use std::fs;
 use std::io::{Read, Write};
@@ -6,8 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const HOST_NAME: &str = "com.blobui.blobpages";
 pub const HOST_EXECUTABLE: &str = "bin/blob-pages-host.exe";
-const MAX_MESSAGE_BYTES: usize = 256 * 1024;
-const FORMAT_VERSION: u64 = 3;
+const MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
+const FORMAT_VERSION: u64 = 4;
 const SYNCED_FORMAT_VERSION: u64 = 1;
 
 fn blob_pages_directory(settings_root: &Path) -> PathBuf {
@@ -50,6 +51,8 @@ pub fn read_settings(settings_root: &Path) -> Result<Value, String> {
 
     let preferences = normalize_preferences(object.get("preferences"))?;
     object.insert("preferences".into(), Value::Object(preferences));
+    let bookmarks = normalize_bookmark_settings(object.get("bookmarks"))?;
+    object.insert("bookmarks".into(), Value::Object(bookmarks));
 
     if existed && legacy_version < FORMAT_VERSION {
         write_json(&path, &Value::Object(object.clone()))?;
@@ -105,6 +108,49 @@ fn normalize_preferences(value: Option<&Value>) -> Result<Map<String, Value>, St
     Ok(preferences)
 }
 
+fn normalize_bookmark_settings(value: Option<&Value>) -> Result<Map<String, Value>, String> {
+    let source = value.and_then(Value::as_object).cloned().unwrap_or_default();
+    let enabled = source.get("enabled").and_then(Value::as_bool).unwrap_or(false);
+    let direction = source.get("direction").and_then(Value::as_str).unwrap_or(bookmark_sync::DIRECTION_ANYTYPE_TO_BROWSER);
+    if !bookmark_sync::valid_direction(direction) {
+        return Err("The Blob-Pages bookmark sync direction is invalid.".into());
+    }
+    let space_id = source.get("spaceId").and_then(Value::as_str).map(str::trim).filter(|id| !id.is_empty()).map(str::to_string);
+    let mut bookmarks = Map::new();
+    bookmarks.insert("enabled".into(), json!(enabled));
+    bookmarks.insert("direction".into(), json!(direction));
+    bookmarks.insert("spaceId".into(), space_id.map(Value::String).unwrap_or(Value::Null));
+    Ok(bookmarks)
+}
+
+pub fn configure_bookmarks_at(settings_root: &Path, patch: &Value) -> Result<Value, String> {
+    let patch_object = patch.as_object().ok_or("Blob-Pages bookmark settings must be a JSON object.")?;
+    let mut settings = read_settings(settings_root)?;
+    let mut bookmarks = settings["bookmarks"].as_object().cloned().unwrap_or_default();
+    if let Some(value) = patch_object.get("enabled") {
+        bookmarks.insert("enabled".into(), json!(value.as_bool().ok_or("The bookmark sync enabled setting must be boolean.")?));
+    }
+    if let Some(value) = patch_object.get("direction") {
+        let direction = value.as_str().ok_or("The bookmark sync direction must be a string.")?;
+        if !bookmark_sync::valid_direction(direction) { return Err("The bookmark sync direction is invalid.".into()); }
+        bookmarks.insert("direction".into(), json!(direction));
+    }
+    if let Some(value) = patch_object.get("spaceId") {
+        if value.is_null() {
+            bookmarks.insert("spaceId".into(), Value::Null);
+        } else {
+            let space = value.as_str().ok_or("The bookmark sync space must be a string or null.")?.trim();
+            if space.is_empty() || space.len() > 512 || space.chars().any(char::is_control) { return Err("The bookmark sync space is invalid.".into()); }
+            bookmarks.insert("spaceId".into(), json!(space));
+        }
+    }
+    settings["bookmarks"] = Value::Object(bookmarks);
+    settings["formatVersion"] = json!(FORMAT_VERSION);
+    settings["revision"] = json!(revision());
+    write_json(&blob_pages_directory(settings_root).join("settings.json"), &settings)?;
+    Ok(settings)
+}
+
 fn revision() -> String {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_nanos()).unwrap_or(0);
     format!("{nanos:x}-{}", std::process::id())
@@ -136,7 +182,8 @@ fn client_state(settings_root: &Path, request: &Value) {
     let version = request.get("extensionVersion").and_then(Value::as_str).unwrap_or("unknown");
     if browser.len() > 32 || version.len() > 32 { return; }
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0);
-    let value = json!({"formatVersion":1,"browser":browser,"extensionVersion":version,"lastSeenAt":now});
+    let bookmark_permission = request.get("browserPermission").and_then(Value::as_bool);
+    let value = json!({"formatVersion":1,"browser":browser,"extensionVersion":version,"lastSeenAt":now,"bookmarkPermission":bookmark_permission});
     let _ = write_json(&blob_pages_directory(settings_root).join("client-state.json"), &value);
 }
 
@@ -208,6 +255,10 @@ fn capture_synced_settings(settings_root: &Path, install: &Path, request: &Value
 
 fn write_settings_at(settings_root: &Path, settings: &Value) -> Result<(), String> {
     write_json(&blob_pages_directory(settings_root).join("settings.json"), settings)
+}
+
+pub(crate) fn write_settings_public(settings_root: &Path, settings: &Value) -> Result<(), String> {
+    write_settings_at(settings_root, settings)
 }
 
 pub fn sync_settings_at(settings_root: &Path, install: &Path, request: &Value) -> Result<Value, String> {
@@ -332,6 +383,14 @@ fn handle(request: &Value) -> Value {
                 save_preferences_at(&root, request.get("overrides").unwrap_or(&Value::Null))?;
                 response(&root, &install, request)
             }
+            "sync_bookmarks" => {
+                client_state(&root, request);
+                crate::blob_bookmarks_host::sync_bookmarks_at(&root, &install, request)
+            }
+            "complete_bookmark_sync" => {
+                client_state(&root, request);
+                crate::blob_bookmarks_host::complete_bookmarks_at(&root, request)
+            }
             _ => Err("Unsupported Blob-Pages host command.".into()),
         }
     })();
@@ -444,6 +503,22 @@ pub fn integration_status_at(app: &Path) -> Result<Value, String> {
     let runtime_metadata = runtime_metadata();
     let connected = client.get("lastSeenAt").and_then(Value::as_u64).is_some();
     let status = if !installed { "notInstalled" } else if !enabled { "disabled" } else if connected { "connected" } else { "disconnected" };
+    let sync_state = bookmark_sync::load_state(app);
+    let bookmark_sync_enabled = enabled && settings.pointer("/bookmarks/enabled").and_then(Value::as_bool) == Some(true);
+    let mut errors: Vec<Value> = if bookmark_sync_enabled {
+        sync_state.warnings.iter().map(|warning| json!({
+            "error": warning.get("message").cloned().unwrap_or(Value::Null),
+            "level": "warning",
+            "at": warning.get("at").cloned().unwrap_or(Value::Null),
+        })).collect()
+    } else {
+        Vec::new()
+    };
+    if bookmark_sync_enabled
+        && client.get("bookmarkPermission") == Some(&Value::Bool(false))
+        && !errors.iter().any(|error| error.get("error").and_then(Value::as_str).is_some_and(|message| message.contains("browser bookmark permission"))) {
+        errors.push(json!({"error":"Bookmark syncing requires browser bookmark permission in the Blob-Pages extension.","level":"warning"}));
+    }
     Ok(json!({
         "installed": installed,
         "enabled": enabled,
@@ -454,7 +529,7 @@ pub fn integration_status_at(app: &Path) -> Result<Value, String> {
         "updateAvailable": false,
         "connection": status,
         "browser": client.get("browser").cloned().unwrap_or(Value::Null),
-        "errors": [],
+        "errors": errors,
     }))
 }
 
@@ -476,6 +551,23 @@ pub async fn configure_blob_pages(enabled: bool, _sync_settings: Option<bool>) -
         let _guard = crate::wait_save_guard("Wait for the current save before changing Blob-Pages.")?;
         let install = crate::resolve_install_directory(&crate::app_data_directory())?;
         configure_at(&crate::settings_root_for_install(&install)?, enabled)
+    }).await
+}
+
+#[tauri::command]
+pub async fn configure_blob_pages_bookmarks(settings: Value) -> Result<Value, String> {
+    blocking(move || {
+        let _guard = crate::wait_save_guard("Wait for the current save before changing Blob-Pages bookmark syncing.")?;
+        let install = crate::resolve_install_directory(&crate::app_data_directory())?;
+        configure_bookmarks_at(&crate::settings_root_for_install(&install)?, &settings)
+    }).await
+}
+
+#[tauri::command]
+pub async fn discover_blob_pages_bookmark_spaces() -> Result<Value, String> {
+    blocking(|| {
+        let install = crate::resolve_install_directory(&crate::app_data_directory())?;
+        crate::blob_bookmarks_host::discover_spaces_at(&crate::settings_root_for_install(&install)?, &install)
     }).await
 }
 
@@ -575,6 +667,25 @@ mod tests {
         assert_eq!(read_settings(&root).unwrap()["preferences"]["accentColor"], "#ABC");
         assert!(save_preferences_at(&root, &json!({"accentColor":"white"})).is_err());
         assert!(save_preferences_at(&root, &json!({"fontFamily":"bad;font"})).is_err());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn bookmark_settings_validate_and_persist_without_replacing_blob_pages_settings() {
+        let root = fixture("bookmark-settings");
+        write_settings_file(&root, json!({"formatVersion":3,"enabled":true,"future":7}));
+        let saved = configure_bookmarks_at(&root, &json!({
+            "enabled": true,
+            "direction": "both",
+            "spaceId": " space-one ",
+        })).unwrap();
+        assert_eq!(saved["enabled"], true);
+        assert_eq!(saved["future"], 7);
+        assert_eq!(saved["bookmarks"]["enabled"], true);
+        assert_eq!(saved["bookmarks"]["direction"], "both");
+        assert_eq!(saved["bookmarks"]["spaceId"], "space-one");
+        assert!(configure_bookmarks_at(&root, &json!({"enabled":true,"direction":"sideways"})).is_err());
+        assert!(configure_bookmarks_at(&root, &json!({"enabled":"yes"})).is_err());
         let _ = fs::remove_dir_all(root);
     }
 

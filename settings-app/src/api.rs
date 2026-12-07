@@ -162,7 +162,7 @@ pub(crate) fn property_value(raw: &Value) -> Result<Option<Value>, String> {
     Err("The 'Calendar Color' property value has no supported typed value.".into())
 }
 
-fn paged(api_key: &str, ip: &str, port: u16, method: &str, path: &str, body: Option<&Value>) -> Result<Vec<Value>, String> {
+pub(crate) fn paged(api_key: &str, ip: &str, port: u16, method: &str, path: &str, body: Option<&Value>) -> Result<Vec<Value>, String> {
     let mut offset = 0usize;
     let mut all = Vec::new();
     loop {

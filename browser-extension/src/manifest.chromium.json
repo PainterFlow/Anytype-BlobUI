@@ -5,7 +5,7 @@
   "description": "Applies BlobUI themes and settings to public Anytype pages.",
   "version": "@BLOB_PAGES_VERSION@",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAneKVKcwVsi9B3aqjjbqN4DcnV1jsf4MJ+kj/4D0e/P9GjmAlfSxAjjPrqWfRz01v6VCPn6GSvkDqg/oTxx5IEHNebrXuGDKcpD7L7MwQbb+p2+BCjxUjwBw55tJb6woSOcNmAa/orBDaEMesCe00feHD5H9fDleiq4OeQu8MlmYE39ef3ri/SvX6T31NknZPGdkuVmqmdY0Q5II7+eh25YsL7mhrem5AdItUQBHJ235/zNljw+ooOxU7FRbQQp4O+6kBAvijslW5kLn13hI3CEJp3haYOJ7M/vH5nJOCa0o6/tecTFdeGcWhFLF7B4F6O6eFuxLBzCGSWRszeJGn5QIDAQAB",
-  "permissions": ["storage", "nativeMessaging"],
+  "permissions": ["storage", "nativeMessaging", "bookmarks", "alarms"],
   "background": {
     "service_worker": "background.js"
   },
