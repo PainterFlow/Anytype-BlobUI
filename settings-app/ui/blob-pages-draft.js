@@ -1,8 +1,8 @@
 export function createBlobPagesDraft() {
   let api, baseline = null, pending = null;
-  let snapshot = { loaded: false, locked: true, enabled: false };
+  let snapshot = { loaded: false, locked: true, enabled: false, syncSettings: true };
   const listeners = new Set();
-  const values = () => ({ enabled: snapshot.enabled });
+  const values = () => ({ enabled: snapshot.enabled, syncSettings: snapshot.syncSettings });
   const publish = patch => { snapshot = { ...snapshot, ...patch }; listeners.forEach(listener => listener()); };
   const dirty = () => baseline !== null && JSON.stringify(values()) !== JSON.stringify(baseline);
   const commit = patch => { baseline = { ...baseline, ...patch }; publish(patch); api?.onChange(); };
@@ -20,7 +20,10 @@ export function createBlobPagesDraft() {
       pending = (async () => {
         const integration = await api.invoke("blob_pages_status");
         if (!baseline || !dirty()) {
-          baseline = { enabled: integration.enabled === true };
+          baseline = {
+            enabled: integration.enabled === true,
+            syncSettings: integration.syncSettings !== false,
+          };
           publish({ ...baseline, loaded: true });
         }
         return integration;
@@ -30,9 +33,9 @@ export function createBlobPagesDraft() {
     async save() {
       if (!baseline) return;
       const next = values();
-      if (next.enabled !== baseline.enabled) {
-        await api.invoke("configure_blob_pages", { enabled: next.enabled });
-        commit({ enabled: next.enabled });
+      if (next.enabled !== baseline.enabled || next.syncSettings !== baseline.syncSettings) {
+        await api.invoke("configure_blob_pages", { enabled: next.enabled, syncSettings: next.syncSettings });
+        commit(next);
       }
     },
   };

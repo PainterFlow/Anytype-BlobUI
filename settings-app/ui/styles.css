@@ -120,6 +120,7 @@ button:focus-visible, input:focus-visible { outline: none; }
 .section-heading h2 { margin: 0; font-size: 16px; line-height: 24px; letter-spacing: -.2px; font-weight: 600; }
 .section-heading p { margin: 10px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 22px; }
 .settings-list, .font-fields { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; corner-shape: squircle; }
+.blob-pages-sync-settings { margin-top: 18px; }
 .custom-theme-list { overflow: visible; border-radius: 10px; corner-shape: squircle; }
 .settings-row { padding: 14px 16px; font-size: 16px; line-height: 24px; letter-spacing: -.2px; }
 .settings-page[hidden] { display: none; }
