@@ -169,9 +169,49 @@ jobs:
             }
           } finally { $archive.Dispose() }
           Copy-Item -LiteralPath settings-app/markdowns/changelogs.md -Destination dist/changelogs.md -Force
-          foreach ($name in @('blob-pages-chromium.zip', 'blob-pages-firefox.zip')) {
+          function Read-ZipJsonEntry {
+            param(
+              [Parameter(Mandatory)][System.IO.Compression.ZipArchive]$Archive,
+              [Parameter(Mandatory)][string]$EntryName,
+              [Parameter(Mandatory)][string]$ArchivePath
+            )
+            $entry = $Archive.GetEntry($EntryName)
+            if ($null -eq $entry) { throw "The Blob-Pages ZIP $ArchivePath is missing $EntryName." }
+            $stream = $entry.Open()
+            try {
+              $reader = [System.IO.StreamReader]::new($stream)
+              try { return ($reader.ReadToEnd() | ConvertFrom-Json) }
+              finally { $reader.Dispose() }
+            } finally { $stream.Dispose() }
+          }
+          $blobPagesVersion = Get-Content -LiteralPath browser-extension/version.json -Raw | ConvertFrom-Json
+          if ($blobPagesVersion.formatVersion -ne 1 -or $blobPagesVersion.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+            throw 'browser-extension/version.json must contain formatVersion 1 and an X.Y.Z version.'
+          }
+          foreach ($target in @('chromium', 'firefox')) {
+            $name = "blob-pages-$target.zip"
             $path = Join-Path 'dist' $name
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "The Blob-Pages build did not create $path." }
+            $extensionArchive = [IO.Compression.ZipFile]::OpenRead($path)
+            try {
+              foreach ($entryName in @('manifest.json', 'background.js', 'content.js', 'content.css', 'icons/icon.png', 'blob-pages-install-metadata.json')) {
+                if (@($extensionArchive.Entries | Where-Object { $_.FullName -ceq $entryName }).Count -ne 1) {
+                  throw "The $target Blob-Pages ZIP is missing $entryName."
+                }
+              }
+              $manifest = Read-ZipJsonEntry -Archive $extensionArchive -EntryName 'manifest.json' -ArchivePath $path
+              $installMetadata = Read-ZipJsonEntry -Archive $extensionArchive -EntryName 'blob-pages-install-metadata.json' -ArchivePath $path
+            } finally { $extensionArchive.Dispose() }
+            if ($manifest.manifest_version -ne 3) { throw "The $target Blob-Pages manifest must use Manifest V3." }
+            if ($manifest.version -cne $blobPagesVersion.version -or $installMetadata.version -cne $blobPagesVersion.version) {
+              throw "The $target Blob-Pages ZIP does not match browser-extension/version.json."
+            }
+            if ($target -eq 'chromium' -and -not ($manifest.key -is [string] -and $manifest.key.Length -gt 300)) {
+              throw 'The Chromium Blob-Pages manifest must contain its stable key.'
+            }
+            if ($target -eq 'firefox' -and $manifest.browser_specific_settings.gecko.id -cne 'blob-pages@blobui') {
+              throw 'The Firefox Blob-Pages manifest has an unexpected Gecko ID.'
+            }
             $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
             [IO.File]::WriteAllText("$path.sha256", "$hash  $name`n", [Text.UTF8Encoding]::new($false))
           }
@@ -216,6 +256,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          for asset in blob-pages-chromium.zip blob-pages-firefox.zip; do
+            test -s "dist/$asset"
+            (cd dist && sha256sum --check "$asset.sha256")
+          done
           if [[ "$RELEASE_CHANNEL" == dev ]]; then
             title="BlobUI Dev $RELEASE_VERSION"
             prerelease_args=(--prerelease --latest=false)
