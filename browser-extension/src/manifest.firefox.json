@@ -2,14 +2,20 @@
   "manifest_version": 3,
   "name": "Blob-Pages",
   "short_name": "Blob-Pages",
-  "description": "Applies BlobUI themes and settings to public Anytype pages.",
+  "description": "Applies BlobUI themes to public Anytype pages and optionally syncs bookmarks with Anytype.",
   "version": "@BLOB_PAGES_VERSION@",
   "browser_specific_settings": {
     "gecko": {
       "id": "blob-pages@blobui",
-      "strict_min_version": "109.0"
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["none"],
+        "optional": ["bookmarksInfo", "technicalAndInteraction"]
+      }
     }
   },
+  "incognito": "not_allowed",
+  "options_ui": { "page": "firefox-consent.html", "open_in_tab": true },
   "permissions": ["storage", "nativeMessaging", "bookmarks", "alarms"],
   "background": {
     "scripts": ["background.js"]

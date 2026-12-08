@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blob-Pages data sharing</title>
+<style>html { color-scheme: light dark; } body { max-width: 46rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui; } section { margin: 2rem 0; } button { font: inherit; margin-right: .5rem; } </style>
+</head>
+<body><main>
+<h1>Blob-Pages data sharing</h1>
+<p>Choose what Firefox can send to the BlobUI desktop app on your computer. You can change these choices at any time.</p>
+<section><h2>Bookmark sync</h2>
+<p>With bookmark sync enabled in BlobUI, Firefox shares bookmark titles, URLs, and IDs with BlobUI so it can sync them to the Anytype space you select. Without this permission, the extension does not read or send your Firefox bookmarks.</p>
+<button type="button" data-permission="bookmarksInfo" disabled>Choose bookmark sharing</button>
+<p id="bookmarksInfo-status" role="status"></p></section>
+<section><h2>Theme settings sharing</h2>
+<p>Firefox can share theme preferences and browser or extension version information with BlobUI to save settings and show connection details. You can still load themes from BlobUI without granting this permission.</p>
+<button type="button" data-permission="technicalAndInteraction" disabled>Choose settings sharing</button>
+<p id="technicalAndInteraction-status" role="status"></p></section>
+<script src="firefox-consent.js"></script>
+</main></body></html>
