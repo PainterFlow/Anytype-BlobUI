@@ -97,6 +97,13 @@ test('Anyblob settings omit local project controls and open the setup guide in a
     await page.waitForFunction(previous=>calls.filter(name=>name==='anyblob_integration_status').length>previous,statusChecks);
     await page.waitForFunction(()=>document.querySelector('.integration-status-value')?.textContent.includes('Connected'));
     assert.match(await statusRow.textContent(),/0\.3\.15 → 1\.4\.0·Connected/,'Ctrl+R rechecks the saved connection and update state.');
+    const connectedColors=await statusRow.evaluate(row=>({
+      connected:getComputedStyle(row.querySelector('.integration-status-connected')).color,
+      latest:getComputedStyle(row.querySelector('.integration-status-latest-version')).color,
+      base:getComputedStyle(row.querySelector('.integration-status-version')).color,
+    }));
+    assert.equal(connectedColors.connected,connectedColors.latest,'Connected uses the same green status highlight as an available update.');
+    assert.notEqual(connectedColors.connected,connectedColors.base,'Connected no longer uses the secondary version text color.');
 
     await page.evaluate(()=>{window.integrationConnection='disconnected';});
     statusChecks=await page.evaluate(()=>calls.filter(name=>name==='anyblob_integration_status').length);

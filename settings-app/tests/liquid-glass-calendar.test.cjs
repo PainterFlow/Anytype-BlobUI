@@ -54,6 +54,17 @@ test('Liquid Glass calendar color modal closes and keeps selectors stable', {
     assert.equal(await page.locator('#calendar-rule-dialog[open]').count(), 0, 'The calendar modal starts closed.');
 
     await page.locator('#calendar-events-nav').click();
+    const deprecationHelp = page.getByRole('button', { name: 'Calendar Colors deprecation warning' });
+    await deprecationHelp.waitFor({ state: 'visible' });
+    const calendarColorsChecked = await page.evaluate(() => document.getElementById('calendar-colors-enabled')?.getAttribute('aria-checked'));
+    await deprecationHelp.click();
+    await page.waitForSelector('.lg-sheet[open]');
+    assert.equal(await page.locator('.lg-sheet[open] .lg-sheet-title').textContent(), 'Calendar Colors');
+    assert.equal(await page.locator('.lg-sheet[open] .liquid-hint-text').textContent(), 'This features is deprecated and will be removed sometime in the future, use color by property instead.');
+    assert.equal(await page.evaluate(() => document.getElementById('calendar-colors-enabled')?.getAttribute('aria-checked')), calendarColorsChecked,
+      'Opening the Liquid Glass deprecation hint does not toggle Calendar Colors.');
+    await page.locator('.lg-sheet[open] .lg-sheet-close').click();
+    await page.waitForFunction(() => !document.querySelector('.lg-sheet[open]'));
     await page.locator('.lg-sidebar-menu-sub-button').filter({ hasText: 'Color by property' }).click();
     await page.locator('#calendar-type-list .formula-view-row').filter({ hasText: 'Task' }).first().click();
     await page.waitForSelector('#calendar-rule-dialog[open]');

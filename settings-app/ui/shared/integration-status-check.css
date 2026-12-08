@@ -52,7 +52,7 @@
 }
 
 .integration-status-connected {
-  color: var(--text-secondary);
+  color: var(--color-green);
 }
 
 .integration-status-disconnected {

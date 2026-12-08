@@ -11,6 +11,7 @@ import {
   TextField,
 } from "../shared/settings-controls.jsx";
 import { Tabs } from "../shared/tabs.jsx";
+import { HelpTooltip } from "../shared/help-tooltip.jsx";
 import { AdaptiveButton, AdaptiveInputControl, AdaptiveSliderControl } from "../shared/liquid-glass-adaptive.jsx";
 import { SettingsDialog } from "../shared/settings-dialog.jsx";
 import { CalendarColors } from "./calendar-colors.jsx";
@@ -27,6 +28,7 @@ function tabItems(prefix, labels) {
 const preferenceTabs = tabItems("preference", preferenceLabels);
 const calendarTabs = tabItems("calendar-events", ["Appearance", "Color by property"]);
 const kanbanTabs = tabItems("kanban-views", ["Appearance", "Kanban Calculations"]);
+const LEGACY_CALENDAR_COLORS_TOOLTIP = "This features is deprecated and will be removed sometime in the future, use color by property instead.";
 
 function hasValue(values, key) {
   return Object.prototype.hasOwnProperty.call(values, key);
@@ -231,9 +233,12 @@ export function CalendarEvents({ values = {}, onChange, selectedTab, onSelectTab
     <SettingsSection aria-labelledby="calendar-general-heading">
       <SettingsHeading id="calendar-general-heading" title="General" />
       <SettingsGroup>
-        {settingSwitch(values, onChange, "calendar-colors-enabled", "Calendar Colors", undefined, undefined, {
-          defaultChecked: true, "aria-describedby": "calendar-colors-help",
-        }, calendarColorsDisabled)}
+        <SettingsRow className="native-accent-control settings-row accessibility-row">
+          <span className="experiment-label-copy"><span>Calendar Colors</span><HelpTooltip variant="warning" label="Calendar Colors deprecation warning" title="Calendar Colors" text={LEGACY_CALENDAR_COLORS_TOOLTIP} /></span>
+          {settingSwitch(values, onChange, "calendar-colors-enabled", "Calendar Colors", "native-accent-control settings-row compact-switch-row", undefined, {
+            defaultChecked: true, "aria-label": "Calendar Colors", "aria-describedby": "calendar-colors-help",
+          }, calendarColorsDisabled)}
+        </SettingsRow>
       </SettingsGroup>
       <p id="calendar-colors-help" className="kanban-collapse-help" role="status" aria-live="polite" hidden />
     </SettingsSection>
