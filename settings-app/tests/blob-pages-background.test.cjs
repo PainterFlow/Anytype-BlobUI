@@ -33,7 +33,7 @@ function harness({ tree = [], hostResponses = {} } = {}) {
     },
     runtime: {
       lastError: null,
-      getManifest: () => ({ version: '1.1.3' }),
+      getManifest: () => ({ version: '1.1.4' }),
       onStartup: { addListener() {} },
       onMessage: { addListener() {} },
       sendNativeMessage(host, message, callback) {

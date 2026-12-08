@@ -305,7 +305,7 @@ test("bookmark sync persists a profile ID and reuses an equivalent nested bookma
         async move() { assert.fail("bookmark must stay in its folder"); },
       },
       runtime: {
-        getManifest: () => ({ version: "1.1.3" }),
+        getManifest: () => ({ version: "1.1.4" }),
         onMessage: { addListener() {} },
         async sendNativeMessage(_host, message) {
           requests.push(message);
