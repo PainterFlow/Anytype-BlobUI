@@ -496,6 +496,19 @@ fn runtime_metadata() -> Value {
     Value::Null
 }
 
+// The extension heartbeats through the bookmark sync alarm every five minutes
+// while a browser has it installed. Native messaging is browser-initiated, so a
+// freshly checked timestamp is the only liveness signal: treat clients that
+// have not been seen for three heartbeat periods as disconnected instead of
+// staying "connected" forever after the extension is removed everywhere.
+pub const CONNECTION_TIMEOUT_SECONDS: u64 = 15 * 60;
+
+fn connection_status(installed: bool, enabled: bool, client: &Value, now: u64) -> &'static str {
+    let connected = client.get("lastSeenAt").and_then(Value::as_u64)
+        .is_some_and(|seen| now.saturating_sub(seen) <= CONNECTION_TIMEOUT_SECONDS);
+    if !installed { "notInstalled" } else if !enabled { "disabled" } else if connected { "connected" } else { "disconnected" }
+}
+
 pub fn integration_status_at(app: &Path) -> Result<Value, String> {
     let settings = read_settings(app)?;
     let enabled = settings["enabled"] == true;
@@ -506,8 +519,8 @@ pub fn integration_status_at(app: &Path) -> Result<Value, String> {
     let client = read_optional_json(&app.join("Settings/blob-pages/client-state.json"))?;
     let metadata = read_optional_json(&app.join("blob-pages/install-metadata.json"))?;
     let runtime_metadata = runtime_metadata();
-    let connected = client.get("lastSeenAt").and_then(Value::as_u64).is_some();
-    let status = if !installed { "notInstalled" } else if !enabled { "disabled" } else if connected { "connected" } else { "disconnected" };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0);
+    let status = connection_status(installed, enabled, &client, now);
     let space = settings.pointer("/bookmarks/spaceId").and_then(Value::as_str).unwrap_or("");
     let sync_state = bookmark_sync::profile_id(&client)
         .map(|profile| bookmark_sync::load_state(app, profile, space)).unwrap_or_default();
@@ -535,6 +548,7 @@ pub fn integration_status_at(app: &Path) -> Result<Value, String> {
         "latestVersion": null,
         "updateAvailable": false,
         "connection": status,
+        "everConnected": client.get("lastSeenAt").and_then(Value::as_u64).is_some(),
         "browser": client.get("browser").cloned().unwrap_or(Value::Null),
         "errors": errors,
     }))
@@ -676,6 +690,25 @@ mod tests {
         let path = blob_pages_directory(root).join("settings.json");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, serde_json::to_vec(&value).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn connection_status_treats_only_fresh_clients_as_connected() {
+        let now = 1_000_000;
+        let fresh = json!({"lastSeenAt": now - CONNECTION_TIMEOUT_SECONDS + 1});
+        let boundary = json!({"lastSeenAt": now - CONNECTION_TIMEOUT_SECONDS});
+        let stale = json!({"lastSeenAt": now - CONNECTION_TIMEOUT_SECONDS - 1});
+        let ancient = json!({"lastSeenAt": 1});
+        assert_eq!(connection_status(true, true, &fresh, now), "connected");
+        assert_eq!(connection_status(true, true, &boundary, now), "connected");
+        assert_eq!(connection_status(true, true, &stale, now), "disconnected");
+        assert_eq!(connection_status(true, true, &ancient, now), "disconnected");
+        assert_eq!(connection_status(true, true, &json!({}), now), "disconnected");
+        assert_eq!(connection_status(true, true, &json!({"lastSeenAt":"not-a-number"}), now), "disconnected");
+        assert_eq!(connection_status(true, true, &json!({"lastSeenAt": now + 60}), now), "connected", "clock skew must not disconnect a live client");
+        assert_eq!(connection_status(false, true, &fresh, now), "notInstalled");
+        assert_eq!(connection_status(true, false, &fresh, now), "disabled");
+        assert_eq!(connection_status(false, false, &fresh, now), "notInstalled");
     }
 
     #[test]

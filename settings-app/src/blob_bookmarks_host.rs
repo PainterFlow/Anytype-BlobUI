@@ -527,7 +527,7 @@ mod tests {
             "bookmarkProfileId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "bookmarkSyncId":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
             "browserBookmarks":[
-                {"id":"b2","title":"Other folder","url":"https://old.example/?ref=folder#part"},
+                {"id":"b2","title":"Other folder","url":"https://old.example/?utm_source=folder#part"},
                 {"id":"b1","title":"Old","url":"https://old.example/"}
             ]
         })).unwrap();

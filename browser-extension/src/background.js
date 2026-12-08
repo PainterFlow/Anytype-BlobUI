@@ -123,12 +123,29 @@
     return output;
   }
 
+  // Mirror of the host's match_url: ignore only well-known tracking parameters
+  // so meaningful query strings like ?id=100 keep distinguishing pages.
+  const TRACKING_PARAMETERS = new Set([
+    "fbclid", "gclid", "dclid", "gclsrc", "gbraid", "wbraid", "msclkid", "twclid", "ttclid",
+    "li_fat_id", "mc_cid", "mc_eid", "igshid", "yclid", "vero_id", "wickedid",
+    "_ga", "_gl", "_ke", "spm", "scm",
+  ]);
+
+  function isTrackingParameter(name) {
+    const lower = String(name || "").toLowerCase();
+    return lower.startsWith("utm_") || TRACKING_PARAMETERS.has(lower);
+  }
+
   function comparableUrl(value) {
     const web = webUrl(value);
     if (!web) return null;
     const url = new URL(web);
-    url.search = "";
+    const query = url.search.startsWith("?") ? url.search.slice(1) : url.search;
+    const kept = query.split("&").filter(pair => pair && !isTrackingParameter(pair.split("=")[0])).join("&");
+    url.search = kept;
     url.hash = "";
+    const trimmedPath = url.pathname.replace(/\/+$/, "") || "/";
+    if (trimmedPath !== url.pathname) url.pathname = trimmedPath;
     const key = url.port ? url.href : url.href.slice(url.href.indexOf("://") + 3);
     return key.replace(/\/+$/, "");
   }

@@ -288,12 +288,39 @@ pub fn normalize_url(value: &str) -> Option<String> {
     Some(parsed.to_string())
 }
 
+// Well-known click IDs and analytics parameters that never change which page a
+// URL opens. Only these are ignored when deciding whether two bookmarks are
+// variants of the same page; meaningful parameters like ?id=100 must keep
+// distinguishing pages, or first-time matching pairs unrelated bookmarks and
+// two-way sync overwrites one side with the other.
+const TRACKING_PARAMETERS: &[&str] = &[
+    "fbclid", "gclid", "dclid", "gclsrc", "gbraid", "wbraid", "msclkid", "twclid", "ttclid",
+    "li_fat_id", "mc_cid", "mc_eid", "igshid", "yclid", "vero_id", "wickedid",
+    "_ga", "_gl", "_ke", "spm", "scm",
+];
+
+fn is_tracking_parameter(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with("utm_") || TRACKING_PARAMETERS.contains(&lower.as_str())
+}
+
 pub fn match_url(value: &str) -> Option<String> {
     let mut url = url::Url::parse(&normalize_url(value)?).ok()?;
     // Keep the full URL on the bookmark. Variants of the same page only share a
     // matching key when we are establishing a pair or checking before a create.
-    url.set_query(None);
+    let kept = url.query().map(|query| query.split('&')
+        .filter(|pair| !pair.is_empty() && !is_tracking_parameter(pair.split('=').next().unwrap_or("")))
+        .collect::<Vec<_>>().join("&"));
+    match kept {
+        Some(query) if !query.is_empty() => url.set_query(Some(&query)),
+        _ => url.set_query(None),
+    }
     url.set_fragment(None);
+    let trimmed_path = match url.path().trim_end_matches('/') {
+        "" => "/".to_string(),
+        trimmed => trimmed.to_string(),
+    };
+    if trimmed_path != url.path() { url.set_path(&trimmed_path); }
     let key = url.as_str();
     let key = if url.port().is_none() { key.split_once("://")?.1 } else { key };
     Some(key.trim_end_matches('/').to_string())
@@ -588,13 +615,50 @@ mod tests {
     }
 
     #[test]
-    fn matching_treats_query_and_fragment_variants_as_the_same_page() {
+    fn matching_ignores_only_tracking_parameters_and_fragments() {
         assert_eq!(match_url("http://example.test/a/?UTM_source=feed&id=1&fbclid=z#part"),
             match_url("https://example.test/a?id=1#part"));
-        assert_eq!(match_url("https://example.test/a?id=1"), match_url("https://example.test/a?id=2"));
+        assert_eq!(match_url("https://example.test/a?id=1&gclid=x&utm_campaign=y"),
+            match_url("https://example.test/a?id=1"));
         assert_eq!(match_url("https://example.test/?q=a/"), match_url("https://example.test/?q=a"));
         assert_eq!(match_url("https://example.test/a#one"), match_url("https://example.test/a#two"));
         assert_ne!(match_url("http://example.test:8080/a"), match_url("https://example.test:8080/a"));
+    }
+
+    #[test]
+    fn matching_keeps_meaningful_query_parameters_distinct() {
+        assert_ne!(match_url("https://example.test/item?id=100"), match_url("https://example.test/item?id=200"));
+        assert_ne!(match_url("https://example.test/a?ref=browser"), match_url("https://example.test/a?ref=anytype"));
+        assert_ne!(match_url("https://example.test/item?id=100"), match_url("https://example.test/item"));
+        assert_eq!(match_url("https://example.test/item?id=100&utm_source=feed"), match_url("https://example.test/item?id=100"));
+        assert_eq!(match_url("https://example.test/item?id=100"), match_url("https://example.test/item?id=100"));
+    }
+
+    #[test]
+    fn matching_keys_are_stable_when_renormalized() {
+        for url in [
+            "https://example.test/item?id=100&name=%20encoded%20&utm_source=feed",
+            "https://example.test/a/?q=%41+%42#fragment",
+            "https://example.test/path%20with%20spaces/?x=1%2F2",
+        ] {
+            let key = match_url(url).unwrap();
+            let again = match_url(&format!("https://{key}"));
+            assert_eq!(Some(key), again, "match keys must be idempotent so persisted tombstones survive reloads");
+        }
+    }
+
+    #[test]
+    fn first_time_matching_never_pairs_bookmarks_with_distinct_query_parameters() {
+        let browser = [record("b", "Browser", "https://example.test/item?id=100")];
+        let anytype = [record("a", "Anytype", "https://example.test/item?id=200")];
+        let plan = plan_sync(SyncState::default(), &browser, &anytype, DIRECTION_BOTH);
+        assert!(plan.browser_mutations.iter().all(|mutation| mutation.operation == "create"),
+            "different query strings must not pair, so the browser bookmark must not be overwritten");
+        assert_eq!(plan.anytype_creates.len(), 1);
+        assert_eq!(plan.anytype_creates[0].url, normalize_url("https://example.test/item?id=100").unwrap());
+        assert_eq!(plan.browser_mutations.len(), 1);
+        assert_eq!(plan.browser_mutations[0].url, normalize_url("https://example.test/item?id=200").unwrap());
+        assert_eq!(plan.state.entries.len(), 2);
     }
 
     #[test]
@@ -611,8 +675,8 @@ mod tests {
 
     #[test]
     fn url_variants_pair_then_conflicting_title_and_link_edits_prefer_anytype() {
-        let browser = [record("b", "Old", "https://example.test/a?ref=browser#intro")];
-        let anytype = [record("a", "Old", "https://example.test/a?ref=anytype#install")];
+        let browser = [record("b", "Old", "https://example.test/a?utm_source=browser#intro")];
+        let anytype = [record("a", "Old", "https://example.test/a?utm_source=anytype#install")];
         let mut initial = plan_sync(SyncState::default(), &browser, &anytype, DIRECTION_BOTH);
         assert!(initial.anytype_creates.is_empty() && initial.anytype_updates.is_empty());
         let [mutation] = initial.browser_mutations.as_slice() else { panic!("expected one browser update"); };

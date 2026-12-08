@@ -12,10 +12,10 @@ test('integration status normalization maps backend states and update versions',
   const {normalizeIntegrationStatus}=await import('../ui/anyblob-status.js');
   assert.deepEqual(normalizeIntegrationStatus({
     installed:true,enabled:true,version:'0.3.15',latestVersion:'1.4.0',updateAvailable:true,connection:'notInstalled'
-  }),{version:'0.3.15',latestVersion:'1.4.0',connection:'not-installed'});
+  }),{version:'0.3.15',latestVersion:'1.4.0',connection:'not-installed',everConnected:false});
   assert.deepEqual(normalizeIntegrationStatus({
-    version:'1.4.0',latestVersion:null,updateAvailable:false,connection:'disconnected'
-  }),{version:'1.4.0',latestVersion:null,connection:'disconnected'});
-  assert.deepEqual(normalizeIntegrationStatus(null,{enabled:true}),{version:null,latestVersion:null,connection:'disconnected'});
-  assert.deepEqual(normalizeIntegrationStatus(null,{enabled:false}),{version:null,latestVersion:null,connection:'disabled'});
+    version:'1.4.0',latestVersion:null,updateAvailable:false,connection:'disconnected',everConnected:true
+  }),{version:'1.4.0',latestVersion:null,connection:'disconnected',everConnected:true});
+  assert.deepEqual(normalizeIntegrationStatus(null,{enabled:true}),{version:null,latestVersion:null,connection:'disconnected',everConnected:false});
+  assert.deepEqual(normalizeIntegrationStatus(null,{enabled:false}),{version:null,latestVersion:null,connection:'disabled',everConnected:false});
 });
