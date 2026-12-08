@@ -28,6 +28,7 @@ jobs:
       channel: ${{ steps.validate_release.outputs.channel }}
       version: ${{ steps.validate_release.outputs.version }}
       installer_asset: ${{ steps.validate_release.outputs.installer_asset }}
+      firefox_zip_sha256: ${{ steps.package_release.outputs.firefox_zip_sha256 }}
     defaults:
       run:
         shell: pwsh
@@ -45,6 +46,14 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            $checkedOutSha = (git rev-parse HEAD).Trim()
+            $expectedShaInput = ([string]$env:GITHUB_SHA).Trim()
+            $expectedSha = (git rev-parse "$expectedShaInput^{commit}").Trim()
+            if ($checkedOutSha -cne $expectedSha) {
+              throw "The release tag moved after this workflow was triggered ($checkedOutSha != $expectedSha)."
+            }
+          }
           $metadata = Get-Content blobui-release.json -Raw | ConvertFrom-Json
           if ($metadata.formatVersion -ne 1 -or $metadata.version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
             throw 'blobui-release.json must contain formatVersion 1 and a stable X.Y.Z version.'
@@ -129,6 +138,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Settings frontend behavior tests failed.' }
 
       - name: Build installer and validate the release package without installing
+        id: package_release
         env:
           RELEASE_CHANNEL: ${{ steps.validate_release.outputs.channel }}
           INSTALLER_ASSET: ${{ steps.validate_release.outputs.installer_asset }}
@@ -214,6 +224,9 @@ jobs:
             }
             $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
             [IO.File]::WriteAllText("$path.sha256", "$hash  $name`n", [Text.UTF8Encoding]::new($false))
+            if ($target -eq 'firefox') {
+              [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "firefox_zip_sha256=$hash`n")
+            }
           }
 
       - name: Save validated release files
@@ -231,50 +244,45 @@ jobs:
             dist/blob-pages-chromium.zip.sha256
             dist/blob-pages-firefox.zip.sha256
 
-  publish:
+  start-firefox-signing:
+    name: Start bounded Mozilla signing
     if: github.event_name == 'push' && github.ref_type == 'tag' && (startsWith(github.ref_name, 'v') || startsWith(github.ref_name, 'dev-'))
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
-      contents: write
+      actions: write
+      contents: read
     steps:
-      - name: Download validated release files
-        uses: actions/download-artifact@v8
-        with:
-          name: windows-release
-          path: dist
-
-      - name: Upload files and publish the release
+      - name: Dispatch the trusted signing workflow
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
-          RELEASE_CHANNEL: ${{ needs.build.outputs.channel }}
-          RELEASE_VERSION: ${{ needs.build.outputs.version }}
-          INSTALLER_ASSET: ${{ needs.build.outputs.installer_asset }}
+          COMMIT_SHA: ${{ github.sha }}
+          BUILD_RUN_ID: ${{ github.run_id }}
+          FIREFOX_ZIP_SHA256: ${{ needs.build.outputs.firefox_zip_sha256 }}
         shell: bash
         run: |
           set -euo pipefail
-          for asset in blob-pages-chromium.zip blob-pages-firefox.zip; do
-            test -s "dist/$asset"
-            (cd dist && sha256sum --check "$asset.sha256")
-          done
-          if [[ "$RELEASE_CHANNEL" == dev ]]; then
-            title="BlobUI Dev $RELEASE_VERSION"
-            prerelease_args=(--prerelease --latest=false)
-          else
-            title="BlobUI $RELEASE_VERSION"
-            prerelease_args=()
-          fi
-          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release create "$RELEASE_TAG" --verify-tag --draft "${prerelease_args[@]}" --title "$title" --notes-file dist/changelogs.md
-          else
-            gh release edit "$RELEASE_TAG" --notes-file dist/changelogs.md
-          fi
-          gh release upload "$RELEASE_TAG" "dist/$INSTALLER_ASSET" dist/blobui-windows.zip dist/blob-pages-chromium.zip dist/blob-pages-firefox.zip dist/blob-pages-chromium.zip.sha256 dist/blob-pages-firefox.zip.sha256 --clobber
-          if [ "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = "true" ]; then
-            gh release edit "$RELEASE_TAG" --draft=false "${prerelease_args[@]}"
-          elif [[ "$RELEASE_CHANNEL" == dev ]]; then
-            gh release edit "$RELEASE_TAG" --prerelease --latest=false
-          fi
+          [[ "$RELEASE_TAG" =~ ^(v|dev-)[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$FIREFOX_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          signing_started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run firefox-signing.yml \
+            --repo "$GH_REPO" \
+            --ref "$RELEASE_TAG" \
+            -f release_tag="$RELEASE_TAG" \
+            -f commit_sha="$COMMIT_SHA" \
+            -f build_run_id="$BUILD_RUN_ID" \
+            -f firefox_zip_sha256="$FIREFOX_ZIP_SHA256" \
+            -f signing_started_at="$signing_started_at" \
+            -f attempt=1
+          {
+            echo '# Windows release build completed'
+            echo
+            echo "- Release tag: \`$RELEASE_TAG\`"
+            echo '- Mozilla signing: bounded attempt 1 dispatched; publishing remains blocked until signing is confirmed'
+            echo '- Chromium: `blob-pages-chromium.zip` artifact built unchanged'
+          } >> "$GITHUB_STEP_SUMMARY"
