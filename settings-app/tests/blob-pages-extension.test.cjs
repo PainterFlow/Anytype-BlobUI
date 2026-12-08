@@ -117,6 +117,17 @@ async function flush(times = 10) {
   }
 }
 
+async function waitForElement(document, selector) {
+  const deadline = Date.now() + 2000;
+  let element;
+  do {
+    element = document.querySelector(selector);
+    if (element) return element;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  } while (Date.now() < deadline);
+  assert.fail(`Blob-Pages fixture did not render ${selector}`);
+}
+
 test('Blob-Pages activates on publications and compact controls edit live', async () => {
   const host = createHost({
     synced: {
@@ -127,10 +138,9 @@ test('Blob-Pages activates on publications and compact controls edit live', asyn
     },
   });
   const { dom, messages } = publicationDom(host.responder);
-  await flush();
+  const button = await waitForElement(dom.window.document, '.header .side.right .blob-pages-button');
 
   assert.equal(messages[0]?.type, 'get-settings');
-  const button = dom.window.document.querySelector('.header .side.right .blob-pages-button');
   assert.ok(button, 'the gray Blob-Pages button is inserted into the Anytype header');
   const icon = button.querySelector('svg');
   assert.equal(icon.getAttribute('stroke'), 'currentColor');
@@ -196,8 +206,8 @@ test('Blob-Pages activates on publications and compact controls edit live', asyn
 test('Blob-Pages sync button imports BlobUI settings and manual mode overrides their scope', async () => {
   const host = createHost();
   const { dom, messages } = publicationDom(host.responder);
-  await flush();
-  dom.window.document.querySelector('.blob-pages-button').click();
+  const button = await waitForElement(dom.window.document, '.blob-pages-button');
+  button.click();
   await flush();
   const menu = dom.window.document.querySelector('.blob-pages-menu');
   const syncRow = Array.from(menu.querySelectorAll('.item')).at(-1);
