@@ -53,7 +53,20 @@
     return !!(api.bookmarks && typeof api.bookmarks.getTree === "function");
   }
 
-  function extensionBase() {
+  const usesFirefoxConsent = !!api.runtime.getManifest().browser_specific_settings?.gecko?.data_collection_permissions;
+
+  async function consentAllows(category) {
+    if (!usesFirefoxConsent) return true;
+    try {
+      const grants = await api.permissions.getAll();
+      return Array.isArray(grants.data_collection) && grants.data_collection.includes(category);
+    } catch {
+      return false;
+    }
+  }
+
+  function extensionBase(includeTechnical = true) {
+    if (!includeTechnical) return {};
     const manifest = api.runtime.getManifest();
     return {
       browser: browserFamily(),
@@ -203,7 +216,16 @@
       return syncPromise;
     }
     syncPromise = (async () => {
-      const base = { ...extensionBase(), bookmarkProfileId: await bookmarkProfile(), bookmarkSyncId: newId() };
+      if (!await consentAllows("bookmarksInfo")) return { ok: false, error: "Allow bookmark sharing in Blob-Pages extension settings first." };
+      if (usesFirefoxConsent) {
+        const probe = await sendNativeMessage({ command: "bookmark_sync_status" });
+        if (probe?.ok === false && probe.error === "Unsupported Blob-Pages host command.") {
+          return { ok: false, error: "Update the BlobUI desktop native host to use Firefox bookmark sync." };
+        }
+        if (probe?.ok !== true || probe.bookmarkSyncEnabled !== true) return probe;
+      }
+      const base = { browserPermission: bookmarkPermissionAvailable(), bookmarkProfileId: await bookmarkProfile(), bookmarkSyncId: newId() };
+      if (!await consentAllows("bookmarksInfo")) return { ok: false, error: "Bookmark sharing is disabled." };
       let browserBookmarks = [];
       let browserPresentIds;
       if (base.browserPermission) {
@@ -217,10 +239,12 @@
           base.browserPermission = false;
         }
       }
+      const metadata = extensionBase(await consentAllows("technicalAndInteraction"));
+      if (!await consentAllows("bookmarksInfo")) return { ok: false, error: "Bookmark sharing is disabled." };
       const response = await sendNativeMessage({
+        ...metadata,
         ...base,
         command: "sync_bookmarks",
-        trigger: String(trigger || "automatic"),
         browserBookmarks,
         browserPresentIds,
       });
@@ -229,11 +253,16 @@
       const results = [];
       const linkedIds = new Set(response.linkedBrowserIds || []);
       for (const mutation of mutations.slice(0, 250)) {
+        if (!await consentAllows("bookmarksInfo")) return { ok: false, error: "Bookmark sharing is disabled." };
         const result = await applyBrowserMutation(mutation, linkedIds);
         results.push(result);
         if (result.ok && result.browserId) linkedIds.add(result.browserId);
       }
-      await sendNativeMessage({ ...base, command: "complete_bookmark_sync", spaceId: response.spaceId, results });
+      const completionMetadata = extensionBase(await consentAllows("technicalAndInteraction"));
+      if (await consentAllows("bookmarksInfo")) {
+        await sendNativeMessage({ ...completionMetadata, ...base,
+          command: "complete_bookmark_sync", spaceId: response.spaceId, results });
+      }
       return response;
     })().finally(() => {
       syncPromise = null;
@@ -262,16 +291,32 @@
   }
   api.runtime.onStartup?.addListener(() => scheduleSynchronization("startup"));
   scheduleSynchronization("extension-start");
+  if (usesFirefoxConsent) {
+    api.permissions?.onAdded?.addListener(permissions => {
+      if (permissions.data_collection?.includes("bookmarksInfo")) scheduleSynchronization("bookmark-consent-granted");
+    });
+  }
 
   api.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (!message || message.blobPages !== true) return false;
-    const base = extensionBase();
+    if (!message || message.blobPages !== true || sender?.tab?.incognito) return false;
+    if (!["get-settings", "save-preferences", "save-overrides", "sync-settings", "sync-bookmarks", "ping"].includes(message.type)) return false;
+    void handleMessage(message).then(sendResponse, error => sendResponse({ ok: false, error: String(error?.message || error) }));
+    return true;
+  });
+
+  async function handleMessage(message) {
+    if (message.type === "sync-bookmarks") return synchronizeBookmarks("manual");
+    const allowTechnical = await consentAllows("technicalAndInteraction");
+    const base = extensionBase(allowTechnical);
+    if (!allowTechnical && ["save-preferences", "save-overrides", "sync-settings"].includes(message.type)) {
+      return { ok: false, error: "Allow settings sharing in Blob-Pages extension settings first." };
+    }
     let request = null;
     if (message.type === "get-settings") {
       request = {
         ...base,
         command: "get_settings",
-        prefersDark: message.prefersDark === true,
+        ...(allowTechnical ? { prefersDark: message.prefersDark === true } : {}),
       };
     } else if (message.type === "save-preferences") {
       request = {
@@ -291,14 +336,9 @@
         command: "sync_settings",
         prefersDark: message.prefersDark === true,
       };
-    } else if (message.type === "sync-bookmarks") {
-      synchronizeBookmarks("manual").then(sendResponse, error => sendResponse({ ok: false, error: String(error && error.message || error) }));
-      return true;
     } else if (message.type === "ping") {
       request = { ...base, command: "ping" };
     }
-    if (!request) return false;
-    sendNativeMessage(request).then(sendResponse);
-    return true;
-  });
+    return sendNativeMessage(request);
+  }
 })();

@@ -388,6 +388,12 @@ fn handle(request: &Value) -> Value {
                 save_preferences_at(&root, request.get("overrides").unwrap_or(&Value::Null))?;
                 response(&root, &install, request)
             }
+            "bookmark_sync_status" => {
+                let settings = read_settings(&root)?;
+                let enabled = settings["enabled"] == true
+                    && settings.pointer("/bookmarks/enabled") == Some(&Value::Bool(true));
+                Ok(json!({"ok":true,"bookmarkSyncEnabled":enabled}))
+            }
             "sync_bookmarks" => {
                 client_state(&root, request);
                 crate::blob_bookmarks_host::sync_bookmarks_at(&root, &install, request)
