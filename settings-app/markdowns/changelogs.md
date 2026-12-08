@@ -16,14 +16,14 @@ BlobUI is intended to finish it's main development phase before christmas.
 - Anyblob now has a integration status label to show the connection status.
 - Remade onboarding experience.
 
-## Introducing BlobUI Pages (Anytype browser extension) (v1.0.0)
+## Introducing BlobUI Pages (Anytype browser extension) (v1.1.5)
 
 - Supports Chromium based browsers and firefox based browsers.
+- Sync bookmarks with Anytype.
 - Fixes things with Anytype pages and adds qol changes for Anytype pages.
     - Change the font in Anytype pages.
     - Switch between light and dark mode.
     - Fixed some random UI bugs.
-- Sync bookmarks with Anytype.
 
 ## New Experiment: Liquid Glass UI
 
