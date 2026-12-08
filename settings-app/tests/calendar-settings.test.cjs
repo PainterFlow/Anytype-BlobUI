@@ -64,6 +64,11 @@ test('Calendar Colors preserves drafts, gates interaction, and recovers API avai
     await navigateToCalendar();
     await toggle.waitFor({ state: 'visible' });
     await page.waitForFunction(() => !document.getElementById('calendar-colors-enabled').disabled);
+    const deprecationHelp = page.getByRole('button', { name: 'Calendar Colors deprecation warning' });
+    assert.equal(await deprecationHelp.count(), 1);
+    assert.equal(await deprecationHelp.evaluate(button => button.closest('.help-tooltip-warning') != null), true);
+    await deprecationHelp.hover();
+    assert.equal(await page.locator('[role="tooltip"][data-open="true"]').textContent(), 'This features is deprecated and will be removed sometime in the future, use color by property instead.');
     await toggle.focus();
     await page.keyboard.press('Space');
     assert.equal(await toggle.isChecked(), false);
