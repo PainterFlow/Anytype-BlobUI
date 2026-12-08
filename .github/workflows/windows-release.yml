@@ -217,7 +217,7 @@ jobs:
           }
 
       - name: Save validated release files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-release
           if-no-files-found: error
@@ -240,7 +240,7 @@ jobs:
       contents: write
     steps:
       - name: Download validated release files
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: windows-release
           path: dist
