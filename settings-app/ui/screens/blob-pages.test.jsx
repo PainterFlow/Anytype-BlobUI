@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, cleanup } from "@testing-library/react";
+import { act, render, screen, cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BlobPagesIntegration } from "./blob-pages.jsx";
 import { ControllersProvider } from "../state/controllers-context.jsx";
@@ -18,7 +18,7 @@ function draftSnapshot() {
   };
 }
 
-function renderPage() {
+function renderPage({ connection = "connected", everConnected = true } = {}) {
   const snapshot = draftSnapshot();
   const blobPagesDraft = {
     subscribe: () => () => {},
@@ -27,18 +27,27 @@ function renderPage() {
     loadSpaces: vi.fn(async () => ({ spaces: snapshot.bookmarkSpaces })),
     change: vi.fn(),
   };
+  const backend = { connection, everConnected };
   const api = {
     invoke: vi.fn(async command => {
-      if (command === "blob_pages_integration_status") return { installed: true, enabled: true, connection: "connected", errors: [] };
+      if (command === "blob_pages_integration_status") return { installed: true, enabled: true, connection: backend.connection, everConnected: backend.everConnected, errors: [] };
       if (command === "blob_pages_install_info") return {};
       return {};
     }),
   };
+  const reloadHandlers = new Set();
+  const appReload = {
+    register: vi.fn(handler => {
+      reloadHandlers.add(handler);
+      return () => reloadHandlers.delete(handler);
+    }),
+    run: () => Promise.allSettled([...reloadHandlers].map(handler => Promise.resolve().then(() => handler({ checkUpdates: true })))),
+  };
   const codex = { subscribe: () => () => {}, getSnapshot: () => api };
-  render(<ControllersProvider controllers={{ codex, blobPagesDraft, appReload: { register: () => () => {} } }}>
+  render(<ControllersProvider controllers={{ codex, blobPagesDraft, appReload }}>
     <BlobPagesIntegration />
   </ControllersProvider>);
-  return { blobPagesDraft };
+  return { blobPagesDraft, api, backend, appReload };
 }
 
 afterEach(() => {
@@ -73,4 +82,59 @@ describe("Blob-Pages bookmark settings", () => {
     expect(space.closest(".glisse-picker-root")).toBeTruthy();
     expect(space.value).toBe("Personal");
   });
+
+  it("refreshes the integration status when the app reload handler runs", async () => {
+    const { backend, appReload, api } = renderPage();
+    expect(await screen.findByText("Connected")).toBeTruthy();
+    expect(appReload.register).toHaveBeenCalled();
+
+    backend.connection = "disconnected";
+    const statusesBefore = api.invoke.mock.calls.filter(([command]) => command === "blob_pages_integration_status").length;
+    await act(async () => { await appReload.run(); });
+    expect(await screen.findByText("Disconnected")).toBeTruthy();
+    const statusesAfter = api.invoke.mock.calls.filter(([command]) => command === "blob_pages_integration_status").length;
+    expect(statusesAfter).toBeGreaterThan(statusesBefore);
+    expect(screen.queryByText("Connected")).toBeNull();
+  });
+
+  it("only opens the installation guide for clients that never connected", async () => {
+    const guideVisible = () => {
+      const dialog = document.querySelector("#blob-pages-guide-dialog");
+      return !!dialog && !dialog.closest(".confirm-backdrop")?.hidden;
+    };
+    const { unmount } = render(<ControllersProvider controllers={buildGuideHarness({ everConnected: true })}>
+      <BlobPagesIntegration />
+    </ControllersProvider>);
+    expect(await screen.findByText("Disconnected")).toBeTruthy();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+    expect(guideVisible()).toBe(false);
+    unmount();
+
+    render(<ControllersProvider controllers={buildGuideHarness({ everConnected: false })}>
+      <BlobPagesIntegration />
+    </ControllersProvider>);
+    expect(await screen.findByText("Disconnected")).toBeTruthy();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+    expect(guideVisible()).toBe(true);
+  });
 });
+
+function buildGuideHarness({ everConnected }) {
+  const snapshot = draftSnapshot();
+  const blobPagesDraft = {
+    subscribe: () => () => {},
+    getSnapshot: () => snapshot,
+    load: vi.fn(async () => ({ enabled: true })),
+    loadSpaces: vi.fn(async () => ({ spaces: snapshot.bookmarkSpaces })),
+    change: vi.fn(),
+  };
+  const api = {
+    invoke: vi.fn(async command => {
+      if (command === "blob_pages_integration_status") return { installed: true, enabled: true, connection: "disconnected", everConnected, errors: [] };
+      if (command === "blob_pages_install_info") return {};
+      return {};
+    }),
+  };
+  const codex = { subscribe: () => () => {}, getSnapshot: () => api };
+  return { codex, blobPagesDraft, appReload: { register: () => () => {} } };
+}

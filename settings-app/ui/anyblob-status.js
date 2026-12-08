@@ -15,7 +15,7 @@ const CONNECTION_STATUSES = {
 
 export function normalizeIntegrationStatus(value, { enabled = false } = {}) {
   if (!value || typeof value !== "object") {
-    return { version: null, latestVersion: null, connection: enabled ? "disconnected" : "disabled" };
+    return { version: null, latestVersion: null, connection: enabled ? "disconnected" : "disabled", everConnected: false };
   }
   const version = typeof value.version === "string" && value.version ? value.version : null;
   const latestVersion = value.updateAvailable === true && typeof value.latestVersion === "string" && value.latestVersion
@@ -25,5 +25,6 @@ export function normalizeIntegrationStatus(value, { enabled = false } = {}) {
     version,
     latestVersion,
     connection: CONNECTION_STATUSES[value.connection] || "connecting",
+    everConnected: value.everConnected === true,
   };
 }

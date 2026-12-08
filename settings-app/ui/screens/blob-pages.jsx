@@ -52,8 +52,10 @@ export function BlobPagesIntegration() {
     void draftController.loadSpaces?.();
   }, [api, draft.enabled, draft.bookmarkEnabled]);
   useEffect(() => {
-    if (draft.enabled && integrationStatus.connection === "disconnected") setGuideOpen(true);
-  }, [draft.enabled, integrationStatus.connection]);
+    // Only nudge the installation guide when no browser has ever connected.
+    // A browser that is simply closed must not re-open it every time.
+    if (draft.enabled && integrationStatus.connection === "disconnected" && !integrationStatus.everConnected) setGuideOpen(true);
+  }, [draft.enabled, integrationStatus.connection, integrationStatus.everConnected]);
 
   if (!api) return null;
   const reveal = browser => api.invoke("reveal_blob_pages_extension", { browser }).catch(error => setStatus(String(error.message || error)));

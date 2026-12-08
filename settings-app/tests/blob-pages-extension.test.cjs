@@ -286,7 +286,7 @@ test("bookmark sync persists a profile ID and reuses an equivalent nested bookma
   const { runInNewContext } = require("node:vm");
   const { webcrypto } = require("node:crypto");
   const background = fs.readFileSync(path.join(workspace, "browser-extension/src/background.js"), "utf8");
-  const original = { id: "shared-id", title: "Existing", url: "http://example.test/a/?id=7&UTM_medium=test" };
+  const original = { id: "shared-id", title: "Existing", url: "http://example.test/a/?id=9&UTM_medium=test" };
   async function start(local, family = "firefox") {
     const requests = [];
     const updates = [];
@@ -305,7 +305,7 @@ test("bookmark sync persists a profile ID and reuses an equivalent nested bookma
         async move() { assert.fail("bookmark must stay in its folder"); },
       },
       runtime: {
-        getManifest: () => ({ version: "1.1.2" }),
+        getManifest: () => ({ version: "1.1.3" }),
         onMessage: { addListener() {} },
         async sendNativeMessage(_host, message) {
           requests.push(message);
