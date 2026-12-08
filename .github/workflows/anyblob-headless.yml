@@ -23,9 +23,10 @@ jobs:
           - runner: windows-2022
             asset: blob-ui-windows-x86_64.exe
             executable: blob-ui.exe
-          - runner: macos-15
+          - runner: macos-15-intel
             asset: blob-ui-macos-aarch64
             executable: blob-ui
+            target: aarch64-apple-darwin
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     defaults:
@@ -56,7 +57,14 @@ jobs:
       - name: Prepare the macOS Anyblob sidecar for Tauri compile checks
         if: runner.os == 'macOS'
         shell: bash
-        run: sh scripts/Prepare-MacOS-Bundle.sh
+        run: |
+          host_target=$(rustc -vV | sed -n 's/^host: //p')
+          TAURI_ENV_TARGET_TRIPLE="$host_target" sh scripts/Prepare-MacOS-Bundle.sh
+          target='${{ matrix.target }}'
+          if [[ -n $target && $target != "$host_target" ]]; then
+            rustup target add "$target"
+            TAURI_ENV_TARGET_TRIPLE="$target" sh scripts/Prepare-MacOS-Bundle.sh
+          fi
       - name: Test Anyblob MCP and the headless CLI
         run: |
           cargo test --locked --manifest-path mcp-server/Cargo.toml
@@ -78,6 +86,7 @@ jobs:
         if: runner.os == 'macOS'
         env:
           BLOBUI_BUILD_CHANNEL: ${{ startsWith(github.ref_name, 'headless-dev-') && 'dev' || 'main' }}
+          BLOBUI_TARGET_TRIPLE: ${{ matrix.target }}
         shell: bash
         run: bash scripts/Build-BlobUI-Headless.sh
       - name: Stage the headless release executable
@@ -87,6 +96,13 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item -LiteralPath "settings-app/dist/headless-cli/$env:HEADLESS_EXECUTABLE" -Destination "dist/$env:HEADLESS_ASSET"
+      - name: Validate the macOS headless architecture
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          architecture=$(lipo -info "dist/${{ matrix.asset }}")
+          printf '%s\n' "$architecture"
+          [[ $architecture == *arm64* ]] || { printf 'The macOS headless executable is not arm64.\n' >&2; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset }}
