@@ -14,7 +14,7 @@ Made by @PainterFlow11.
 
 ## Developer guide
 
-The in-app [Dev Guide](settings-app/markdowns/dev-guide.md) covers local setup, build commands, release notes, and the GitHub workflow.
+The in-app [Dev Guide](settings-app/markdowns/dev-guide.md) covers local setup, build commands, release notes, and the GitHub workflow. Maintainer-only Mozilla signing setup is documented in [docs/amo-signing-setup.md](docs/amo-signing-setup.md).
 
 ## Build from source
 

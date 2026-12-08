@@ -1,0 +1,435 @@
+name: Sign Blob-Pages for Firefox and Zen
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Protected release tag to sign, vX.Y.Z or dev-X.Y.Z
+        required: true
+        type: string
+      commit_sha:
+        description: Exact commit the protected release tag must contain
+        required: true
+        type: string
+      build_run_id:
+        description: Windows build workflow run that produced the unsigned artifact
+        required: true
+        type: string
+      firefox_zip_sha256:
+        description: Expected SHA-256 of the unsigned Firefox ZIP artifact
+        required: true
+        type: string
+      signing_started_at:
+        description: UTC ISO timestamp when the bounded 24 hour signing window started
+        required: true
+        type: string
+      attempt:
+        description: Bounded signing attempt number, starting at 1
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: amo-signing-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    name: Validate and sign with Mozilla
+    runs-on: ubuntu-latest
+    timeout-minutes: 255
+    environment: amo-signing
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      outcome: ${{ steps.result.outputs.outcome }}
+      state: ${{ steps.result.outputs.state }}
+      error_code: ${{ steps.result.outputs.error_code }}
+      error_message: ${{ steps.result.outputs.error_message }}
+      xpi_sha256: ${{ steps.hash_xpi.outputs.xpi_sha256 }}
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.release_tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate trusted inputs, exact commit, ancestry, and deadline
+        id: trust
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          FIREFOX_ZIP_SHA256: ${{ inputs.firefox_zip_sha256 }}
+          SIGNING_STARTED_AT: ${{ inputs.signing_started_at }}
+          ATTEMPT: ${{ inputs.attempt }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" != workflow_dispatch || "$REF" != "refs/tags/$RELEASE_TAG" ]]; then
+            echo 'Mozilla signing must run as a workflow dispatch on the exact release tag.' >&2
+            exit 1
+          fi
+          if [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            target_branch=origin/main
+          elif [[ "$RELEASE_TAG" =~ ^dev-[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            target_branch=origin/dev
+          else
+            echo "Untrusted release tag: $RELEASE_TAG" >&2
+            exit 1
+          fi
+          [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The exact commit input is not a lowercase SHA-256 object ID.' >&2; exit 1; }
+          [[ "$EVENT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The workflow event SHA is missing or invalid.' >&2; exit 1; }
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'The build run ID is invalid.' >&2; exit 1; }
+          [[ "$FIREFOX_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo 'The unsigned Firefox ZIP SHA-256 input is invalid.' >&2; exit 1; }
+          [[ "$ATTEMPT" =~ ^[1-6]$ ]] || { echo "The bounded signing attempt must be 1 through 6, got $ATTEMPT." >&2; exit 1; }
+          checked_out_sha=$(git rev-parse HEAD)
+          input_commit=$(git rev-parse "$COMMIT_SHA^{commit}")
+          event_commit=$(git rev-parse "$EVENT_SHA^{commit}")
+          if [[ "$checked_out_sha" != "$input_commit" || "$checked_out_sha" != "$event_commit" ]]; then
+            echo "The release tag no longer identifies the exact trusted commit ($checked_out_sha, input $input_commit, event $event_commit)." >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor HEAD "$target_branch" || {
+            echo "The release tag is not an ancestor of $target_branch; refusing to use AMO credentials." >&2
+            exit 1
+          }
+          if ! started_epoch=$(date -u -d "$SIGNING_STARTED_AT" +%s 2>/dev/null); then
+            echo "The signing start timestamp is invalid: $SIGNING_STARTED_AT" >&2
+            exit 1
+          fi
+          now_epoch=$(date -u +%s)
+          if (( started_epoch > now_epoch + 300 )); then
+            echo 'The signing start timestamp is implausibly far in the future.' >&2
+            exit 1
+          fi
+          deadline_epoch=$((started_epoch + 24 * 60 * 60))
+          remaining_seconds=$((deadline_epoch - now_epoch))
+          max_poll_seconds=$((4 * 60 * 60))
+          if (( remaining_seconds <= 0 )); then
+            expired=true
+            poll_timeout_ms=0
+          else
+            expired=false
+            poll_seconds=$((remaining_seconds < max_poll_seconds ? remaining_seconds : max_poll_seconds))
+            poll_timeout_ms=$((poll_seconds * 1000))
+          fi
+          {
+            echo "deadline_epoch=$deadline_epoch"
+            echo "expired=$expired"
+            echo "poll_timeout_ms=$poll_timeout_ms"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Select the Node.js toolchain
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22.17.1
+
+      - name: Verify the Windows build workflow run before artifact use
+        if: steps.trust.outputs.expired == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          json=
+          status=
+          conclusion=
+          for check in {1..30}; do
+            json=$(gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN_ID")
+            status=$(jq -r '.status' <<<"$json")
+            conclusion=$(jq -r '.conclusion' <<<"$json")
+            if [[ "$status" == completed ]]; then
+              break
+            fi
+            sleep 10
+          done
+          head_sha=$(jq -r '.head_sha' <<<"$json")
+          path=$(jq -r '.path' <<<"$json")
+          event=$(jq -r '.event' <<<"$json")
+          workflow_file=${path%%@*}
+          workflow_file=${workflow_file#"$GH_REPO/"}
+          if [[ "$status" != completed || "$conclusion" != success ]]; then
+            echo "The Windows build workflow run did not complete successfully (status=$status conclusion=$conclusion)." >&2
+            exit 1
+          fi
+          if [[ "$head_sha" != "$COMMIT_SHA" || "$workflow_file" != '.github/workflows/windows-release.yml' || "$event" != push ]]; then
+            echo 'The Windows build workflow run is not bound to the expected workflow, push event, and commit.' >&2
+            exit 1
+          fi
+
+      - name: Download the exact validated Windows build artifact
+        if: steps.trust.outputs.expired == 'false'
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-release
+          path: dist
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Validate the unsigned Firefox package handoff
+        if: steps.trust.outputs.expired == 'false'
+        env:
+          EXPECTED_FIREFOX_ZIP_SHA256: ${{ inputs.firefox_zip_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/blob-pages-firefox.zip
+          test -s dist/blob-pages-firefox.zip.sha256
+          actual=$(sha256sum dist/blob-pages-firefox.zip | awk '{print $1}')
+          if [[ "$actual" != "$EXPECTED_FIREFOX_ZIP_SHA256" ]]; then
+            echo "The unsigned Firefox ZIP artifact hash $actual does not match the trusted build handoff $EXPECTED_FIREFOX_ZIP_SHA256." >&2
+            exit 1
+          fi
+          (cd dist && sha256sum --check blob-pages-firefox.zip.sha256)
+
+      - name: Record an expired signing window without using credentials
+        if: steps.trust.outputs.expired == 'true'
+        id: expired
+        shell: bash
+        run: |
+          {
+            echo 'outcome=expired'
+            echo 'state=deadline-expired'
+            echo 'error_code=SIGNING_DEADLINE_EXPIRED'
+            echo 'error_message=The 24 hour Mozilla signing window expired before this attempt could start.'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Sign or resume the unlisted Firefox/Zen version
+        if: steps.trust.outputs.expired == 'false'
+        id: sign
+        env:
+          AMO_API_KEY: ${{ secrets.AMO_API_KEY }}
+          AMO_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+          POLL_TIMEOUT_MS: ${{ steps.trust.outputs.poll_timeout_ms }}
+          DEADLINE_EPOCH: ${{ steps.trust.outputs.deadline_epoch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/signing
+          report_json=dist/signing/blob-pages-firefox-signing.json
+          set +e
+          node browser-extension/sign-amo.mjs \
+            --input dist/blob-pages-firefox.zip \
+            --output dist/signing/blob-pages-firefox.xpi \
+            --report-prefix dist/signing/blob-pages-firefox-signing \
+            --poll-timeout-ms "$POLL_TIMEOUT_MS"
+          sign_status=$?
+          set -e
+          outcome=failed
+          state=failed
+          error_code=SIGNING_REPORT_MISSING
+          error_message='The signing script did not produce its required report.'
+          if [[ -s "$report_json" ]]; then
+            state=$(jq -r '.state // "failed"' "$report_json")
+            error_code=$(jq -r 'if .error then (.error.code // "") else "" end' "$report_json")
+            error_message=$(jq -r 'if .error then (.error.message // "") else "" end' "$report_json")
+          fi
+          if [[ "$sign_status" == 0 && -s dist/signing/blob-pages-firefox.xpi ]]; then
+            outcome=signed
+            state=signed
+            error_code=
+            error_message=
+          elif [[ "$error_code" == VALIDATION_PENDING_TIMEOUT || "$error_code" == REVIEW_PENDING_TIMEOUT || "$error_code" == SIGNING_PENDING_TIMEOUT ]]; then
+            if (( $(date -u +%s) >= DEADLINE_EPOCH )); then
+              outcome=expired
+              state=deadline-expired
+              error_code=SIGNING_DEADLINE_EXPIRED
+              error_message='Mozilla signing did not complete within the bounded 24 hour window.'
+            else
+              outcome=pending
+            fi
+          fi
+          {
+            printf 'outcome=%s\n' "$outcome"
+            printf 'state=%s\n' "$state"
+            printf 'error_code=%s\n' "$error_code"
+            printf 'error_message=%s\n' "$error_message"
+          } >> "$GITHUB_OUTPUT"
+          if [[ "$outcome" == failed ]]; then
+            printf 'Mozilla signing failed without producing a publishable XPI: %s %s\n' "$error_code" "$error_message" >&2
+          elif [[ "$outcome" == pending ]]; then
+            printf 'Mozilla signing is still pending; a bounded continuation will resume the same unlisted version.\n'
+          elif [[ "$outcome" == expired ]]; then
+            printf '%s\n' "$error_message" >&2
+          fi
+
+      - name: Consolidate the signing outcome
+        id: result
+        if: always()
+        env:
+          SIGN_OUTCOME: ${{ steps.sign.outputs.outcome }}
+          SIGN_STATE: ${{ steps.sign.outputs.state }}
+          SIGN_ERROR_CODE: ${{ steps.sign.outputs.error_code }}
+          SIGN_ERROR_MESSAGE: ${{ steps.sign.outputs.error_message }}
+          EXPIRED_OUTCOME: ${{ steps.expired.outputs.outcome }}
+          EXPIRED_STATE: ${{ steps.expired.outputs.state }}
+          EXPIRED_ERROR_CODE: ${{ steps.expired.outputs.error_code }}
+          EXPIRED_ERROR_MESSAGE: ${{ steps.expired.outputs.error_message }}
+        shell: bash
+        run: |
+          outcome=${SIGN_OUTCOME:-$EXPIRED_OUTCOME}
+          state=${SIGN_STATE:-$EXPIRED_STATE}
+          error_code=${SIGN_ERROR_CODE:-$EXPIRED_ERROR_CODE}
+          error_message=${SIGN_ERROR_MESSAGE:-$EXPIRED_ERROR_MESSAGE}
+          if [[ -z "$outcome" ]]; then
+            outcome=failed
+            state=interrupted
+            error_code=SIGNING_JOB_INTERRUPTED
+            error_message='The signing job ended before producing a trusted outcome.'
+          fi
+          {
+            printf 'outcome=%s\n' "$outcome"
+            printf 'state=%s\n' "$state"
+            printf 'error_code=%s\n' "$error_code"
+            printf 'error_message=%s\n' "$error_message"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Hash the signed XPI
+        if: steps.result.outputs.outcome == 'signed'
+        id: hash_xpi
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s dist/signing/blob-pages-firefox.xpi
+          hash=$(sha256sum dist/signing/blob-pages-firefox.xpi | awk '{print $1}')
+          printf '%s  %s\n' "$hash" blob-pages-firefox.xpi > dist/signing/blob-pages-firefox.xpi.sha256
+          echo "xpi_sha256=$hash" >> "$GITHUB_OUTPUT"
+
+      - name: Save the signed Firefox/Zen XPI
+        if: steps.result.outputs.outcome == 'signed'
+        uses: actions/upload-artifact@v7
+        with:
+          name: blob-pages-firefox-signed
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/signing/blob-pages-firefox.xpi
+            dist/signing/blob-pages-firefox.xpi.sha256
+
+      - name: Save the Mozilla signing report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: blob-pages-firefox-signing-report
+          retention-days: 30
+          path: |
+            dist/signing/blob-pages-firefox-signing.json
+            dist/signing/blob-pages-firefox-signing.md
+
+  handoff:
+    name: Continue signing or hand off to publishing
+    if: always()
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Continue retries or dispatch the release publisher
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          FIREFOX_ZIP_SHA256: ${{ inputs.firefox_zip_sha256 }}
+          SIGNING_STARTED_AT: ${{ inputs.signing_started_at }}
+          ATTEMPT: ${{ inputs.attempt }}
+          SIGNING_RUN_ID: ${{ github.run_id }}
+          SIGN_RESULT: ${{ needs.sign.result }}
+          OUTCOME: ${{ needs.sign.outputs.outcome }}
+          STATE: ${{ needs.sign.outputs.state }}
+          ERROR_CODE: ${{ needs.sign.outputs.error_code }}
+          ERROR_MESSAGE: ${{ needs.sign.outputs.error_message }}
+          XPI_SHA256: ${{ needs.sign.outputs.xpi_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          write_summary() {
+            local result=$1
+            local detail=$2
+            {
+              echo '# Blob-Pages Mozilla signing'
+              echo
+              echo "- Result: **$result**"
+              echo "- Release tag: \`$RELEASE_TAG\`"
+              echo "- Commit: \`$COMMIT_SHA\`"
+              echo "- Attempt: \`$ATTEMPT of 6\`"
+              echo "- Detail: $detail"
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+          fail_without_publish() {
+            local detail=$1
+            write_summary 'failed - publishing blocked' "$detail"
+            echo "$detail" >&2
+            exit 1
+          }
+          [[ "$RELEASE_TAG" =~ ^(v|dev-)[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail_without_publish 'The release tag input is untrusted.'
+          [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || fail_without_publish 'The commit handoff is invalid.'
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ && "$SIGNING_RUN_ID" =~ ^[0-9]+$ ]] || fail_without_publish 'The workflow run handoff is invalid.'
+          [[ "$ATTEMPT" =~ ^[1-6]$ ]] || fail_without_publish 'The bounded attempt counter is invalid.'
+          if [[ "$SIGN_RESULT" != success ]]; then
+            fail_without_publish 'The signing job did not complete successfully enough to produce a trusted outcome.'
+          fi
+          case "$OUTCOME" in
+            signed)
+              [[ "$XPI_SHA256" =~ ^[0-9a-f]{64}$ ]] || fail_without_publish 'The signed XPI hash handoff is invalid.'
+              if ! gh workflow run windows-release-publish.yml \
+                --repo "$GH_REPO" \
+                --ref "$RELEASE_TAG" \
+                -f release_tag="$RELEASE_TAG" \
+                -f commit_sha="$COMMIT_SHA" \
+                -f build_run_id="$BUILD_RUN_ID" \
+                -f signing_run_id="$SIGNING_RUN_ID" \
+                -f xpi_sha256="$XPI_SHA256"; then
+                fail_without_publish 'Could not dispatch the release publishing workflow.'
+              fi
+              write_summary 'signed - publishing dispatched' 'The signed XPI and its SHA-256 handoff were accepted.'
+              ;;
+            pending)
+              started_epoch=$(date -u -d "$SIGNING_STARTED_AT" +%s)
+              now_epoch=$(date -u +%s)
+              deadline_epoch=$((started_epoch + 24 * 60 * 60))
+              if (( now_epoch >= deadline_epoch )); then
+                fail_without_publish 'Mozilla signing did not complete within the bounded 24 hour window.'
+              fi
+              if (( ATTEMPT >= 6 )); then
+                fail_without_publish 'Mozilla signing remained pending through the bounded six-attempt retry limit.'
+              fi
+              next_attempt=$((ATTEMPT + 1))
+              if ! gh workflow run firefox-signing.yml \
+                --repo "$GH_REPO" \
+                --ref "$RELEASE_TAG" \
+                -f release_tag="$RELEASE_TAG" \
+                -f commit_sha="$COMMIT_SHA" \
+                -f build_run_id="$BUILD_RUN_ID" \
+                -f firefox_zip_sha256="$FIREFOX_ZIP_SHA256" \
+                -f signing_started_at="$SIGNING_STARTED_AT" \
+                -f attempt="$next_attempt"; then
+                fail_without_publish 'Could not dispatch the bounded Mozilla signing continuation.'
+              fi
+              write_summary 'pending - continuation dispatched' "Mozilla has not finished signing. Continuation attempt $next_attempt resumes the same unlisted version; no release was published."
+              ;;
+            expired)
+              fail_without_publish "${ERROR_MESSAGE:-Mozilla signing did not complete within the bounded 24 hour window.}"
+              ;;
+            failed)
+              fail_without_publish "${ERROR_CODE:-SIGNING_FAILED}: ${ERROR_MESSAGE:-Mozilla signing failed without a publishable XPI.}"
+              ;;
+            *)
+              fail_without_publish "The signing job produced unknown outcome '$OUTCOME'."
+              ;;
+          esac
