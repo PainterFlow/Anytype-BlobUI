@@ -7,12 +7,12 @@ source "$script_dir/Workspace-Build-Paths.sh"
 
 install_cli=0
 close_cli=0
-requested_target=${BLOBUI_TARGET_TRIPLE:-}
+requested_target=${BLOBUI_BUILD_TARGET:-}
 for arg in "$@"; do
     case "$arg" in
         -s|--start) install_cli=1 ;;
         -c|--close) close_cli=1 ;;
-        -h|--help) printf 'Usage: %s [-c|--close] [-s|--start]\n-s installs blob-ui in ~/.local/bin. Codex starts the MCP process on demand.\nSet BLOBUI_TARGET_TRIPLE to cross-compile for a Rust target.\n' "$0"; exit 0 ;;
+        -h|--help) printf 'Usage: %s [-c|--close] [-s|--start]\n-s installs blob-ui in ~/.local/bin. Codex starts the MCP process on demand.\nSet BLOBUI_BUILD_TARGET to cross-compile for a Rust target.\n' "$0"; exit 0 ;;
         *) printf 'Unknown Build-BlobUI-Headless argument: %s\n' "$arg" >&2; exit 2 ;;
     esac
 done

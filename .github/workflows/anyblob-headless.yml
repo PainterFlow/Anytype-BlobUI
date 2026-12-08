@@ -69,8 +69,12 @@ jobs:
         run: |
           cargo test --locked --manifest-path mcp-server/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --locked --manifest-path settings-app/Cargo.toml --no-default-features --features headless-cli --lib --bin blob-ui -- --test-threads=1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ('${{ matrix.target }}' -eq '') {
+            cargo test --locked --manifest-path settings-app/Cargo.toml --no-default-features --features headless-cli --lib --bin blob-ui -- --test-threads=1
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Host 'Skipping host Settings tests because this lane cross-compiles macOS for aarch64.'
+          }
       - name: Build the Windows headless release executable
         if: runner.os == 'Windows'
         env:
@@ -86,7 +90,7 @@ jobs:
         if: runner.os == 'macOS'
         env:
           BLOBUI_BUILD_CHANNEL: ${{ startsWith(github.ref_name, 'headless-dev-') && 'dev' || 'main' }}
-          BLOBUI_TARGET_TRIPLE: ${{ matrix.target }}
+          BLOBUI_BUILD_TARGET: ${{ matrix.target }}
         shell: bash
         run: bash scripts/Build-BlobUI-Headless.sh
       - name: Stage the headless release executable
