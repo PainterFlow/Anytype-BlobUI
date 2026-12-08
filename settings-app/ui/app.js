@@ -451,6 +451,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const nativeService = createNativeService({
     tauri,
     onMetadataError: (message, error, level = "error") => addLog(message, level === "warning" ? "warning" : "error", error),
+    onBookmarkLog: entry => addLog(entry.message, "info", entry,
+      Number.isFinite(entry.at) ? new Date(entry.at * 1000).toLocaleTimeString() : undefined),
   });
   const invoke = nativeService.invoke;
   const metadataPending = nativeService.metadataPending;
@@ -1194,10 +1196,10 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     logEntries.scrollTop = logEntries.scrollHeight;
   }
 
-  function addLog(message, kind, occurrence) {
+  function addLog(message, kind, occurrence, time) {
     if (disposed) return;
     if (!hasSavedApiKey && isConnectionFailure(message)) return;
-    if (logStore.add(message, kind, occurrence)) updateLogView();
+    if (logStore.add(message, kind, occurrence, time)) updateLogView();
   }
 
   function reportThemeDiagnostics(diagnostics, suppressedMessages = null) {
@@ -2831,10 +2833,16 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (!hasUnsavedChanges()) void restartNow();
   });
 
+  function refreshBookmarkLog() {
+    // Diagnostic reads must not turn a missing or disabled integration into a log error.
+    if (!disposed) void invoke("blob_pages_bookmark_log").catch(() => {});
+  }
+
   function toggleLogs() {
     const open = !view.getSnapshot().logOpen;
     view.update({ logOpen: open });
     if (open) {
+      refreshBookmarkLog();
       updateLogsScrollbar();
       el("copy-logs")?.focus();
     }
@@ -3505,7 +3513,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       try { unlisten(); } catch (_) { /* Teardown must not interrupt app shutdown. */ }
     });
     removeListeners.splice(0).reverse().forEach(remove => remove());
-    [themeInterval, updateInterval].forEach(timer => window.clearInterval?.(timer));
+    [themeInterval, updateInterval, bookmarkLogInterval].forEach(timer => window.clearInterval?.(timer));
     resetOnboardingTransition();
     invalidateBannerRead();
     savedRefresh.invalidate();
@@ -3583,6 +3591,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   Promise.all([onboardingSubscription, initialStateLoaded, backgroundErrorSubscription]).then(([subscription]) => {
     if (!disposed && subscription !== false) return invoke("onboarding_ready");
   }).catch(error => setStatus(String(error.message || error), "error", true, error));
+  refreshBookmarkLog();
+  const bookmarkLogInterval = window.setInterval(refreshBookmarkLog, 30_000);
   const themeInterval = window.setInterval(refreshTheme, 2000);
   const updateInterval = window.setInterval(() => {
     if (initialUpdaterSettings && initialUpdaterSettings.automaticChecksEnabled && !simulationActive) return checkForUpdates(true);

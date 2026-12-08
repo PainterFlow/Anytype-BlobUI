@@ -3374,6 +3374,7 @@ pub fn app_main() {
             blob_pages::configure_blob_pages_bookmarks,
             blob_pages::discover_blob_pages_bookmark_spaces,
             blob_pages::blob_pages_integration_status,
+            blob_pages::blob_pages_bookmark_log,
             blob_pages::blob_pages_install_info,
             blob_pages::reveal_blob_pages_extension,
             anyblob::configure_anyblob_agents_guide,

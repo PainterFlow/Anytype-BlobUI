@@ -287,7 +287,7 @@ test("bookmark sync persists a profile ID and reuses an equivalent nested bookma
   const { webcrypto } = require("node:crypto");
   const background = fs.readFileSync(path.join(workspace, "browser-extension/src/background.js"), "utf8");
   const original = { id: "shared-id", title: "Existing", url: "http://example.test/a/?id=7&UTM_medium=test" };
-  async function start(local) {
+  async function start(local, family = "firefox") {
     const requests = [];
     const updates = [];
     const removed = [];
@@ -297,6 +297,7 @@ test("bookmark sync persists a profile ID and reuses an equivalent nested bookma
         async getTree() { return [{ id: "folder", children: [original,
           { id: "paired", title: "Remove", url: "https://remove.test/" },
           { id: "changed", title: "Edited", url: "https://changed.test/" },
+          { id: "linked", title: "Already linked", url: "https://linked.test/" },
         ] }]; },
         async remove(id) { removed.push(id); },
         async update(id, change) { updates.push([id, change]); return { id }; },
@@ -308,19 +309,31 @@ test("bookmark sync persists a profile ID and reuses an equivalent nested bookma
         onMessage: { addListener() {} },
         async sendNativeMessage(_host, message) {
           requests.push(message);
-          return message.command === "sync_bookmarks" ? { ok: true, spaceId: "test-space", browserChanges: [
-            { key: "equivalent", operation: "create", title: "From Anytype", url: "https://example.test/a?id=7" },
+          return message.command === "sync_bookmarks" ? { ok: true, spaceId: "test-space", linkedBrowserIds: ["linked"], browserChanges: [
+            { key: "equivalent", operation: "create", title: "From Anytype", url: "https://example.test/a?id=9#new" },
             { key: "remove", operation: "delete", browserId: "paired", title: "Remove", url: "https://remove.test/" },
             { key: "folder", operation: "delete", browserId: "folder", title: "Folder", url: "https://folder.test/" },
             { key: "changed", operation: "delete", browserId: "changed", title: "Old", url: "https://changed.test/" },
             { key: "gone", operation: "delete", browserId: "already-gone", title: "Gone", url: "https://gone.test/" },
+            { key: "linked", operation: "create", title: "Must not take over", url: "https://linked.test/#part" },
           ] } : { ok: true };
         },
       },
     };
-    runInNewContext(background, { browser, crypto: webcrypto, URL, navigator: { userAgent: "Firefox/150" } });
+    const callbackApi = method => (...args) => {
+      const callback = args.pop();
+      void method(...args).then(callback);
+    };
+    const api = family === "firefox" ? { browser } : { chrome: {
+      storage: { local: { get: callbackApi(browser.storage.local.get), set: callbackApi(browser.storage.local.set) } },
+      bookmarks: Object.fromEntries(Object.entries(browser.bookmarks).map(([name, method]) => [name, callbackApi(method)])),
+      runtime: { ...browser.runtime, sendNativeMessage: callbackApi(browser.runtime.sendNativeMessage) },
+    } };
+    runInNewContext(background, { ...api, crypto: webcrypto, URL,
+      navigator: { userAgent: family === "firefox" ? "Firefox/150" : "Chrome/146" } });
     await flush();
     const [request, completion] = requests;
+    assert.equal(request.browser, family);
     assert.match(request.bookmarkProfileId, /^[0-9a-f]{32}$/);
     assert.match(request.bookmarkSyncId, /^[0-9a-f]{32}$/);
     assert.equal(request.browserBookmarks[0].id, original.id);
@@ -335,17 +348,19 @@ test("bookmark sync persists a profile ID and reuses an equivalent nested bookma
     assert.equal(completion.results[2].ok, false);
     assert.equal(completion.results[3].ok, false);
     assert.equal(completion.results[4].ok, true);
+    assert.equal(completion.results[5].ok, false);
+    assert.match(completion.results[5].error, /without a unique unlinked match/);
     assert.equal(updates.length, 1);
     assert.equal(updates[0][0], original.id);
     assert.equal(updates[0][1].title, "From Anytype");
-    assert.equal(updates[0][1].url, "https://example.test/a?id=7");
+    assert.equal(updates[0][1].url, "https://example.test/a?id=9#new");
     assert.equal(Object.hasOwn(updates[0][1], "parentId"), false);
     return request;
   }
   const firstProfile = {};
   const first = await start(firstProfile);
   const reloaded = await start(firstProfile);
-  const other = await start({});
+  const other = await start({}, "chromium");
   assert.equal(first.bookmarkProfileId, reloaded.bookmarkProfileId);
   assert.notEqual(first.bookmarkSyncId, reloaded.bookmarkSyncId);
   assert.notEqual(first.bookmarkProfileId, other.bookmarkProfileId);
