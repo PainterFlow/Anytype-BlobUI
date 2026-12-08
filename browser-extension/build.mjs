@@ -71,6 +71,11 @@ for (const target of ["chromium", "firefox"]) {
     copyFile(path.join(srcDirectory, file === "content.css" ? "content.css" : file), path.join(targetDirectory, file));
   }
   copyFile(path.join(srcDirectory, "icons", "icon.png"), path.join(targetDirectory, "icons", "icon.png"));
+  if (target === "firefox") {
+    for (const file of ["firefox-consent.html", "firefox-consent.js"]) {
+      copyFile(path.join(srcDirectory, file), path.join(targetDirectory, file));
+    }
+  }
 }
 
 const chromiumManifest = readJson(path.join(outputRoot, "extension", "chromium", "manifest.json"));

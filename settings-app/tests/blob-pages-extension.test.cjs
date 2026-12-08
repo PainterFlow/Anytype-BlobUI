@@ -365,3 +365,57 @@ test("bookmark sync persists a profile ID and reuses an equivalent nested bookma
   assert.notEqual(first.bookmarkSyncId, reloaded.bookmarkSyncId);
   assert.notEqual(first.bookmarkProfileId, other.bookmarkProfileId);
 });
+
+test("Firefox native transmission respects bookmark and settings consent independently", async () => {
+  const { runInNewContext } = require("node:vm");
+  const { webcrypto } = require("node:crypto");
+  const background = fs.readFileSync(path.join(workspace, "browser-extension/src/background.js"), "utf8");
+  const manifest = JSON.parse(fs.readFileSync(path.join(workspace, "browser-extension/src/manifest.firefox.json"), "utf8"));
+  assert.deepEqual(manifest.browser_specific_settings.gecko.data_collection_permissions, {
+    required: ["none"], optional: ["bookmarksInfo", "technicalAndInteraction"],
+  });
+  assert.equal(manifest.incognito, "not_allowed");
+  let receive, onGranted, treeReads = 0, grants = [], hostEnabled = false;
+  const requests = [];
+  const browser = {
+    permissions: { getAll: async () => ({ data_collection: grants }), onAdded: { addListener(fn) { onGranted = fn; } } },
+    storage: { local: { get: async () => ({}), set: async () => {} } },
+    bookmarks: { async getTree() { treeReads++; return [{ id: "folder", children: [{ id: "b1", title: "Test", url: "https://example.test/" }] }]; } },
+    runtime: {
+      getManifest: () => manifest,
+      onMessage: { addListener(fn) { receive = fn; } },
+      async sendNativeMessage(_host, request) {
+        requests.push(request);
+        if (request.command === "bookmark_sync_status") return { ok: true, bookmarkSyncEnabled: hostEnabled };
+        return { ok: true };
+      },
+    },
+  };
+  runInNewContext(background, { browser, crypto: webcrypto, URL, navigator: { userAgent: "Firefox/160" } });
+  const send = (type, fields = {}) => new Promise(resolve => receive({ blobPages: true, type, ...fields }, {}, resolve));
+  await flush();
+  assert.equal(treeReads, 0);
+  assert.equal(requests.length, 0);
+  assert.equal((await send("save-preferences", { preferences: { themeMode: "light" } })).ok, false);
+  await send("get-settings", { prefersDark: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(requests.pop())), { command: "get_settings" });
+
+  grants = ["bookmarksInfo"];
+  onGranted({ data_collection: grants });
+  await flush();
+  assert.equal(requests.pop().command, "bookmark_sync_status");
+  assert.equal(treeReads, 0, "desktop opt-in is also required");
+  hostEnabled = true;
+  await send("sync-bookmarks");
+  const sent = requests.pop();
+  assert.equal(sent.command, "sync_bookmarks");
+  assert.equal(sent.browserBookmarks[0].title, "Test");
+  assert.equal(sent.browser, undefined, "bookmark consent does not grant settings data");
+  assert.equal(sent.extensionVersion, undefined);
+  grants = ["technicalAndInteraction"];
+  await send("sync-bookmarks");
+  assert.equal(treeReads, 1, "revoking bookmark consent prevents further reads");
+  await send("save-preferences", { preferences: { themeMode: "light" } });
+  assert.equal(requests.at(-1).preferences.themeMode, "light");
+  assert.equal(requests.at(-1).browser, "firefox");
+});
