@@ -10,9 +10,10 @@ const METADATA_COMMANDS = new Set([
 
 // Wraps the Tauri bridge without depending on Settings DOM or page state.
 // Callbacks let the application keep its existing logging and connection UI.
-export function createNativeService({ tauri, onMetadataError = null } = {}) {
+export function createNativeService({ tauri, onMetadataError = null, onBookmarkLog = null } = {}) {
   const pendingMetadata = new Set();
   const reportedStructured = new Set();
+  const reportedBookmarkLogs = new Set();
   let disposed = false;
 
   function invoke(name, args) {
@@ -29,6 +30,13 @@ export function createNativeService({ tauri, onMetadataError = null } = {}) {
     catch (error) { nativeResult = Promise.reject(error); }
     let request = Promise.resolve(nativeResult).then(result => {
       if (disposed) throw new Error("The Settings native service is closed.");
+      if (name === "blob_pages_bookmark_log" && Array.isArray(result) && typeof onBookmarkLog === "function") {
+        for (const entry of result) {
+          if (!entry?.id || typeof entry.message !== "string" || reportedBookmarkLogs.has(entry.id)) continue;
+          reportedBookmarkLogs.add(entry.id);
+          onBookmarkLog(entry);
+        }
+      }
       if (metadata && Array.isArray(result?.errors) && typeof onMetadataError === "function") {
         result.errors.forEach(error => {
           const message = String(error.error || error);

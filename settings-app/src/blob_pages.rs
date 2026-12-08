@@ -586,6 +586,42 @@ pub async fn blob_pages_integration_status() -> Result<Value, String> {
     }).await
 }
 
+fn bookmark_log_at(app: &Path) -> Result<Value, String> {
+    let settings = read_settings(app)?;
+    if settings["enabled"] != true || settings.pointer("/bookmarks/enabled") != Some(&Value::Bool(true)) {
+        return Ok(json!([]));
+    }
+    let Some(space) = settings.pointer("/bookmarks/spaceId").and_then(Value::as_str) else { return Ok(json!([])); };
+    let client = read_optional_json(&app.join("Settings/blob-pages/client-state.json"))?;
+    let Some(profile) = bookmark_sync::profile_id(&client) else { return Ok(json!([])); };
+    let browser = match client["browser"].as_str() {
+        Some("firefox") => "Firefox-family browser",
+        Some("chromium") => "Chromium browser",
+        Some("edge") => "Edge",
+        Some("brave") => "Brave",
+        Some("opera") => "Opera",
+        _ => "browser",
+    };
+    let state = bookmark_sync::load_state(app, profile, space);
+    Ok(json!(state.unlinked_log.iter().filter_map(|row| {
+        let id = row["id"].as_str()?;
+        let browser_count = row["browser"].as_u64()?;
+        let anytype_count = row["anytype"].as_u64()?;
+        Some(json!({
+            "id": id, "at": row["at"],
+            "message": format!("Bookmark sync: {browser_count} unlinked in {browser}, {anytype_count} in Anytype"),
+        }))
+    }).collect::<Vec<_>>()))
+}
+
+#[tauri::command]
+pub async fn blob_pages_bookmark_log() -> Result<Value, String> {
+    blocking(|| {
+        let install = crate::resolve_install_directory(&crate::app_data_directory())?;
+        bookmark_log_at(&crate::settings_root_for_install(&install)?)
+    }).await
+}
+
 #[tauri::command]
 pub async fn blob_pages_install_info() -> Result<Value, String> {
     blocking(|| {
@@ -640,6 +676,33 @@ mod tests {
         let path = blob_pages_directory(root).join("settings.json");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, serde_json::to_vec(&value).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn bookmark_log_exposes_only_active_profile_counts_and_no_bookmark_details() {
+        let root = fixture("bookmark-log");
+        write_settings_file(&root, json!({"enabled":true,
+            "bookmarks":{"enabled":true,"direction":"both","spaceId":"space"}}));
+        assert_eq!(bookmark_log_at(&root).unwrap(), json!([]));
+        let current = "a".repeat(32);
+        let other = "b".repeat(32);
+        fs::write(blob_pages_directory(&root).join("client-state.json"),
+            serde_json::to_vec(&json!({"bookmarkProfileId":current,"browser":"edge"})).unwrap()).unwrap();
+        let mut state = bookmark_sync::SyncState::default();
+        bookmark_sync::record_unlinked(&mut state, bookmark_sync::UnlinkedBookmarks {
+            browser: ["browser-private-id".into()].into_iter().collect(),
+            anytype: ["anytype-private-id".into()].into_iter().collect(),
+        }, "sync-id");
+        bookmark_sync::save_state(&root, &current, "space", &state).unwrap();
+        let mut other_state = bookmark_sync::SyncState::default();
+        bookmark_sync::record_unlinked(&mut other_state, Default::default(), "other-sync-id");
+        bookmark_sync::save_state(&root, &other, "space", &other_state).unwrap();
+        let rows = bookmark_log_at(&root).unwrap();
+        assert_eq!(rows.as_array().unwrap().len(), 1);
+        assert_eq!(rows[0]["id"], "sync-id");
+        assert_eq!(rows[0]["message"], "Bookmark sync: 1 unlinked in Edge, 1 in Anytype");
+        assert!(!rows.to_string().contains("private-id"));
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

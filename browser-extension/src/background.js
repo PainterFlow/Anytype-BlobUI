@@ -127,18 +127,13 @@
     const web = webUrl(value);
     if (!web) return null;
     const url = new URL(web);
-    const query = url.search.slice(1).split("&").filter(field => {
-      const name = field.split("=")[0].toLowerCase();
-      return !name.startsWith("utm_") && !["fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid"].includes(name);
-    }).join("&");
-    url.search = query ? "?" + query : "";
+    url.search = "";
+    url.hash = "";
     const key = url.port ? url.href : url.href.slice(url.href.indexOf("://") + 3);
-    const boundary = key.search(/[?#]/);
-    const suffix = boundary < 0 ? key.length : boundary;
-    return key.slice(0, suffix).replace(/\/+$/, "") + key.slice(suffix);
+    return key.replace(/\/+$/, "");
   }
 
-  async function applyBrowserMutation(mutation) {
+  async function applyBrowserMutation(mutation, linkedIds) {
     try {
       if (mutation.operation === "delete" && mutation.browserId) {
         const id = String(mutation.browserId);
@@ -161,15 +156,23 @@
       if (mutation.operation === "create") {
         const tree = await callBookmarks("getTree");
         const key = comparableUrl(mutation.url);
-        const existing = key && flattenBookmarks(tree).find(bookmark => comparableUrl(bookmark.url) === key);
-        if (existing) {
+        if (!Array.isArray(tree) || tree.length === 0 || !key) throw new Error("Could not verify the browser bookmark tree or URL.");
+        const matches = flattenBookmarks(tree).filter(bookmark => comparableUrl(bookmark.url) === key);
+        const exact = matches.filter(bookmark => bookmark.url === webUrl(mutation.url));
+        const candidates = exact.length ? exact : matches;
+        if (candidates.length) {
+          const [existing] = candidates;
+          if (candidates.length !== 1 || linkedIds.has(existing.id)) {
+            throw new Error("Skipped bookmark creation because the URL already exists without a unique unlinked match.");
+          }
           if (existing.title !== mutation.title || existing.url !== mutation.url) {
             await callBookmarks("update", existing.id, { title: mutation.title, url: mutation.url });
           }
           return { key: mutation.key, ok: true, browserId: existing.id };
         }
         const created = await callBookmarks("create", { title: mutation.title, url: mutation.url });
-        return { key: mutation.key, ok: true, browserId: String(created && created.id || "") };
+        if (!created?.id) throw new Error("The browser did not return the new bookmark ID.");
+        return { key: mutation.key, ok: true, browserId: String(created.id) };
       }
       return { key: mutation.key, ok: false, error: "Unsupported browser bookmark operation." };
     } catch (error) {
@@ -207,8 +210,11 @@
       const mutations = response && response.ok === true && Array.isArray(response.browserChanges) ? response.browserChanges : [];
       if (!mutations.length || !base.browserPermission) return response;
       const results = [];
+      const linkedIds = new Set(response.linkedBrowserIds || []);
       for (const mutation of mutations.slice(0, 250)) {
-        results.push(await applyBrowserMutation(mutation));
+        const result = await applyBrowserMutation(mutation, linkedIds);
+        results.push(result);
+        if (result.ok && result.browserId) linkedIds.add(result.browserId);
       }
       await sendNativeMessage({ ...base, command: "complete_bookmark_sync", spaceId: response.spaceId, results });
       return response;

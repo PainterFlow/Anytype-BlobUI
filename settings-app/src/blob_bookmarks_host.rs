@@ -231,10 +231,17 @@ fn sync_bookmarks_with_access(
         }
     }
     let mut plan = sync::plan_sync_with_deletions(state, &browser, &anytype, direction, &confirmed);
+    let mut unlinked = sync::UnlinkedBookmarks {
+        browser: browser.iter().map(|record| record.id.clone()).collect(),
+        anytype: anytype.iter().map(|record| record.id.clone()).collect(),
+    };
     for (_, object_id) in &plan.anytype_deletes {
         let escaped_object = crate::api::encode_segment(object_id);
         match crate::api::request(&api.key, &api.ip, api.port, "DELETE", &format!("/v2/spaces/{escaped_space}/objects/{escaped_object}"), None) {
-            Ok(_) => plan.state.entries.retain(|entry| entry.anytype_id.as_ref() != Some(object_id)),
+            Ok(_) => {
+                unlinked.anytype.remove(object_id);
+                plan.state.entries.retain(|entry| entry.anytype_id.as_ref() != Some(object_id));
+            },
             Err(error) => sync::record_warning(&mut plan.state, format!(
                 "Bookmark syncing could not trash a paired Anytype bookmark. Anytype permits deletion only for objects created by this API key. {error}")),
         }
@@ -256,8 +263,23 @@ fn sync_bookmarks_with_access(
         }
     }
     plan.state.pending_batch = (!plan.browser_mutations.is_empty()).then(|| batch.to_string());
+    if plan.state.warnings.is_empty() {
+        unlinked.remove_linked(&plan.state.entries);
+        if plan.state.pending_batch.is_some() {
+            plan.state.pending_unlinked = Some(unlinked);
+        } else {
+            sync::record_unlinked(&mut plan.state, unlinked, batch);
+        }
+    }
+    let linked_browser_ids: Vec<_> = if plan.browser_mutations.iter().any(|mutation| mutation.operation == "create") {
+        plan.state.entries.iter().filter_map(|entry| entry.browser_id.as_deref()).collect()
+    } else {
+        Vec::new()
+    };
     sync::save_state(settings_root, profile, &space_id, &plan.state)?;
-    Ok(json!({"ok":true,"enabled":true,"bookmarkSync":bookmarks,"spaceId":space_id,"apiPermission":api.permission,"browserChanges":plan.browser_mutations.iter().map(mutation_json).collect::<Vec<_>>(),"warnings":warnings(&plan.state)}))
+    Ok(json!({"ok":true,"enabled":true,"bookmarkSync":bookmarks,"spaceId":space_id,"apiPermission":api.permission,
+        "browserChanges":plan.browser_mutations.iter().map(mutation_json).collect::<Vec<_>>(),
+        "linkedBrowserIds":linked_browser_ids,"warnings":warnings(&plan.state)}))
 }
 
 pub fn complete_bookmarks_at(settings_root: &Path, request: &Value) -> Result<Value, String> {
@@ -270,7 +292,17 @@ pub fn complete_bookmarks_at(settings_root: &Path, request: &Value) -> Result<Va
     if state.pending_batch.as_deref() != Some(batch) {
         return Ok(json!({"ok":true,"ignored":true}));
     }
-    sync::complete_browser_mutations(&mut state, request.get("results").unwrap_or(&Value::Null));
+    let results = request.get("results").unwrap_or(&Value::Null);
+    let completed = results.as_array().is_some_and(|results| state.pending_browser.iter().all(|mutation| {
+        results.iter().any(|result| result["key"].as_str() == Some(mutation.key.as_str()) && result["ok"] == true)
+    }));
+    sync::complete_browser_mutations(&mut state, results);
+    if let Some(mut unlinked) = state.pending_unlinked.take() {
+        if completed && state.warnings.is_empty() {
+            unlinked.remove_linked(&state.entries);
+            sync::record_unlinked(&mut state, unlinked, batch);
+        }
+    }
     state.pending_batch = None;
     sync::save_state(settings_root, profile, space, &state)?;
     Ok(json!({"ok":true,"warnings":warnings(&state)}))
@@ -486,6 +518,27 @@ mod tests {
         let saved = sync::load_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space");
         assert_eq!(saved.entries[0].anytype.as_ref().unwrap().title, "Edited in browser");
         assert_eq!(saved.entries[0].anytype.as_ref().unwrap().url, "https://new.example/");
+        assert_eq!(saved.unlinked_log.len(), 1);
+        assert_eq!(saved.unlinked_log[0]["browser"], 0);
+        assert_eq!(saved.unlinked_log[0]["anytype"], 0);
+
+        let extra_copy = run_sync(&json!({
+            "browserPermission":true,
+            "bookmarkProfileId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bookmarkSyncId":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "browserBookmarks":[
+                {"id":"b2","title":"Other folder","url":"https://old.example/?ref=folder#part"},
+                {"id":"b1","title":"Old","url":"https://old.example/"}
+            ]
+        })).unwrap();
+        assert_eq!(extra_copy["warnings"], json!([]));
+        assert_eq!(extra_copy["browserChanges"], json!([]));
+        let with_unlinked = sync::load_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space");
+        assert_eq!(with_unlinked.entries.len(), 1);
+        assert_eq!(with_unlinked.unlinked_log[1]["browser"], 1);
+        assert_eq!(with_unlinked.unlinked_log[1]["anytype"], 0);
+        assert!(!requests.lock().unwrap().iter().any(|request| request.starts_with("POST /v2/spaces/space/objects ")));
+
         let delete_request = json!({
             "browserPermission":true, "browserPresentIds":["folder"], "browserBookmarks":[],
             "bookmarkProfileId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bookmarkSyncId":"cccccccccccccccccccccccccccccccc"
@@ -512,6 +565,14 @@ mod tests {
         let archived = run_sync(&browser_present).unwrap();
         assert_eq!(archived["browserChanges"][0]["operation"], "delete");
         assert_eq!(archived["browserChanges"][0]["browserId"], "b1");
+        assert!(sync::load_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space").pending_unlinked.is_some());
+        complete_bookmarks_at(&root, &json!({
+            "bookmarkProfileId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bookmarkSyncId":"dddddddddddddddddddddddddddddddd",
+            "spaceId":"space", "results":[{"key":archived["browserChanges"][0]["key"],"ok":true,"browserId":"b1"}]
+        })).unwrap();
+        let completed = sync::load_state(&root, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "space");
+        assert!(completed.pending_unlinked.is_none());
+        assert_eq!(completed.unlinked_log.last().unwrap()["browser"], 0);
         stop.store(true, Ordering::Relaxed);
         server.join().unwrap();
         assert_eq!(requests.lock().unwrap().iter().filter(|request| request.starts_with("DELETE /v2/spaces/space/objects/a1 ")).count(), 2);

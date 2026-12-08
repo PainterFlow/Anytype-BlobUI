@@ -68,6 +68,36 @@ pub struct SyncState {
     pub warnings: Vec<Value>,
     pub tombstones: Vec<String>,
     pub pending_batch: Option<String>,
+    pub pending_unlinked: Option<UnlinkedBookmarks>,
+    pub unlinked_log: Vec<Value>,
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub struct UnlinkedBookmarks {
+    pub browser: BTreeSet<String>,
+    pub anytype: BTreeSet<String>,
+}
+
+impl UnlinkedBookmarks {
+    pub fn remove_linked(&mut self, entries: &[SyncEntry]) {
+        for entry in entries {
+            if let (Some(browser), Some(anytype)) = (&entry.browser_id, &entry.anytype_id) {
+                self.browser.remove(browser);
+                self.anytype.remove(anytype);
+            }
+        }
+    }
+}
+
+pub fn record_unlinked(state: &mut SyncState, counts: UnlinkedBookmarks, batch: &str) {
+    let (browser, anytype) = (counts.browser.len(), counts.anytype.len());
+    if state.unlinked_log.last().is_some_and(|last| last["browser"] == json!(browser) && last["anytype"] == json!(anytype)) {
+        return;
+    }
+    state.unlinked_log.push(json!({"id":batch,"at":now(),"browser":browser,"anytype":anytype}));
+    if state.unlinked_log.len() > 20 {
+        state.unlinked_log.remove(0);
+    }
 }
 
 #[derive(Default)]
@@ -210,9 +240,14 @@ pub fn load_state(settings_root: &Path, profile: &str, space: &str) -> SyncState
                 && warning.get("at").and_then(Value::as_u64).is_some_and(|at| at >= warning_cutoff)
         }).collect();
     let tombstones = value.get("tombstones").and_then(Value::as_array).into_iter().flatten()
-        .filter_map(Value::as_str).map(str::to_string).collect();
+        .filter_map(Value::as_str).filter_map(|key| {
+            if key.starts_with("http://") || key.starts_with("https://") { match_url(key) }
+            else { match_url(&format!("https://{key}")) }
+        }).collect();
     let pending_batch = hex_id(&value, "pendingBatch").map(str::to_string);
-    SyncState { entries, pending_browser, warnings, tombstones, pending_batch }
+    let pending_unlinked = value.get("pendingUnlinked").and_then(|value| serde_json::from_value(value.clone()).ok());
+    let unlinked_log = value.get("unlinkedLog").and_then(Value::as_array).cloned().unwrap_or_default();
+    SyncState { entries, pending_browser, warnings, tombstones, pending_batch, pending_unlinked, unlinked_log }
 }
 
 pub fn save_state(settings_root: &Path, profile: &str, space: &str, state: &SyncState) -> Result<(), String> {
@@ -223,6 +258,8 @@ pub fn save_state(settings_root: &Path, profile: &str, space: &str, state: &Sync
         "warnings": state.warnings,
         "tombstones": state.tombstones,
         "pendingBatch": state.pending_batch,
+        "pendingUnlinked": state.pending_unlinked,
+        "unlinkedLog": state.unlinked_log,
     });
     write_json(&state_path(settings_root, profile, space), &value)
 }
@@ -253,20 +290,13 @@ pub fn normalize_url(value: &str) -> Option<String> {
 
 pub fn match_url(value: &str) -> Option<String> {
     let mut url = url::Url::parse(&normalize_url(value)?).ok()?;
-    // Use this only to match records, never to rewrite the stored URL.
-    let query = url.query().map(|query| query.split('&').filter(|field| {
-        let name = field.split('=').next().unwrap_or("").to_ascii_lowercase();
-        !name.starts_with("utm_") && !matches!(name.as_str(),
-            "fbclid" | "gclid" | "dclid" | "msclkid" | "mc_cid" | "mc_eid")
-    }).collect::<Vec<_>>().join("&"));
-    if let Some(query) = query.as_deref() {
-        url.set_query((!query.is_empty()).then_some(query));
-    }
-    let common_scheme = url.port().is_none();
+    // Keep the full URL on the bookmark. Variants of the same page only share a
+    // matching key when we are establishing a pair or checking before a create.
+    url.set_query(None);
+    url.set_fragment(None);
     let key = url.as_str();
-    let key = if common_scheme { key.split_once("://")?.1 } else { key };
-    let suffix = key.find(['?', '#']).unwrap_or(key.len());
-    Some(format!("{}{}", key[..suffix].trim_end_matches('/'), &key[suffix..]))
+    let key = if url.port().is_none() { key.split_once("://")?.1 } else { key };
+    Some(key.trim_end_matches('/').to_string())
 }
 
 pub fn browser_records(value: &Value) -> Result<Vec<BookmarkRecord>, String> {
@@ -291,13 +321,21 @@ pub fn key_for_url(normalized_url: &str) -> String {
     format!("url-{}", digest.iter().take(12).map(|byte| format!("{byte:02x}")).collect::<String>())
 }
 
-fn unique_records(records: &[BookmarkRecord]) -> Vec<BookmarkRecord> {
-    let mut seen = BTreeSet::new();
-    let mut output = Vec::new();
-    for record in records {
-        if seen.insert(record.normalized_url.clone()) { output.push(record.clone()); }
+fn unmatched_groups<'a>(
+    records: &'a [BookmarkRecord], paired: &BTreeSet<String>, exact: bool,
+) -> BTreeMap<&'a str, Vec<&'a BookmarkRecord>> {
+    let mut groups = BTreeMap::<_, Vec<_>>::new();
+    for record in records.iter().filter(|record| !paired.contains(&record.id)) {
+        let key = if exact { &record.url } else { &record.normalized_url };
+        groups.entry(key.as_str()).or_default().push(record);
     }
-    output
+    groups
+}
+
+// Include the endpoint IDs so a URL edit never collides with an earlier pair's key.
+fn bookmark_key(browser: Option<&BookmarkRecord>, anytype: Option<&BookmarkRecord>) -> String {
+    key_for_url(&format!("bookmark-pair\0{}\0{}", browser.map(|r| r.id.as_str()).unwrap_or(""),
+        anytype.map(|r| r.id.as_str()).unwrap_or("")))
 }
 
 fn desired_copy(direction: &str, browser: &BookmarkCopy, anytype: &BookmarkCopy, browser_snapshot: Option<&BookmarkCopy>, anytype_snapshot: Option<&BookmarkCopy>) -> BookmarkCopy {
@@ -331,11 +369,9 @@ fn plan_sync(state: SyncState, browser_records: &[BookmarkRecord], anytype_recor
 
 pub fn plan_sync_with_deletions(mut state: SyncState, browser_records: &[BookmarkRecord], anytype_records: &[BookmarkRecord],
     direction: &str, confirmed: &ConfirmedDeletions) -> SyncPlan {
-    // Stable pairs must be looked up before deduplicating by URL.
+    // Stable pairs follow their IDs even after a URL or title edit.
     let browser_by_id: HashMap<_, _> = browser_records.iter().map(|record| (record.id.as_str(), record)).collect();
     let anytype_by_id: HashMap<_, _> = anytype_records.iter().map(|record| (record.id.as_str(), record)).collect();
-    let browser_records = unique_records(browser_records);
-    let anytype_records = unique_records(anytype_records);
     let mut paired_browser = BTreeSet::new();
     let mut paired_anytype = BTreeSet::new();
     let mut entries = Vec::new();
@@ -385,24 +421,36 @@ pub fn plan_sync_with_deletions(mut state: SyncState, browser_records: &[Bookmar
         }
     }
 
-    let unmatched_browser: Vec<_> = browser_records.iter().filter(|record| !paired_browser.contains(&record.id)).collect();
-    let unmatched_anytype: Vec<_> = anytype_records.iter().filter(|record| !paired_anytype.contains(&record.id)).collect();
-    let anytype_by_url: BTreeMap<_, _> = unmatched_anytype.iter().map(|record| (record.normalized_url.as_str(), *record)).collect();
-    for browser in unmatched_browser {
-        let Some(anytype) = anytype_by_url.get(browser.normalized_url.as_str()).copied() else { continue; };
-        if paired_anytype.contains(&anytype.id) || reserved_urls.contains(&browser.normalized_url) { continue; }
-        tombstones.remove(&browser.normalized_url);
-        paired_browser.insert(browser.id.clone());
-        paired_anytype.insert(anytype.id.clone());
-        entries.push((SyncEntry {
-            key: key_for_url(&browser.normalized_url),
-            browser_id: Some(browser.id.clone()),
-            anytype_id: Some(anytype.id.clone()),
-            browser: None,
-            anytype: None,
-        }, (*browser).clone(), (*anytype).clone()));
+    // Match exact URLs first. Only use the broader page key for a unique
+    // unclaimed match, and never assign a bookmark already in a stable pair.
+    for exact in [true, false] {
+        let browser_groups = unmatched_groups(browser_records, &paired_browser, exact);
+        let anytype_groups = unmatched_groups(anytype_records, &paired_anytype, exact);
+        let occupied: BTreeSet<_> = entries.iter().flat_map(|(_, browser, anytype)| {
+            [browser.normalized_url.clone(), anytype.normalized_url.clone()]
+        }).collect();
+
+        for (key, browsers) in browser_groups {
+            let [browser] = browsers.as_slice() else { continue; };
+            let Some([anytype]) = anytype_groups.get(key).map(Vec::as_slice) else { continue; };
+            if reserved_urls.contains(&browser.normalized_url) || (!exact && occupied.contains(key)) { continue; }
+            tombstones.remove(&browser.normalized_url);
+            paired_browser.insert(browser.id.clone());
+            paired_anytype.insert(anytype.id.clone());
+            entries.push((SyncEntry {
+                key: bookmark_key(Some(browser), Some(anytype)),
+                browser_id: Some(browser.id.clone()),
+                anytype_id: Some(anytype.id.clone()),
+                browser: None,
+                anytype: None,
+            }, (**browser).clone(), (**anytype).clone()));
+        }
     }
 
+    // Check *all* destination records, not just unmatched ones. A second
+    // bookmark in another folder must not create another copy of a paired URL.
+    let mut anytype_urls: BTreeSet<_> = anytype_records.iter().map(|record| record.normalized_url.clone()).collect();
+    let mut browser_urls: BTreeSet<_> = browser_records.iter().map(|record| record.normalized_url.clone()).collect();
     let mut anytype_creates = Vec::new();
     let mut anytype_updates = Vec::new();
 
@@ -413,6 +461,7 @@ pub fn plan_sync_with_deletions(mut state: SyncState, browser_records: &[Bookmar
         let mut browser_changed = false;
         let mut anytype_changed = false;
         if browser_copy != desired && writes_browser(direction) {
+            if let Some(key) = match_url(&desired.url) { browser_urls.insert(key); }
             browser_mutations.push(BrowserMutation {
                 key: entry.key.clone(),
                 operation: "update".into(),
@@ -423,6 +472,7 @@ pub fn plan_sync_with_deletions(mut state: SyncState, browser_records: &[Bookmar
             browser_changed = true;
         }
         if anytype_copy != desired && writes_anytype(direction) {
+            if let Some(key) = match_url(&desired.url) { anytype_urls.insert(key); }
             anytype_updates.push(AnytypeMutation {
                 key: entry.key.clone(),
                 object_id: Some(anytype.id.clone()),
@@ -440,7 +490,8 @@ pub fn plan_sync_with_deletions(mut state: SyncState, browser_records: &[Bookmar
 
     for browser in browser_records.iter().filter(|record| !paired_browser.contains(&record.id)) {
         if !writes_anytype(direction) || (tombstones.contains(&browser.normalized_url) || reserved_urls.contains(&browser.normalized_url)) { continue; }
-        let key = key_for_url(&browser.normalized_url);
+        if !anytype_urls.insert(browser.normalized_url.clone()) { continue; }
+        let key = bookmark_key(Some(browser), None);
         anytype_creates.push(AnytypeMutation {
             key: key.clone(),
             object_id: None,
@@ -458,7 +509,8 @@ pub fn plan_sync_with_deletions(mut state: SyncState, browser_records: &[Bookmar
 
     for anytype in anytype_records.iter().filter(|record| !paired_anytype.contains(&record.id)) {
         if !writes_browser(direction) || (tombstones.contains(&anytype.normalized_url) || reserved_urls.contains(&anytype.normalized_url)) { continue; }
-        let key = key_for_url(&anytype.normalized_url);
+        if !browser_urls.insert(anytype.normalized_url.clone()) { continue; }
+        let key = bookmark_key(None, Some(anytype));
         browser_mutations.push(BrowserMutation {
             key: key.clone(),
             operation: "create".into(),
@@ -491,11 +543,18 @@ pub fn complete_browser_mutations(state: &mut SyncState, results: &Value) {
         let Some(result) = by_key.get(&mutation.key) else { continue; };
         if result.get("ok").and_then(Value::as_bool) == Some(true) {
             if mutation.operation == "delete" {
+                if let (Some(counts), Some(id)) = (&mut state.pending_unlinked, &mutation.browser_id) {
+                    counts.browser.remove(id);
+                }
                 state.entries.retain(|entry| entry.browser_id != mutation.browser_id);
                 continue;
             }
+            let id = result.get("browserId").and_then(Value::as_str).filter(|id| !id.is_empty())
+                .map(str::to_string).or(mutation.browser_id.clone());
+            if id.as_ref().is_some_and(|id| state.entries.iter().any(|entry| entry.key != mutation.key
+                && entry.browser_id.as_ref() == Some(id))) { continue; }
             if let Some(entry) = state.entries.iter_mut().find(|entry| entry.key == mutation.key) {
-                entry.browser_id = result.get("browserId").and_then(Value::as_str).map(str::to_string).or(mutation.browser_id.clone());
+                entry.browser_id = id;
                 entry.browser = Some(BookmarkCopy { title: mutation.title.clone(), url: mutation.url.clone() });
             }
         } else {
@@ -514,6 +573,7 @@ pub fn update_anytype_success(state: &mut SyncState, key: &str, object_id: Optio
 
 pub fn clear_pending(state: &mut SyncState) {
     state.pending_batch = None;
+    state.pending_unlinked = None;
     state.pending_browser.clear();
 }
 
@@ -528,12 +588,12 @@ mod tests {
     }
 
     #[test]
-    fn matching_ignores_trackers_but_preserves_meaningful_query_fragments_and_ports() {
+    fn matching_treats_query_and_fragment_variants_as_the_same_page() {
         assert_eq!(match_url("http://example.test/a/?UTM_source=feed&id=1&fbclid=z#part"),
             match_url("https://example.test/a?id=1#part"));
-        assert_ne!(match_url("https://example.test/a?id=1"), match_url("https://example.test/a?id=2"));
-        assert_ne!(match_url("https://example.test/?q=a/"), match_url("https://example.test/?q=a"));
-        assert_ne!(match_url("https://example.test/a#one"), match_url("https://example.test/a#two"));
+        assert_eq!(match_url("https://example.test/a?id=1"), match_url("https://example.test/a?id=2"));
+        assert_eq!(match_url("https://example.test/?q=a/"), match_url("https://example.test/?q=a"));
+        assert_eq!(match_url("https://example.test/a#one"), match_url("https://example.test/a#two"));
         assert_ne!(match_url("http://example.test:8080/a"), match_url("https://example.test:8080/a"));
     }
 
@@ -547,6 +607,87 @@ mod tests {
         assert_eq!(plan.browser_mutations[0].browser_id.as_deref(), Some("b"));
         assert_eq!(plan.browser_mutations[0].title, "Anytype");
         assert_eq!(plan.browser_mutations[0].url, "https://example.test/a?id=9");
+    }
+
+    #[test]
+    fn url_variants_pair_then_conflicting_title_and_link_edits_prefer_anytype() {
+        let browser = [record("b", "Old", "https://example.test/a?ref=browser#intro")];
+        let anytype = [record("a", "Old", "https://example.test/a?ref=anytype#install")];
+        let mut initial = plan_sync(SyncState::default(), &browser, &anytype, DIRECTION_BOTH);
+        assert!(initial.anytype_creates.is_empty() && initial.anytype_updates.is_empty());
+        let [mutation] = initial.browser_mutations.as_slice() else { panic!("expected one browser update"); };
+        assert_eq!(mutation.operation, "update");
+        assert_eq!(mutation.browser_id.as_deref(), Some("b"));
+        assert_eq!(mutation.url, anytype[0].url);
+        complete_browser_mutations(&mut initial.state, &json!([{"key":mutation.key,"ok":true,"browserId":"b"}]));
+
+        let browser = [record("b", "Browser edit", "https://example.test/b")];
+        let anytype = [record("a", "Anytype edit", "https://example.test/c")];
+        let plan = plan_sync(initial.state, &browser, &anytype, DIRECTION_BOTH);
+        assert!(plan.anytype_updates.is_empty() && plan.anytype_creates.is_empty());
+        assert_eq!(plan.state.entries[0].anytype_id.as_deref(), Some("a"));
+        let [mutation] = plan.browser_mutations.as_slice() else { panic!("expected one browser update"); };
+        assert_eq!(mutation.operation, "update");
+        assert_eq!(mutation.browser_id.as_deref(), Some("b"));
+        assert_eq!(mutation.title, "Anytype edit");
+        assert_eq!(mutation.url, anytype[0].url);
+    }
+
+    #[test]
+    fn extra_copies_are_unlinked_not_recreated_or_reassigned_in_either_direction() {
+        let b1 = record("b1", "Paired", "https://example.test/a");
+        let a1 = record("a1", "Paired", "https://example.test/a");
+        let b2 = record("b2", "Other folder", &b1.url);
+        let a2 = record("a2", "Other object", &a1.url);
+
+        for (browser, anytype) in [
+            (vec![b2.clone(), b1.clone()], vec![a1.clone()]),
+            (vec![b1.clone(), b2.clone()], vec![a1.clone()]),
+            (vec![b1.clone()], vec![a2.clone(), a1.clone()]),
+            (vec![b1.clone()], vec![a1.clone(), a2.clone()]),
+        ] {
+            let initial = plan_sync(SyncState::default(), &[b1.clone()], &[a1.clone()], DIRECTION_BOTH);
+            let plan = plan_sync(initial.state, &browser, &anytype, DIRECTION_BOTH);
+            assert!(plan.anytype_creates.is_empty() && plan.anytype_updates.is_empty() && plan.browser_mutations.is_empty());
+            assert_eq!(plan.state.entries.len(), 1);
+            assert_eq!(plan.state.entries[0].browser_id.as_deref(), Some("b1"));
+            assert_eq!(plan.state.entries[0].anytype_id.as_deref(), Some("a1"));
+        }
+
+        let ambiguous = plan_sync(SyncState::default(), &[b1.clone(), b2.clone()], &[a1.clone()], DIRECTION_BOTH);
+        assert!(ambiguous.anytype_creates.is_empty() && ambiguous.browser_mutations.is_empty() && ambiguous.state.entries.is_empty());
+
+        let a3 = record("a3", "Exact alternative", "https://example.test/a?ref=alternate");
+        let b3 = record("b3", "Exact alternative", &a3.url);
+        let exact = plan_sync(SyncState::default(), &[b1, b2, b3], &[a1, a3], DIRECTION_BOTH);
+        assert!(exact.anytype_creates.is_empty() && exact.browser_mutations.is_empty());
+        assert_eq!(exact.state.entries.len(), 1);
+        assert_eq!(exact.state.entries[0].anytype_id.as_deref(), Some("a3"));
+    }
+
+    #[test]
+    fn unlinked_log_counts_distinct_ids_and_only_records_changes() {
+        let mut state = SyncState::default();
+        state.entries.push(SyncEntry { key: "pair".into(), browser_id: Some("b1".into()),
+            anytype_id: Some("a1".into()), ..Default::default() });
+        let counts = || UnlinkedBookmarks {
+            browser: BTreeSet::from(["b1".into(), "b2".into()]),
+            anytype: BTreeSet::from(["a1".into()]),
+        };
+        for batch in ["one", "two"] {
+            let mut snapshot = counts();
+            snapshot.remove_linked(&state.entries);
+            record_unlinked(&mut state, snapshot, batch);
+        }
+        assert_eq!(state.unlinked_log.len(), 1);
+        assert_eq!(state.unlinked_log[0]["browser"], 1);
+        assert_eq!(state.unlinked_log[0]["anytype"], 0);
+        record_unlinked(&mut state, UnlinkedBookmarks::default(), "three");
+        let mut snapshot = counts();
+        snapshot.remove_linked(&state.entries);
+        record_unlinked(&mut state, snapshot, "four");
+        assert_eq!(state.unlinked_log.len(), 3);
+        assert_eq!(state.unlinked_log[2]["id"], "four");
     }
 
     #[test]

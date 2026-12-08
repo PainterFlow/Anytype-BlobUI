@@ -107,3 +107,19 @@ test('disposing the native service ignores events and cancels pending metadata r
   assert.deepEqual(errors, []);
   unsubscribe();
 });
+
+
+test('bookmark info entries are reported once per occurrence, even if a count returns later', async () => {
+  const reported = [];
+  let rows = [{ id: 'one', message: 'Bookmark sync: 1 unlinked', at: 100 }];
+  const service = createNativeService({
+    tauri: { core: { invoke: async () => structuredClone(rows) } },
+    onBookmarkLog: entry => reported.push(entry),
+    onMetadataError: () => assert.fail('bookmark info must not be reported as an error'),
+  });
+  await service.invoke('blob_pages_bookmark_log');
+  await service.invoke('blob_pages_bookmark_log');
+  rows = [...rows, { id: 'two', message: 'Bookmark sync: 0 unlinked', at: 101 }, { id: 'three', message: rows[0].message, at: 102 }];
+  await service.invoke('blob_pages_bookmark_log');
+  assert.deepEqual(reported, rows);
+});
