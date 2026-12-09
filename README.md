@@ -46,6 +46,26 @@ in their contributions and must have permission to submit them.
 
 Anyblob connects Codex to Anytype through the `blob-ui mcp` command. On Windows, the regular Settings app executable provides this entrypoint and uses its running app bridge. Linux uses the separate BlobUI Headless executable, which connects to Anytype CLI and starts `anytype serve` in the background when the API is unavailable. This repository supplies the Codex plugin marketplace. BlobUI applies access, file, and approval rules globally per space. Read the [setup guide](settings-app/markdowns/anyblob-guide.md) and [plugin reference](codex-plugin/src/README.md) for setup steps and the complete tool list.
 
+To rebuild the platform launcher and package the current checkout as `codex-plugin/dist/anyblob.zip` for a local development marketplace, use the opt-in flag:
+
+```powershell
+# Windows
+.\scripts\Build-App.ps1 -anyblob
+```
+
+```bash
+# Linux
+./scripts/Build-App.sh --anyblob
+
+# macOS unbundled development build
+./scripts/Build-App.sh --anyblob
+
+# macOS app and DMG
+./scripts/Build-MacOS-Bundle.sh --anyblob
+```
+
+The flag itself writes only workspace build outputs and the Anyblob ZIP. It does not install the plugin, register a marketplace, change Codex cache or settings, or restart an app. Launcher outputs are `settings-app/dist/bin/blob-ui.exe` on Windows, `settings-app/dist/headless-cli/blob-ui` on Linux, and the macOS sidecar `settings-app/bin/blob-ui-<rust-target>` or bundled `blob-ui` executable.
+
 ## Background development launches
 
 Build with `scripts/Build-App.ps1 -s -c -b` to launch Settings in the background after compilation. Without `-s`, `-b` queues background mode for the next launch without starting the app. The `--silent` spelling is also accepted. Add `-n` to show onboarding on the first foreground reveal. A normal second launch restores the existing window. A second launch with `--background` preserves its current visibility.

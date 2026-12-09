@@ -10,6 +10,7 @@ start_app=0
 close_app=0
 onboarding=0
 background=0
+anyblob=0
 requested_target=${BLOBUI_BUILD_TARGET:-}
 while (($#)); do
     case "$1" in
@@ -17,13 +18,14 @@ while (($#)); do
         -c|--close) close_app=1 ;;
         -n|--onboarding) onboarding=1 ;;
         -b|--background|--silent) background=1 ;;
+        -anyblob|--anyblob) anyblob=1 ;;
         --target)
             shift
             (($#)) || { printf '%s\n' 'Missing value for --target.' >&2; exit 2; }
             requested_target=$1
             ;;
         --target=*) requested_target=${1#--target=} ;;
-        -h|--help) printf 'Usage: %s [-s] [-c] [-n|--onboarding] [-b|--silent] [--target TRIPLE]\n' "$0"; exit 0 ;;
+        -h|--help) printf 'Usage: %s [-s] [-c] [-n|--onboarding] [-b|--silent] [--anyblob] [--target TRIPLE]\n' "$0"; exit 0 ;;
         *) printf 'Unknown Build-App argument: %s\n' "$1" >&2; exit 2 ;;
     esac
     shift
@@ -37,6 +39,10 @@ command -v cargo >/dev/null 2>&1 || { printf '%s\n' 'Cargo is required to build 
 command -v rustc >/dev/null 2>&1 || { printf '%s\n' 'rustc is required to identify the Settings build target.' >&2; exit 1; }
 target=${requested_target:-$(rustc -vV | sed -n 's/^host: //p')}
 [[ -n $target ]] || { printf '%s\n' 'Could not identify the Rust build target.' >&2; exit 1; }
+if ((anyblob)) && [[ $target != *apple-darwin && $target != *windows* && $target != *linux* ]]; then
+    printf 'The --anyblob build does not know the MCP launcher for Rust target: %s\n' "$target" >&2
+    exit 1
+fi
 buildCommit=$(git -C "$workspaceRoot" rev-parse --short HEAD)
 printf 'Building blobui-app Dev+%s for %s\n' "$buildCommit" "$target"
 
@@ -76,7 +82,11 @@ export CARGO_TARGET_DIR="$projectDirectory/target"
 if [[ $target == *apple-darwin ]]; then
     TAURI_ENV_TARGET_TRIPLE="$target" sh "$script_dir/Prepare-MacOS-Bundle.sh"
 fi
-cargo build --locked --release --quiet --target "$target" --manifest-path "$manifestPath"
+cargo_args=(build --locked --release --quiet --target "$target" --manifest-path "$manifestPath")
+if ((anyblob)) && [[ $target == *linux* ]]; then
+    cargo_args+=(--features headless-cli --bins)
+fi
+cargo "${cargo_args[@]}"
 
 case "$target" in
     *windows*) executable_name=blobui-settings.exe ;;
@@ -127,6 +137,50 @@ done
 cp -f "$releaseExecutable" "$distributionExecutable"
 chmod +x "$distributionExecutable"
 printf 'BlobUI Settings was built at %s\n' "$distributionExecutable"
+
+copy_anyblob_launcher() {
+    local source=$1 destination=$2 platform=$3
+    assert_workspace_build_path "$source" >/dev/null
+    assert_workspace_build_path "$destination" >/dev/null
+    [[ -f $source ]] || { printf 'The Anyblob %s launcher build is missing: %s\n' "$platform" "$source" >&2; return 1; }
+    [[ ! -d $destination ]] || { printf 'The Anyblob %s launcher path is a directory: %s\n' "$platform" "$destination" >&2; return 1; }
+    mkdir -p -- "$(dirname -- "$destination")"
+    if ! cp -f -- "$source" "$destination"; then
+        printf 'The Anyblob development package requires a fresh %s launcher, but the existing launcher could not be replaced at %s. The newly built executable is available at %s. After the process using the launcher exits, rerun this script with --anyblob.\n' "$platform" "$destination" "$source" >&2
+        return 1
+    fi
+    chmod 755 "$destination"
+    if ! cmp -s "$source" "$destination"; then
+        printf 'The Anyblob development package requires a fresh %s launcher, but %s does not match the newly built executable.\n' "$platform" "$destination" >&2
+        return 1
+    fi
+    printf 'Staged the fresh Anyblob %s launcher at %s\n' "$platform" "$destination"
+}
+
+if ((anyblob)); then
+    case "$target" in
+        *windows*)
+            copy_anyblob_launcher "$distributionExecutable" "$distributionDirectory/bin/blob-ui.exe" Windows
+            ;;
+        *linux*)
+            copy_anyblob_launcher "$CARGO_TARGET_DIR/$target/release/blob-ui" "$distributionDirectory/headless-cli/blob-ui" Linux
+            ;;
+        *apple-darwin*)
+            sidecarSource="$workspaceRoot/mcp-server/target/$target/release/blobui-mcp"
+            sidecar="$projectDirectory/bin/blob-ui-$target"
+            assert_workspace_build_path "$sidecarSource" >/dev/null
+            assert_workspace_build_path "$sidecar" >/dev/null
+            [[ -f $sidecarSource && -f $sidecar ]] || { printf 'The macOS Anyblob MCP sidecar build is incomplete: %s\n' "$sidecar" >&2; exit 1; }
+            if ! cmp -s "$sidecarSource" "$sidecar"; then
+                printf 'The Anyblob development package requires a fresh macOS launcher, but %s does not match the newly built MCP sidecar.\n' "$sidecar" >&2
+                exit 1
+            fi
+            printf 'Using the fresh Anyblob macOS MCP sidecar at %s\n' "$sidecar"
+            ;;
+    esac
+    "$script_dir/Build-Codex.sh"
+    printf 'Anyblob development package is ready at %s. The flag did not install Anyblob, register a marketplace, or write Codex cache or settings.\n' "$workspaceRoot/codex-plugin/dist/anyblob.zip"
+fi
 
 write_request_marker() {
     local path=$1
