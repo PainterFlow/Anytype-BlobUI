@@ -17,7 +17,7 @@ function initialExperiment(value, variants) {
 }
 const initialBackgroundExperiment = initialExperiment(bootstrapSettings.backgroundExperiment, ["normal", "autostart-background"]);
 const initialFullscreenExperiment = initialExperiment(bootstrapSettings.fullscreenExperiment, ["fix-resizing", "enable-full-screen"]);
-const initialLiquidGlassExperiment = initialExperiment(bootstrapSettings.liquidGlassExperiment, ["enable-liquid-glass-ui"]);
+const initialLiquidGlassExperiment = initialExperiment(bootstrapSettings.liquidGlassExperiment, ["disabled", "enable-liquid-glass-ui"]);
 
 export function createSettingsView() {
   const listeners = new Set();
