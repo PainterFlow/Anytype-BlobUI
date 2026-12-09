@@ -1471,6 +1471,95 @@ mod tests {
         }
     }
     #[test]
+    fn widget_delete_never_ask_skips_anyblob_approval_in_isolated_fixture() {
+        let operation = || {
+            blobui_mcp::operation(
+                "delete_widget",
+                json!({"space_id":"space","widget_id":"widget"}),
+            )
+            .unwrap()
+        };
+        for access in ["none", "read", "readWrite"] {
+            let result = dispatch_with_test_adapter(
+                request(operation()),
+                || true,
+                || Ok(enabled()),
+                || Ok(config(access, "fullAccess")),
+                || {
+                    Ok(crate::kanban_api::Client::with_connection(
+                        "fixture-key",
+                        "127.0.0.1",
+                        1,
+                    ))
+                },
+                |_, _| panic!("unauthorized widget deletion must not prompt"),
+                || Ok(None),
+            );
+            assert!(result.unwrap_err().contains("Access denied"));
+        }
+
+        let (client, captured, server) = mock_recording(
+            vec![
+                (
+                    "DELETE /v2/spaces/space/widgets/widget?dry_run=true ".into(),
+                    json!({"valid":true}),
+                ),
+                (
+                    "DELETE /v2/spaces/space/widgets/widget ".into(),
+                    json!({"deleted":true}),
+                ),
+            ],
+            None,
+        );
+        let result = dispatch_with_test_adapter(
+            request(operation()),
+            || true,
+            || Ok(enabled()),
+            || Ok(config("createDelete", "fullAccess")),
+            || Ok(client.clone_for_fixture()),
+            |_, _| panic!("Never Ask must not produce an Anyblob approval"),
+            || Ok(None),
+        )
+        .unwrap();
+        assert_eq!(result["outcome"], "confirmed");
+        server.join().unwrap();
+        let requests = captured.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].starts_with("DELETE /v2/spaces/space/widgets/widget?dry_run=true "));
+        assert!(requests[1].starts_with("DELETE /v2/spaces/space/widgets/widget "));
+
+        for approval in ["alwaysAsk", "approveForMe"] {
+            let (client, captured, server) = mock_recording(
+                vec![(
+                    "DELETE /v2/spaces/space/widgets/widget?dry_run=true ".into(),
+                    json!({"valid":true}),
+                )],
+                None,
+            );
+            let prompted = std::cell::Cell::new(false);
+            let result = dispatch_with_test_adapter(
+                request(operation()),
+                || true,
+                || Ok(enabled()),
+                || Ok(config("createDelete", approval)),
+                || Ok(client.clone_for_fixture()),
+                |op, _| {
+                    prompted.set(true);
+                    assert_eq!(op.name(), "delete_widget");
+                    Err("User denied widget deletion".into())
+                },
+                || Ok(None),
+            );
+            assert!(prompted.get(), "{approval} did not prompt: {result:?}");
+            assert!(result.unwrap_err().contains("User denied widget deletion"));
+            server.join().unwrap();
+            let requests = captured.lock().unwrap();
+            assert_eq!(requests.len(), 1);
+            assert!(requests[0].contains("dry_run=true"));
+        }
+    }
+
+    #[test]
     fn invalid_create_option_returns_guidance_without_approval_or_creation() {
         let body = json!({"type":"page","name":"fixture","properties":{"status":{"select":{"name":"Todo"}}}});
         let (client, captured, server) = mock_recording(

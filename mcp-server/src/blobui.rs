@@ -90,7 +90,12 @@ pub fn tools() -> Vec<Value> {
     NAMES.iter().map(|name| {
         let request=BlobuiRequest{tool:(*name).into(),arguments:Value::Null};
         let mut props=json!({"space_id":id}); let mut required=vec!["space_id"];
-        if name.starts_with("list_") {props["object_id"]=id.clone();}
+        if name.starts_with("list_") {
+            props["object_id"]=id.clone();
+            if *name == "list_kanban_views" {
+                props["saved_formulas_only"]=json!({"type":"boolean","default":false});
+            }
+        }
         else {
             if request.calendar() { props["type_key"]=id.clone(); required.push("type_key"); props["target"]=target.clone(); }
             else { props["target"]=target.clone(); required.push("target"); }
@@ -101,7 +106,7 @@ pub fn tools() -> Vec<Value> {
             if request.mutates() {props["revision"]=json!({"type":"string","minLength":1,"maxLength":128});required.push("revision");props["dry_run"]=json!({"type":"boolean","default":false});}
         }
         let description = match *name {
-            "list_kanban_views" => "List permitted Kanban views and their supported properties.",
+            "list_kanban_views" => "List permitted Kanban views and their supported properties. Each view includes formula_status as saved or unsaved; saved_formulas_only narrows the list.",
             "get_kanban_calculation" => "Read a Kanban calculation and revision. Exact option names identify categories. Multi-select uses the full sorted combination.",
             "preview_kanban_calculation" => "Preview typed formula tokens and warnings without publication.",
             "set_kanban_calculation" => "Publish a previewed Kanban calculation using the current revision. Anytype needs a manual reload.",
@@ -143,5 +148,26 @@ mod tests {
         let mut a = args;
         a["target"]["spaceId"] = json!("other");
         assert!(crate::operation("set_kanban_calculation", a).is_err());
+    }
+
+    #[test]
+    fn kanban_list_saved_filter_is_optional_and_scoped_to_that_tool() {
+        assert_eq!(NAMES.len(), 12);
+        assert_eq!(NAMES.iter().filter(|name| **name == "list_kanban_views").count(), 1);
+        for arguments in [
+            json!({"space_id":"space"}),
+            json!({"space_id":"space","saved_formulas_only":false}),
+            json!({"space_id":"space","object_id":"object","saved_formulas_only":true}),
+        ] {
+            assert!(crate::operation("list_kanban_views", arguments).is_ok());
+        }
+        assert!(crate::operation(
+            "list_kanban_views",
+            json!({"space_id":"space","saved_formulas_only":"true"}),
+        ).is_err());
+        assert!(crate::operation(
+            "list_calendar_color_targets",
+            json!({"space_id":"space","saved_formulas_only":true}),
+        ).is_err());
     }
 }

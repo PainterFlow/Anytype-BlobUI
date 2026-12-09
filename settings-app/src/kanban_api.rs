@@ -288,9 +288,8 @@ impl Client {
         }
         let object_id = required(row, "id")?;
         let kind = list_kind(document).or_else(|| list_kind(row));
-        let source = row
-            .get("name")
-            .and_then(Value::as_str)
+        let source = object_display_name(document)
+            .or_else(|| object_display_name(row))
             .unwrap_or("Untitled")
             .to_string();
         let source_icon = crate::codex::icon_value(self, space_id, if row["icon"].is_null() { &document["icon"] } else { &row["icon"] });
@@ -439,28 +438,42 @@ impl Client {
         };
         for row in &rows {authorize(&required(row,"id")?)?;} Ok(rows)
     }
+    fn targeted_space_name(&self, space: &str) -> Result<String, String> {
+        let row = self.request(
+            "GET",
+            &format!("/v2/spaces/{}?ids=full", enc(space)),
+            None,
+        )?;
+        row.get("name")
+            .and_then(Value::as_str)
+            .filter(|name| !name.trim().is_empty())
+            .map(String::from)
+            .ok_or_else(|| "Anytype did not return the targeted space name.".into())
+    }
     pub(crate) fn discover_type_views_in_space(&self,space:&str,authorize:&impl Fn(&str)->Result<(),String>) -> Result<Vec<View>,String> {
         let properties=self.properties(space)?;
+        let space_name=self.targeted_space_name(space)?;
         let mut views=Vec::new();
         for row in self.pages("GET",&format!("/v2/spaces/{}/types?ids=full",enc(space)),None)? {
             let key=required(&row,"key")?;
             let document=self.board_document(&format!("/v2/spaces/{}/types/{}?ids=full",enc(space),enc(&key)))?;
             let id=required(&document,"id")?;authorize(&id)?;
             for block in document["blocks"].as_array().into_iter().flatten() {if let Some(id)=block["object_id"].as_str(){authorize(id)?;}}
-            let found=self.discover_document(space,space,&document,&document)?;
+            let found=self.discover_document(space,&space_name,&document,&document)?;
             if found.unreadable>0{return Err("Incomplete targeted type-view metadata.".into());}
             views.extend(found.views.into_iter().map(|v|v.into_view(&properties)));
         } Ok(views)
     }
     pub(crate) fn discover_targeted(&self, space: &str, objects: &[String], authorize: &impl Fn(&str) -> Result<(),String>) -> Result<Vec<View>,String> {
         let properties=self.properties(space)?;
+        let space_name=self.targeted_space_name(space)?;
         let mut views=Vec::new();
         for id in objects {
             authorize(id)?;
             let document=self.document_blocks(space,id)?;
             if required(&document,"id")?!=*id {return Err("Anytype returned a different discovery target.".into());}
             for block in document["blocks"].as_array().into_iter().flatten() { if let Some(id)=block["object_id"].as_str() {authorize(id)?;} }
-            let found=self.discover_document(space,space,&document,&document)?;
+            let found=self.discover_document(space,&space_name,&document,&document)?;
             if found.unreadable>0 {return Err("Incomplete targeted Kanban metadata.".into());}
             views.extend(found.views.into_iter().map(|v|v.into_view(&properties)));
         }
@@ -1005,6 +1018,14 @@ fn grouping_property(view: &Value, properties: &[Property]) -> Result<(String, S
 
 fn is_boolean_format(format: &str) -> bool {
     matches!(format, "checkbox" | "boolean")
+}
+
+fn object_display_name(value: &Value) -> Option<&str> {
+    value
+        .pointer("/properties/name")
+        .and_then(Value::as_str)
+        .or_else(|| value.get("name").and_then(Value::as_str))
+        .filter(|name| !name.trim().is_empty())
 }
 
 fn list_kind(document: &Value) -> Option<&'static str> {

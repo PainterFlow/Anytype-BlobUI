@@ -4060,7 +4060,7 @@
     "scope": "space",
     "target": null,
     "capability": "createDelete",
-    "irreversible": true,
+    "irreversible": false,
     "schema": {
       "type": "object",
       "properties": {
