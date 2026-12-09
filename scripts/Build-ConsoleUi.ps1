@@ -68,44 +68,11 @@ function Get-BuildProgressLine {
     $sections = @($script:BuildSections)
     if ($sections.Count -eq 0) { return '' }
 
-    $fullLength = 0
-    $shortLength = 0
-    foreach ($section in $sections) {
-        $fullLength += $section.Label.Length + 2
-        $shortLength += $section.ShortLabel.Length + 2
-    }
-    $fullLength += $sections.Count - 1
-    $shortLength += $sections.Count - 1
-
-    $labelMode = 'none'
-    if ($fullLength -le ($width - 1)) { $labelMode = 'full' }
-    elseif ($width -ge 76 -and $shortLength -le ($width - 1)) { $labelMode = 'short' }
-
-    $line = ''
-    if ($labelMode -ne 'none') {
-        for ($index = 0; $index -lt $sections.Count; $index++) {
-            $section = $sections[$index]
-            $label = if ($labelMode -eq 'full') { $section.Label } else { $section.ShortLabel }
-            $blend = switch ($section.State) {
-                'active' { 1.0 }
-                'complete' { 0.72 }
-                default { 0.28 }
-            }
-            $rgb = Get-BuildRgb -Hex $section.Color -Blend $blend
-            $foreground = if ($section.State -eq 'pending') { '181;184;196' } else { '18;20;26' }
-            $line += "${escape}[48;2;$($rgb.Red);$($rgb.Green);$($rgb.Blue)m${escape}[38;2;${foreground}m"
-            if ($section.State -eq 'active') { $line += "${escape}[1m" }
-            $line += " $label "
-            $line += "${escape}[0m"
-            if ($index -lt ($sections.Count - 1)) { $line += ' ' }
-        }
-        return $line
-    }
-
-    $barWidth = [Math]::Min($width - 2, 42)
-    if ($barWidth -lt $sections.Count) { $barWidth = $sections.Count }
+    $barWidth = [Math]::Min($width - 2, 72)
+    if ($barWidth -lt ($sections.Count * 2)) { $barWidth = $sections.Count * 2 }
     $segmentWidth = [Math]::Floor($barWidth / $sections.Count)
     $extraWidth = $barWidth % $sections.Count
+    $line = ''
     for ($index = 0; $index -lt $sections.Count; $index++) {
         $section = $sections[$index]
         $blend = switch ($section.State) {
@@ -114,12 +81,14 @@ function Get-BuildProgressLine {
             default { 0.28 }
         }
         $rgb = Get-BuildRgb -Hex $section.Color -Blend $blend
-        $glyph = if ($section.State -eq 'pending') { [string][char]0x2591 } else { [string][char]0x2588 }
         $repeat = $segmentWidth
         if ($index -lt $extraWidth) { $repeat++ }
-        $line += "${escape}[38;2;$($rgb.Red);$($rgb.Green);$($rgb.Blue)m" + ($glyph * $repeat)
+        $line += "${escape}[38;2;$($rgb.Red);$($rgb.Green);$($rgb.Blue)m"
+        if ($section.State -eq 'active') { $line += "${escape}[1m" }
+        $line += '|' * $repeat
+        $line += "${escape}[0m"
     }
-    return $line + "${escape}[0m"
+    return $line
 }
 
 function Test-BuildTerminalUi {
