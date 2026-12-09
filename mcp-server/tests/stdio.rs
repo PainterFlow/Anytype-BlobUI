@@ -162,7 +162,8 @@ fn stdio_initialization_schemas_malformed_unknown_and_no_credentials() {
     assert_eq!(call(json!({"jsonrpc":"2.0","id":33,"method":"resources/read","params":{"uri":"anyblob://objects/a/b"}}))["error"]["code"],-32000);
     assert_eq!(call(json!({"jsonrpc":"2.0","id":37,"method":"resources/read","params":{"uri":"mcp-resource://anyblob/anyblob%3A%2F%2Fobjects%2Fa%2Fb"}}))["error"]["code"],-32000);
     assert_eq!(call(json!({"jsonrpc":"2.0","id":39,"method":"resources/read","params":{"uri":"anyblob://objects/a/b","_meta":{"threadId":"chat-123"}}}))["error"]["code"],-32000);
-    assert_eq!(call(json!({"jsonrpc":"2.0","id":40,"method":"resources/read","params":{"uri":"anyblob://objects/a/b","_meta":{"x-codex-turn-metadata":{"thread_id":"chat-123"}}}}))["error"]["code"],-32000);
+    assert_eq!(call(json!({"jsonrpc":"2.0","id":40,"method":"resources/read","params":{"uri":"anyblob://objects/a/b","_meta":{"x-codex-turn-metadata":{"thread_id":"chat-123","turn_started_at_unix_ms":1700000000123i64}}}}))["error"]["code"],-32000);
+    assert_eq!(call(json!({"jsonrpc":"2.0","id":45,"method":"resources/read","params":{"uri":"anyblob://objects/a/b","_meta":{"x-codex-turn-metadata":{"thread_id":"chat-123","turn_started_at_unix_ms":0}}}}))["error"]["code"],-32602);
     assert_eq!(call(json!({"jsonrpc":"2.0","id":41,"method":"resources/read","params":{"uri":"anyblob://objects/a/b","_meta":{"threadId":"chat-123","x-codex-turn-metadata":{"thread_id":"chat-456"}}}}))["error"]["code"],-32602);
     assert_eq!(call(json!({"jsonrpc":"2.0","id":42,"method":"resources/read","params":{"uri":"anyblob://objects/a/b","_meta":{"threadId":"../escape"}}}))["error"]["code"],-32602);
     assert!(catalog.iter().all(|tool| tool["name"] != "authenticate_project"));

@@ -74,6 +74,7 @@ impl Runner {
                 id: format!("live-{name}"),
                 token: token.clone(),
                 thread_id: Some("live-fixture".into()),
+                turn_started_at_unix_ms: None,
                 request: op,
             },
             || true,

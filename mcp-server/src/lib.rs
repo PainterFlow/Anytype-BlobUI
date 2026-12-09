@@ -123,6 +123,11 @@ impl Operation {
         }
     }
 }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatContext {
+    pub thread_id: Option<String>,
+    pub turn_started_at_unix_ms: Option<i64>,
+}
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
@@ -130,10 +135,12 @@ pub struct Request {
     pub token: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thread_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_started_at_unix_ms: Option<i64>,
     pub request: Operation,
 }
 /// Host metadata is deliberately separate from model-controlled tool arguments.
-pub fn thread_id(params: &Value) -> Result<Option<String>, String> {
+pub fn chat_context(params: &Value) -> Result<ChatContext, String> {
     let meta = params.get("_meta");
     let direct = metadata_thread_id(meta.and_then(|meta| meta.get("threadId")))?;
     let turn_metadata = match meta.and_then(|meta| meta.get("x-codex-turn-metadata")) {
@@ -150,10 +157,31 @@ pub fn thread_id(params: &Value) -> Result<Option<String>, String> {
         _ => return Err("Codex supplied invalid chat identity metadata.".into()),
     };
     let turn = metadata_thread_id(turn_metadata.as_ref().and_then(|value| value.get("thread_id")))?;
-    match (direct, turn) {
-        (Some(direct), Some(turn)) if direct != turn => Err("Codex supplied conflicting chat identity metadata.".into()),
-        (Some(direct), _) => Ok(Some(direct)),
-        (None, turn) => Ok(turn),
+    let turn_started_at_unix_ms = metadata_turn_started(
+        turn_metadata.as_ref().and_then(|value| value.get("turn_started_at_unix_ms")),
+    )?;
+    let thread_id = match (direct, turn) {
+        (Some(direct), Some(turn)) if direct != turn => {
+            return Err("Codex supplied conflicting chat identity metadata.".into())
+        }
+        (Some(direct), _) => Some(direct),
+        (None, turn) => turn,
+    };
+    Ok(ChatContext {
+        thread_id,
+        turn_started_at_unix_ms,
+    })
+}
+pub fn thread_id(params: &Value) -> Result<Option<String>, String> {
+    Ok(chat_context(params)?.thread_id)
+}
+fn metadata_turn_started(value: Option<&Value>) -> Result<Option<i64>, String> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(ms)) if ms.as_i64().is_some_and(|ms| ms > 0) => {
+            Ok(ms.as_i64())
+        }
+        _ => Err("Codex supplied invalid chat activity metadata.".into()),
     }
 }
 fn metadata_thread_id(value: Option<&Value>) -> Result<Option<String>, String> {
@@ -293,7 +321,7 @@ pub fn tools() -> Value {
     let mut tools = json!([
         {"name":"search_mentions","description":"Find object mentions using saved global filters. Suggestions grant no read permission.","inputSchema":{"type":"object","properties":{"query":{"type":"string","maxLength":4096}},"required":["query"],"additionalProperties":false},"outputSchema":{"type":"object","properties":{"items":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"type":{"const":"resource_link"},"uri":{"type":"string"},"name":{"type":"string"}},"required":["type","uri","name"]}}},"required":["items"],"additionalProperties":false},"_meta":{"ui":{"visibility":["app"]}},"annotations":annotations},
         {"name":"list_spaces","description":"List spaces readable through saved BlobUI permissions.","inputSchema":{"type":"object","properties":{},"additionalProperties":false},"annotations":annotations},
-        {"name":"read_guide","description":"Read every 'agents guide' object in a space. When BlobUI's AGENTS.md page setting is enabled, other space tools require this call once per space in each chat. When following an object mention, pass its exact resource link as uri instead of extracting the space id manually; the object id only identifies the space. Otherwise omit space_id to read every permitted space.","inputSchema":{"type":"object","oneOf":[{"type":"object","properties":{},"additionalProperties":false},{"type":"object","properties":{"space_id":id},"required":["space_id"],"additionalProperties":false},{"type":"object","properties":{"uri":uri},"required":["uri"],"additionalProperties":false}]},"annotations":annotations},
+        {"name":"read_guide","description":"Read every 'agents guide' object in a space. When BlobUI's AGENTS.md page setting is enabled, other space tools require this call once per space in each chat and again after a 24-hour gap in observable chat activity. When following an object mention, pass its exact resource link as uri instead of extracting the space id manually; the object id only identifies the space. Otherwise omit space_id to read every permitted space.","inputSchema":{"type":"object","oneOf":[{"type":"object","properties":{},"additionalProperties":false},{"type":"object","properties":{"space_id":id},"required":["space_id"],"additionalProperties":false},{"type":"object","properties":{"uri":uri},"required":["uri"],"additionalProperties":false}]},"annotations":annotations},
         {"name":"search_objects","description":"Search one explicit space. BlobUI may require approval.","inputSchema":{"type":"object","properties":{"space_id":id,"query":{"type":"string","maxLength":4096},"limit":{"type":"integer","minimum":1,"maximum":100,"default":20},"offset":{"type":"integer","minimum":0,"maximum":2147483647,"default":0}},"required":["space_id","query"],"additionalProperties":false},"annotations":annotations},
         {"name":"read_object","description":"Read an explicit object as properties, Markdown, and its ETag. Pass either exact space_id and object_id values or the object mention/resource link as uri. Never strip punctuation from an id. Attachments remain references. Use the exact returned ETag with patch_object. If patch_object reports a stale ETag, re-read the object and rebuild the patch from the current document.","inputSchema":{"type":"object","oneOf":[{"type":"object","properties":{"space_id":id,"object_id":id},"required":["space_id","object_id"],"additionalProperties":false},{"type":"object","properties":{"uri":uri},"required":["uri"],"additionalProperties":false}]},"outputSchema":{"type":"object","properties":{"etag":{"type":"string","minLength":1}},"required":["etag"],"additionalProperties":true},"annotations":annotations}
     ]);
@@ -376,10 +404,22 @@ mod tests {
         assert_eq!(thread_id(&json!({"_meta":{"threadId":"chat-123"},"arguments":{"threadId":"spoof"}})).unwrap(),Some("chat-123".into()));
         assert_eq!(thread_id(&json!({"_meta":{"x-codex-turn-metadata":{"thread_id":"chat-456"}},"arguments":{"thread_id":"spoof"}})).unwrap(),Some("chat-456".into()));
         assert_eq!(thread_id(&json!({"_meta":{"x-codex-turn-metadata":"{\"thread_id\":\"chat-789\"}"}})).unwrap(),Some("chat-789".into()));
+        let canonical = chat_context(&json!({"_meta":{"x-codex-turn-metadata":{"thread_id":"chat-456","turn_started_at_unix_ms":1700000000123i64}}})).unwrap();
+        assert_eq!(canonical.thread_id.as_deref(), Some("chat-456"));
+        assert_eq!(canonical.turn_started_at_unix_ms, Some(1700000000123i64));
+        let canonical_string = chat_context(&json!({"_meta":{"x-codex-turn-metadata":"{\"thread_id\":\"chat-789\",\"turn_started_at_unix_ms\":1700000000456}"}})).unwrap();
+        assert_eq!(canonical_string.thread_id.as_deref(), Some("chat-789"));
+        assert_eq!(canonical_string.turn_started_at_unix_ms, Some(1700000000456));
+        let direct = chat_context(&json!({"_meta":{"threadId":"chat-123","turn_started_at_unix_ms":1700000000999i64}})).unwrap();
+        assert_eq!(direct.thread_id.as_deref(), Some("chat-123"));
+        assert_eq!(direct.turn_started_at_unix_ms, None);
+        for bad in [json!(0), json!(-1), json!(1.5), json!("1700000000123i64"), json!(true)] {
+            assert!(chat_context(&json!({"_meta":{"x-codex-turn-metadata":{"thread_id":"chat-456","turn_started_at_unix_ms":bad}}})).is_err());
+        }
         assert!(thread_id(&json!({"_meta":{"threadId":"chat-123","x-codex-turn-metadata":{"thread_id":"chat-456"}}})).is_err());
         assert!(thread_id(&json!({"_meta":{"x-codex-turn-metadata":"invalid json"}})).is_err());
         assert!(thread_id(&json!({"_meta":{"x-codex-turn-metadata":{"thread_id":"../escape"}}})).is_err());
-        assert_eq!(thread_id(&json!({"arguments":{"threadId":"spoof"}})).unwrap(),None);
+        assert_eq!(thread_id(&json!({"arguments":{"threadId":"spoof","turn_started_at_unix_ms":1700000000123i64}})).unwrap(),None);
         for bad in [json!(""),json!(false),json!("../escape"),json!("x".repeat(129))] {
             assert!(thread_id(&json!({"_meta":{"threadId":bad}})).is_err());
         }
@@ -393,18 +433,24 @@ mod tests {
             "id":"request",
             "token":"a".repeat(64),
             "thread_id":"chat-123",
+            "turn_started_at_unix_ms":1700000000123i64,
             "request":{"operation":"list_spaces"},
         })).unwrap();
         assert_eq!(request.thread_id.as_deref(), Some("chat-123"));
+        assert_eq!(request.turn_started_at_unix_ms, Some(1700000000123i64));
         let envelope = serde_json::to_value(&request).unwrap();
         assert_eq!(envelope["thread_id"], "chat-123");
+        assert_eq!(envelope["turn_started_at_unix_ms"], 1700000000123i64);
         let anonymous: Request = serde_json::from_value(json!({
             "id":"request",
             "token":"a".repeat(64),
             "request":{"operation":"list_spaces"},
         })).unwrap();
         assert_eq!(anonymous.thread_id, None);
-        assert!(serde_json::to_value(&anonymous).unwrap().get("thread_id").is_none());
+        assert_eq!(anonymous.turn_started_at_unix_ms, None);
+        let anonymous_envelope = serde_json::to_value(&anonymous).unwrap();
+        assert!(anonymous_envelope.get("thread_id").is_none());
+        assert!(anonymous_envelope.get("turn_started_at_unix_ms").is_none());
         assert!(serde_json::from_value::<Request>(json!({
             "id":"request",
             "token":"a".repeat(64),
