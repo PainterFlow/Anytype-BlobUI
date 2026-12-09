@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Protected release tag to publish, vX.Y.Z or dev-X.Y.Z
+        description: Protected release tag to publish, vX.Y.Z
         required: true
         type: string
       commit_sha:
@@ -70,16 +70,11 @@ jobs:
             version=${BASH_REMATCH[1]}
             installer_asset=blobui-installer.exe
             target_branch=origin/main
-          elif [[ "$RELEASE_TAG" =~ ^dev-([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            channel=dev
-            version=${BASH_REMATCH[1]}
-            installer_asset=blobui-installer-dev.exe
-            target_branch=origin/dev
           else
             echo "Untrusted release tag: $RELEASE_TAG" >&2
             exit 1
           fi
-          [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The exact commit input is not a lowercase SHA-256 object ID.' >&2; exit 1; }
+          [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The exact commit input is not a lowercase Git object ID.' >&2; exit 1; }
           [[ "$EVENT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The workflow event SHA is missing or invalid.' >&2; exit 1; }
           [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ && "$SIGNING_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'The workflow run handoff is invalid.' >&2; exit 1; }
           [[ "$XPI_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo 'The signed XPI SHA-256 handoff is invalid.' >&2; exit 1; }

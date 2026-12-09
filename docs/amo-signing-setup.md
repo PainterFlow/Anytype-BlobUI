@@ -2,19 +2,19 @@
 
 The Windows release flow is split into trusted phases:
 
-1. `windows-release.yml` builds and validates the Windows, Chromium, and unsigned Firefox artifacts on a protected release tag, then dispatches `firefox-signing.yml`.
+1. `windows-release.yml` builds and validates the Windows, Chromium, and unsigned Firefox artifacts on a protected stable release tag, then dispatches `firefox-signing.yml`.
 2. `firefox-signing.yml` signs or resumes the unlisted Mozilla version. If review is pending, it automatically dispatches bounded continuations for up to 24 hours total.
 3. Only after a signed XPI and SHA-256 handoff are confirmed does it dispatch `windows-release-publish.yml`. Validation failure or expiry publishes nothing.
 
-The unsigned Firefox ZIP and all Chromium assets remain unchanged; the signed Firefox/Zen asset is `blob-pages-firefox.xpi`.
+Development tags keep their existing unsigned release path and do not call Mozilla. The unsigned Firefox ZIP and all Chromium assets remain unchanged; the signed Firefox/Zen asset is `blob-pages-firefox.xpi`.
 
 ## One-time owner setup
 
 Do this once in the GitHub and Mozilla web interfaces. Do not put credential values in the repository.
 
-1. Protect release tags with GitHub rulesets. Cover `refs/tags/v*` and `refs/tags/dev-*`, restrict creation to the release owner/maintainers, and block updates, deletion, and non-fast-forward replacement. Release automation assumes tags cannot be moved after their workflow starts.
+1. Protect release tags with GitHub rulesets. Cover `refs/tags/v*` and block updates and deletion. This does not restrict updates to `dev` or `main`. Release automation assumes tags cannot be moved after their workflow starts.
 2. In GitHub **Settings > Environments**, create `amo-signing` for `PainterFlow/Anytype-BlobUI`.
-3. Restrict deployment to selected tag patterns `v*` and `dev-*`.
+3. Restrict deployment to the selected tag pattern `v*` only.
 4. Require at least one owner/maintainer reviewer for `amo-signing`. GitHub applies environment approval to each signing job/run, so continuation runs can wait for approval; the 24 hour deadline continues while they wait. If fully unattended continuation is chosen instead, keep the tag restrictions and understand that any validated protected release tag can use the AMO secrets without a separate approval.
 5. Sign in to the Mozilla Add-ons Developer Hub with the account that owns `blob-pages@blobui`, open the [API credentials page](https://addons.mozilla.org/en-US/developers/addon/api/key/), and create JWT credentials.
 6. Add those values as `amo-signing` environment secrets named exactly:
@@ -27,9 +27,9 @@ Do this once in the GitHub and Mozilla web interfaces. Do not put credential val
 
 Before AMO secrets are used, each signing attempt checks:
 
-- the workflow is running on the exact `vX.Y.Z` or `dev-X.Y.Z` tag;
+- the workflow is running on the exact stable `vX.Y.Z` tag;
 - the tag, dispatch input, and workflow event all resolve to the same commit;
-- that commit is an ancestor of `origin/main` for stable tags or `origin/dev` for dev tags;
+- that commit is an ancestor of `origin/main`;
 - the original Windows build run ID, unsigned Firefox ZIP SHA-256 handoff, timestamp, and bounded attempt counter.
 
 Each attempt downloads the original build artifact by run ID, verifies the unsigned ZIP hash, and calls the Mozilla signing API with `channel=unlisted`. It resumes an existing AMO version instead of uploading duplicates. A successful download is accepted only after the AMO SHA-256, signed XPI hash, signature entries, extension contents, version, and Gecko ID validate.
