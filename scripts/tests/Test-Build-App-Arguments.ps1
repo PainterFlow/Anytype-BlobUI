@@ -76,7 +76,19 @@ try {
     [IO.File]::WriteAllText((Join-Path $frontendDirectory 'custom-themes-guide.md'), 'bundled custom themes guide')
     Copy-Item -LiteralPath (Join-Path $workspaceRoot 'scripts/Build-App.ps1') -Destination $fixtureScriptPath
     Copy-Item -LiteralPath (Join-Path $workspaceRoot 'scripts/Restore-ProcessEnvironment.ps1') -Destination (Join-Path $scriptDirectory 'Restore-ProcessEnvironment.ps1')
+    Copy-Item -LiteralPath (Join-Path $workspaceRoot 'scripts/Build-Codex.ps1') -Destination (Join-Path $scriptDirectory 'Build-Codex.ps1')
+    Copy-Item -LiteralPath (Join-Path $workspaceRoot 'scripts/Workspace-Build-Paths.ps1') -Destination (Join-Path $scriptDirectory 'Workspace-Build-Paths.ps1')
     [IO.File]::WriteAllText((Join-Path $scriptDirectory 'Rust-Toolchain.ps1'), '')
+    [IO.File]::WriteAllText((Join-Path $scriptDirectory 'Build-BlobPages.ps1'), @'
+$workspaceRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$payload = Join-Path $workspaceRoot 'dist/blob-pages'
+[IO.Directory]::CreateDirectory($payload) | Out-Null
+[IO.File]::WriteAllText((Join-Path $payload 'install-metadata.json'), '{}')
+'@)
+    $pluginSourceDirectory = Join-Path $fixtureRoot 'codex-plugin/src'
+    [IO.Directory]::CreateDirectory($pluginSourceDirectory) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $pluginSourceDirectory 'plugin.json'), '{"name":"anyblob"}')
+    $anyblobArchive = Join-Path $fixtureRoot 'codex-plugin/dist/anyblob.zip'
 
     $backgroundRequestPath = Join-Path $fixtureRoot 'settings-app/dist/.blobui-background-next'
     $onboardingRequestPath = Join-Path $fixtureRoot 'settings-app/dist/.blobui-onboarding-next'
@@ -89,6 +101,7 @@ try {
     Assert ((Get-Content -LiteralPath (Join-Path $projectDirectory 'dist/anyblob-guide.md') -Raw) -ceq 'bundled Anyblob guide') 'The Anyblob guide must be copied beside the Settings executable.'
     Assert ((Get-Content -LiteralPath (Join-Path $projectDirectory 'dist/kanban-calc-guide.md') -Raw) -ceq 'bundled Kanban calculation guide') 'The Kanban calculation guide must be copied beside the Settings executable.'
     Assert ((Get-Content -LiteralPath (Join-Path $projectDirectory 'dist/custom-themes-guide.md') -Raw) -ceq 'bundled custom themes guide') 'The custom themes guide must be copied beside the Settings executable.'
+    Assert (-not (Test-Path -LiteralPath $anyblobArchive)) 'The default build must not package Anyblob.'
     Assert (Test-Path -LiteralPath $backgroundRequestPath -PathType Leaf) '-b without -s must queue background mode beside the distribution executable.'
     Assert ($global:BlobUIBuildAppTestLaunches.Count -eq 0) '-b without -s must not launch the Settings app.'
     Assert (-not (Test-Path -LiteralPath $onboardingRequestPath)) '-b alone must not queue onboarding.'
@@ -147,6 +160,31 @@ try {
     Assert ($global:BlobUIBuildAppTestLaunches[0].ArgumentList.Count -eq 1 -and $global:BlobUIBuildAppTestLaunches[0].ArgumentList[0] -ceq '--onboarding') 'Legacy -s -n must pass only --onboarding.'
     Assert ($global:BlobUIBuildAppTestLaunches[0].WindowStyle -ceq 'Normal') 'Non-silent launches must keep a normal window.'
 
+    & $fixtureScriptPath -anyblob
+    Assert (Test-Path -LiteralPath $anyblobArchive -PathType Leaf) '-anyblob must package Anyblob from the current checkout.'
+    Assert ((Get-FileHash -LiteralPath $launcherExecutable).Hash -ceq (Get-FileHash -LiteralPath $distributionExecutable).Hash) '-anyblob must keep the MCP launcher synchronized with the Settings executable.'
+    Remove-Item -LiteralPath $anyblobArchive -Force
+
+    $lockedLauncher = [IO.File]::Open($launcherExecutable, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    try {
+        $defaultLockError = $null
+        try { & $fixtureScriptPath } catch { $defaultLockError = $_ }
+        Assert ($null -eq $defaultLockError) 'A locked launcher must remain a warning in the default build.'
+        Assert (-not (Test-Path -LiteralPath $anyblobArchive)) 'A locked default build must not package Anyblob.'
+
+        $anyblobLockError = $null
+        try { & $fixtureScriptPath -anyblob } catch { $anyblobLockError = $_ }
+        Assert ($null -ne $anyblobLockError) '-anyblob must fail when the launcher cannot be replaced.'
+        Assert ($anyblobLockError.Exception.Message -like '*requires a fresh MCP launcher*') 'The locked -anyblob failure must explain that a fresh launcher is required.'
+        Assert (-not (Test-Path -LiteralPath $anyblobArchive)) 'A locked -anyblob build must not package Anyblob.'
+    }
+    finally {
+        $lockedLauncher.Dispose()
+    }
+
+    & $fixtureScriptPath -anyblob
+    Assert (Test-Path -LiteralPath $anyblobArchive -PathType Leaf) '-anyblob must package Anyblob after the launcher can be replaced.'
+
     $workspaceProcess = [pscustomobject]@{ Id = 101; Path = Join-Path $fixtureRoot 'settings-app/dist/blobui-settings.exe'; Exited = $false }
     $workspaceProcess | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { $this.Exited = $true }
     $externalProcess = [pscustomobject]@{ Id = 202; Path = 'C:/Program Files/BlobUI Settings/blobui-settings.exe'; Exited = $false }
@@ -168,7 +206,7 @@ try {
     Assert ($global:BlobUIBuildAppTestClosedProcessIds.Count -eq 0) 'Build-only mode must not close a running Settings process.'
     Assert ($global:BlobUIBuildAppTestLaunches.Count -eq 0) 'Build-only mode must not launch the Settings app.'
 
-    Write-Host 'Build-App close, silent, and onboarding argument checks passed.'
+    Write-Host 'Build-App close, silent, onboarding, and Anyblob argument checks passed.'
 }
 finally {
     $env:BLOBUI_BUILD_ONLY = $oldBuildOnly

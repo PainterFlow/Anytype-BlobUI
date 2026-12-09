@@ -5,6 +5,7 @@ param(
     [Alias('n')]
     [switch]$Onboarding,
     [switch]$b,
+    [switch]$anyblob,
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$RemainingArguments
 )
@@ -15,6 +16,10 @@ if ($null -ne $RemainingArguments) {
     foreach ($argument in $RemainingArguments) {
         if ($argument -ceq '--silent') {
             $b = $true
+            continue
+        }
+        if ($argument -ceq '--anyblob') {
+            $anyblob = $true
             continue
         }
         throw "Unknown Build-App argument: $argument"
@@ -248,15 +253,33 @@ foreach ($path in @($launcherDirectory, $launcherExecutable, $developerMarker)) 
 }
 [IO.Directory]::CreateDirectory($launcherDirectory) | Out-Null
 Copy-Item -LiteralPath $distributionExecutable -Destination (Join-Path $launcherDirectory 'blob-pages-host.exe') -Force
+$launcherCopyError = $null
 try {
     [IO.File]::Copy($distributionExecutable, $launcherExecutable, $true)
 }
 catch [System.IO.IOException] {
     $failure = $_.Exception.GetBaseException()
     if (($failure.HResult -band 0xffff) -notin @(32, 1224)) { throw }
-    Write-Warning "Could not replace the existing MCP launcher at $launcherExecutable. Close the Codex sessions using it and rebuild to update it. $($_.Exception.Message)"
+    $launcherCopyError = $_
+}
+if ($null -ne $launcherCopyError) {
+    if ($anyblob) {
+        throw "The Anyblob development package requires a fresh MCP launcher, but the existing launcher could not be replaced at $launcherExecutable. The newly built executable is available at $distributionExecutable. After the process using the launcher exits, rerun this script with -anyblob. $($launcherCopyError.Exception.Message)"
+    }
+    Write-Warning "Could not replace the existing MCP launcher at $launcherExecutable. Close the Codex sessions using it and rebuild to update it. $($launcherCopyError.Exception.Message)"
 }
 [IO.File]::WriteAllText($developerMarker, '')
+
+if ($anyblob) {
+    $distributionHash = (Get-FileHash -LiteralPath $distributionExecutable).Hash
+    $launcherHash = (Get-FileHash -LiteralPath $launcherExecutable).Hash
+    if ($distributionHash -ne $launcherHash) {
+        throw "The Anyblob development package requires a fresh MCP launcher, but $launcherExecutable does not match the newly built executable."
+    }
+    & (Join-Path $PSScriptRoot 'Build-Codex.ps1')
+    if ($LASTEXITCODE -ne 0) { throw "The Anyblob package build failed with exit code $LASTEXITCODE." }
+    Write-Host 'Anyblob development package is ready at codex-plugin/dist/anyblob.zip. The flag did not install Anyblob, register a marketplace, or write Codex cache or settings.'
+}
 
 Write-Host 'Run settings-app/dist/blobui-settings.exe, or package it with scripts/Build-Installer.ps1 -PackageRelease.'
 
