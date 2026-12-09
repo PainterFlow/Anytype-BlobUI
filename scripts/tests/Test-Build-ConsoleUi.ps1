@@ -12,10 +12,12 @@ Add-BuildSection -Id 'anyblob' -Label 'Anyblob' -ShortLabel 'Anyblob' -Color '#8
 
 $escape = [char]27
 $initialLine = Get-BuildProgressLine
-Assert ($initialLine.Contains('Close app')) 'The progress bar must include section labels when they fit.'
-Assert ($initialLine.Contains('Dependencies')) 'The progress bar must include every build section.'
-Assert ($initialLine.Contains('Anyblob')) 'The progress bar must include optional Anyblob sections.'
-Assert ($initialLine.Contains(($escape + '[48;2;'))) 'The progress bar must use section background colors.'
+$pipeCount = $initialLine.Split('|').Count - 1
+Assert (-not $initialLine.Contains('Close app')) 'The progress bar must not label sections.'
+Assert (-not $initialLine.Contains('Dependencies')) 'The progress bar must remain text-free.'
+Assert (-not $initialLine.Contains('Anyblob')) 'The progress bar must not label optional sections.'
+Assert ($pipeCount -ge 6) 'The progress bar must use repeated pipe segments.'
+Assert ($initialLine.Contains(($escape + '[38;2;'))) 'The progress bar must color its pipe segments.'
 
 Start-BuildSection 'dependencies'
 $activeLine = Get-BuildProgressLine
