@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const HOST_NAME: &str = "com.blobui.blobpages";
 pub const HOST_EXECUTABLE: &str = "bin/blob-pages-host.exe";
 const MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
-const FORMAT_VERSION: u64 = 4;
+const FORMAT_VERSION: u64 = 5;
 const SYNCED_FORMAT_VERSION: u64 = 1;
 
 fn blob_pages_directory(settings_root: &Path) -> PathBuf {
@@ -96,15 +96,22 @@ fn valid_accent(value: &Value) -> Result<Option<String>, String> {
     crate::css::normalize_accent(accent).map(Some)
 }
 
+fn valid_hide_anytype_watermark(value: &Value) -> Result<bool, String> {
+    if value.is_null() { return Ok(true); }
+    value.as_bool().ok_or("The Blob-Pages watermark preference must be a boolean or null.".into())
+}
+
 fn normalize_preferences(value: Option<&Value>) -> Result<Map<String, Value>, String> {
     let source = value.and_then(Value::as_object).cloned().unwrap_or_default();
     let mut preferences = Map::new();
     let theme_mode = valid_theme_mode(source.get("themeMode").unwrap_or(&Value::Null)).unwrap_or(Value::Null);
     let font = valid_font(source.get("fontFamily").unwrap_or(&Value::Null))?;
     let accent = valid_accent(source.get("accentColor").unwrap_or(&Value::Null))?;
+    let hide_watermark = valid_hide_anytype_watermark(source.get("hideAnytypeWatermark").unwrap_or(&Value::Null))?;
     preferences.insert("themeMode".into(), theme_mode);
     preferences.insert("fontFamily".into(), font.map(Value::String).unwrap_or(Value::Null));
     preferences.insert("accentColor".into(), accent.map(Value::String).unwrap_or(Value::Null));
+    preferences.insert("hideAnytypeWatermark".into(), json!(hide_watermark));
     Ok(preferences)
 }
 
@@ -170,6 +177,9 @@ pub fn save_preferences_at(settings_root: &Path, patch: &Value) -> Result<Value,
     if let Some(value) = patch_object.get("accentColor") {
         let accent = valid_accent(value)?;
         preferences.insert("accentColor".into(), accent.map(Value::String).unwrap_or(Value::Null));
+    }
+    if let Some(value) = patch_object.get("hideAnytypeWatermark") {
+        preferences.insert("hideAnytypeWatermark".into(), json!(valid_hide_anytype_watermark(value)?));
     }
     settings["preferences"] = Value::Object(preferences);
     settings["revision"] = json!(revision());
@@ -270,11 +280,18 @@ pub fn sync_settings_at(settings_root: &Path, install: &Path, request: &Value) -
     let mut settings = read_settings(settings_root)?;
     let synced = capture_synced_settings(settings_root, install, request)?;
     if let Some(object) = settings.as_object_mut() {
+        let hide_anytype_watermark = object
+            .get("preferences")
+            .and_then(Value::as_object)
+            .and_then(|preferences| preferences.get("hideAnytypeWatermark"))
+            .and_then(Value::as_bool)
+            .unwrap_or(true);
         object.insert("synced".into(), Value::Object(synced));
         object.insert("preferences".into(), json!({
             "themeMode": null,
             "fontFamily": null,
             "accentColor": null,
+            "hideAnytypeWatermark": hide_anytype_watermark,
         }));
         object.remove("syncSettings");
         object.insert("revision".into(), json!(revision()));
@@ -311,6 +328,10 @@ fn response(settings_root: &Path, _install: &Path, request: &Value) -> Result<Va
     let manual_font = text_setting(preferences_object, "fontFamily");
     let manual_accent = text_setting(preferences_object, "accentColor")
         .and_then(|accent| crate::css::normalize_accent(accent).ok());
+    let hide_anytype_watermark = preferences_object
+        .and_then(|preferences| preferences.get("hideAnytypeWatermark"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
 
     let theme_mode = manual_mode.or(synced_theme_mode).unwrap_or("dark");
     let font = manual_font.or(synced_font);
@@ -356,6 +377,7 @@ fn response(settings_root: &Path, _install: &Path, request: &Value) -> Result<Va
             "fontFamily": font,
             "codeFontFamily": synced_code_font,
             "accentColor": accent,
+            "hideAnytypeWatermark": hide_anytype_watermark,
         },
         "themeCss": theme_css,
         "fallbackThemeCss": fallback_css,
@@ -753,6 +775,7 @@ mod tests {
         assert!(initial.get("syncSettings").is_none());
         assert_eq!(initial["preferences"]["themeMode"], Value::Null);
         assert_eq!(initial["preferences"]["accentColor"], Value::Null);
+        assert_eq!(initial["preferences"]["hideAnytypeWatermark"], true);
         write_settings_file(&root, json!({"formatVersion":2,"enabled":true,"syncSettings":false,"future":7}));
         configure_at(&root, false).unwrap();
         let saved = read_settings(&root).unwrap();
@@ -774,6 +797,13 @@ mod tests {
         assert_eq!(read_settings(&root).unwrap()["preferences"]["accentColor"], "var(--color-teal)");
         save_preferences_at(&root, &json!({"accentColor":"#abc"})).unwrap();
         assert_eq!(read_settings(&root).unwrap()["preferences"]["accentColor"], "#ABC");
+        save_preferences_at(&root, &json!({"hideAnytypeWatermark":false})).unwrap();
+        assert_eq!(read_settings(&root).unwrap()["preferences"]["hideAnytypeWatermark"], false);
+        save_preferences_at(&root, &json!({"hideAnytypeWatermark":true})).unwrap();
+        assert_eq!(read_settings(&root).unwrap()["preferences"]["hideAnytypeWatermark"], true);
+        save_preferences_at(&root, &json!({"hideAnytypeWatermark":null})).unwrap();
+        assert_eq!(read_settings(&root).unwrap()["preferences"]["hideAnytypeWatermark"], true, "null resets the watermark preference to its default");
+        assert!(save_preferences_at(&root, &json!({"hideAnytypeWatermark":"yes"})).is_err());
         assert!(save_preferences_at(&root, &json!({"accentColor":"white"})).is_err());
         assert!(save_preferences_at(&root, &json!({"fontFamily":"bad;font"})).is_err());
         let _ = fs::remove_dir_all(root);
@@ -804,7 +834,7 @@ mod tests {
         write_settings_file(&root, json!({
             "formatVersion":3,
             "enabled":true,
-            "preferences":{"themeMode":"dark","fontFamily":"Arial","accentColor":"#123456"}
+            "preferences":{"themeMode":"dark","fontFamily":"Arial","accentColor":"#123456","hideAnytypeWatermark":false}
         }));
         let install = write_install(&root, json!({"settings":{
             "fontFamily":"Inter",
@@ -816,6 +846,7 @@ mod tests {
 
         let synced = sync_settings_at(&root, &install, &json!({"prefersDark":true})).unwrap();
         assert_eq!(synced["preferences"]["themeMode"], Value::Null);
+        assert_eq!(synced["preferences"]["hideAnytypeWatermark"], false, "appearance sync must not reset the browser watermark choice");
         assert_eq!(synced["synced"]["themeMode"], "light");
         assert_eq!(synced["synced"]["fontFamily"], "Inter");
         assert_eq!(synced["synced"]["accentColor"], "#DE50DE");
@@ -827,6 +858,7 @@ mod tests {
         assert_eq!(value["effective"]["fontFamily"], "Inter");
         assert_eq!(value["effective"]["codeFontFamily"], "Consolas");
         assert_eq!(value["effective"]["accentColor"], "#DE50DE");
+        assert_eq!(value["effective"]["hideAnytypeWatermark"], false);
         assert!(!value["themeCss"].as_str().unwrap().contains("--color-blob-accent"));
 
         write_install(&root, json!({"settings":{
@@ -846,6 +878,7 @@ mod tests {
         assert_eq!(overridden["effective"]["themeMode"], "dark");
         assert_eq!(overridden["effective"]["fontFamily"], "Arial");
         assert_eq!(overridden["effective"]["accentColor"], "var(--color-teal)");
+        assert_eq!(overridden["effective"]["hideAnytypeWatermark"], false, "visual edits preserve the watermark preference");
         let _ = fs::remove_dir_all(root);
     }
 
@@ -890,6 +923,7 @@ mod tests {
         assert_eq!(migrated["preferences"]["themeMode"], Value::Null);
         assert_eq!(migrated["preferences"]["fontFamily"], Value::Null);
         assert_eq!(migrated["preferences"]["accentColor"], Value::Null);
+        assert_eq!(migrated["preferences"]["hideAnytypeWatermark"], true);
         let _ = fs::remove_dir_all(root);
     }
 }

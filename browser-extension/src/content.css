@@ -16,6 +16,10 @@ html.blob-pages-theme .footer .button.c36 {
   color: var(--color-text-secondary) !important;
 }
 
+html.blob-pages-theme.blob-pages-hide-anytype-watermark main footer.footer a.blob-pages-anytype-watermark-hidden {
+  display: none !important;
+}
+
 html.blob-pages-dark .bgColor-grey { background: var(--color-shape-tertiary) !important; }
 html.blob-pages-dark .bgColor-yellow { background: rgba(236, 217, 27, 0.18) !important; }
 html.blob-pages-dark .bgColor-orange { background: rgba(255, 181, 34, 0.18) !important; }
@@ -207,6 +211,12 @@ html .menus .blob-pages-menu .content .item.blob-pages-setting > .name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+html .menus .blob-pages-menu .content .item.blob-pages-watermark-setting > .name {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0;
 }
 
 html .menus .blob-pages-menu .blob-pages-switch {
