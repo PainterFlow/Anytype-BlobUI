@@ -11,7 +11,7 @@ const fixture = fs.readFileSync(path.join(workspace, 'browser-extension/tests/fi
 
 const CUSTOM_CSS = 'html, html.themeDark { --color-bg-primary: #FAFAFA; --color-control-accent: #252525; }';
 const FALLBACK_CSS = 'html:not(.themeDark) { --color-bg-primary: #FFFFFF; } html.themeDark { --color-bg-primary: #191918; --color-control-accent: #D4D4D4; }';
-const emptyPreferences = () => ({ themeMode: null, fontFamily: null, accentColor: null });
+const emptyPreferences = () => ({ themeMode: null, fontFamily: null, accentColor: null, hideAnytypeWatermark: true });
 
 function normalizeAccent(value) {
   if (value === 'teal') return 'var(--color-teal)';
@@ -33,6 +33,7 @@ function createHost({ synced = null, preferences = {} } = {}) {
       fontFamily: manual.fontFamily || baseline.fontFamily || null,
       codeFontFamily: baseline.codeFontFamily || null,
       accentColor: normalizeAccent(manual.accentColor || baseline.accentColor || null),
+      hideAnytypeWatermark: manual.hideAnytypeWatermark !== false,
     };
     return {
       ok: true,
@@ -59,7 +60,8 @@ function createHost({ synced = null, preferences = {} } = {}) {
       return response();
     }
     if (message.type === 'sync-settings') {
-      state.preferences = emptyPreferences();
+      const hideAnytypeWatermark = state.preferences.hideAnytypeWatermark !== false;
+      state.preferences = { ...emptyPreferences(), hideAnytypeWatermark };
       state.synced = {
         themeMode: 'light',
         themeScope: 'light',
@@ -78,11 +80,19 @@ function createHost({ synced = null, preferences = {} } = {}) {
 function installChrome(window, responder) {
   const messages = [];
   const storageListeners = [];
+  const storageData = {};
   window.chrome = {
     storage: {
       local: {
-        get(_key, callback) { callback({}); },
-        set(_value, callback) { if (callback) callback(); },
+        get(key, callback) {
+          const result = {};
+          if (typeof key === 'string' && Object.hasOwn(storageData, key)) result[key] = storageData[key];
+          callback(result);
+        },
+        set(value, callback) {
+          Object.assign(storageData, value);
+          if (callback) callback();
+        },
       },
       onChanged: {
         addListener(listener) { storageListeners.push(listener); },
@@ -96,7 +106,35 @@ function installChrome(window, responder) {
       },
     },
   };
-  return { messages, storageListeners };
+  return { messages, storageListeners, storageData };
+}
+
+function installBrowser(window, responder) {
+  const messages = [];
+  const storageListeners = [];
+  const storageData = {};
+  window.browser = {
+    storage: {
+      local: {
+        async get(key) {
+          const result = {};
+          if (typeof key === 'string' && Object.hasOwn(storageData, key)) result[key] = storageData[key];
+          return result;
+        },
+        async set(value) { Object.assign(storageData, value); },
+      },
+      onChanged: {
+        addListener(listener) { storageListeners.push(listener); },
+      },
+    },
+    runtime: {
+      async sendMessage(message) {
+        messages.push(message);
+        return responder(message);
+      },
+    },
+  };
+  return { messages, storageListeners, storageData };
 }
 
 function publicationDom(responder) {
@@ -106,9 +144,27 @@ function publicationDom(responder) {
     runScripts: 'outside-only',
   });
   const chrome = installChrome(dom.window, responder);
+  const extensionStyle = dom.window.document.createElement('style');
+  extensionStyle.textContent = contentCss;
+  dom.window.document.head.appendChild(extensionStyle);
   dom.window.window = dom.window;
   dom.window.eval(source);
   return { dom, ...chrome };
+}
+
+function publicationBrowserDom(responder) {
+  const dom = new JSDOM(fixture, {
+    url: 'https://any.coop/A9drcF6fXs9QvXiR114HjF7Lx5ZzrysS1PLZcWFRYYW9Jiob/Blob-Pages',
+    pretendToBeVisual: true,
+    runScripts: 'outside-only',
+  });
+  const browser = installBrowser(dom.window, responder);
+  const extensionStyle = dom.window.document.createElement('style');
+  extensionStyle.textContent = contentCss;
+  dom.window.document.head.appendChild(extensionStyle);
+  dom.window.window = dom.window;
+  dom.window.eval(source);
+  return { dom, ...browser };
 }
 
 async function flush(times = 10) {
@@ -152,6 +208,10 @@ test('Blob-Pages activates on publications and compact controls edit live', asyn
   const themeStyle = dom.window.document.getElementById('blob-pages-theme-css');
   assert.match(themeStyle.textContent, /--color-control-accent:\s*var\(--color-blob-accent\) !important/);
   assert.match(themeStyle.textContent, /--color-blob-accent:\s*#de50de !important/);
+  const watermark = dom.window.document.querySelector('main footer.footer a[data-event="PublishSiteClick"]');
+  assert.ok(watermark, 'the real Anytype publication fixture contains the watermark');
+  assert.equal(watermark.classList.contains('blob-pages-anytype-watermark-hidden'), true, 'the watermark is hidden by default');
+  assert.equal(dom.window.getComputedStyle(watermark).display, 'none', 'the packaged extension CSS hides the marked watermark');
 
   button.click();
   await flush();
@@ -160,6 +220,7 @@ test('Blob-Pages activates on publications and compact controls edit live', asyn
   const rows = Array.from(menu.querySelectorAll('.item'));
   assert.deepEqual(rows.map(row => row.querySelector('.name')?.textContent), [
     'Dark mode',
+    'Hide Anytype watermark',
     'Font',
     'Accent color',
     'Sync settings',
@@ -203,6 +264,65 @@ test('Blob-Pages activates on publications and compact controls edit live', asyn
   assert.match(themeStyle.textContent, /--color-blob-accent:\s*var\(--color-teal\) !important/);
 });
 
+test('Blob-Pages watermark preference persists, restores the badge, and ignores unrelated links', async () => {
+  const host = createHost();
+  const first = publicationDom(host.responder);
+  const firstDocument = first.dom.window.document;
+  const button = await waitForElement(firstDocument, '.blob-pages-button');
+  const watermark = firstDocument.querySelector('main footer.footer a[data-event="PublishSiteClick"]');
+  assert.ok(watermark, 'the real Anytype publication fixture contains the watermark');
+  assert.equal(watermark.classList.contains('blob-pages-anytype-watermark-hidden'), true, 'the watermark is hidden by default');
+
+  button.click();
+  await flush();
+  const input = firstDocument.querySelector('.blob-pages-watermark-input');
+  assert.ok(input, 'the watermark toggle is rendered in the Blob-Pages menu');
+  assert.equal(input.checked, true);
+  input.click();
+  assert.equal(input.checked, false);
+  assert.equal(watermark.classList.contains('blob-pages-anytype-watermark-hidden'), false, 'the badge returns before the native reply');
+  assert.notEqual(first.dom.window.getComputedStyle(watermark).display, 'none', 'disabling restores the watermark in the rendered fixture');
+  await flush();
+  const firstSave = first.messages.filter(message => message.type === 'save-preferences').at(-1);
+  assert.equal(firstSave?.preferences?.hideAnytypeWatermark, false);
+  assert.equal(host.state.preferences.hideAnytypeWatermark, false);
+  assert.equal(first.storageData.blobPagesSettingsCacheV3?.response?.preferences?.hideAnytypeWatermark, false, 'the browser settings cache stores the watermark choice');
+
+  const reloaded = publicationBrowserDom(host.responder);
+  const reloadedDocument = reloaded.dom.window.document;
+  const reloadedButton = await waitForElement(reloadedDocument, '.blob-pages-button');
+  const reloadedWatermark = reloadedDocument.querySelector('main footer.footer a[data-event="PublishSiteClick"]');
+  assert.ok(reloadedWatermark);
+  assert.equal(reloadedWatermark.classList.contains('blob-pages-anytype-watermark-hidden'), false, 'the saved disabled setting keeps the badge visible through the Firefox promise API');
+  assert.notEqual(reloaded.dom.window.getComputedStyle(reloadedWatermark).display, 'none', 'the persisted disabled setting renders the badge visible');
+
+  const outsideFooter = reloadedWatermark.cloneNode(true);
+  reloadedDocument.getElementById('blocks').appendChild(outsideFooter);
+  const changedText = reloadedWatermark.cloneNode(true);
+  changedText.querySelector('.text').textContent = 'Anytype';
+  reloadedWatermark.parentElement.appendChild(changedText);
+  const plainFooterLink = reloadedDocument.createElement('a');
+  plainFooterLink.href = 'https://anytype.io/';
+  plainFooterLink.textContent = 'Anytype';
+  reloadedWatermark.parentElement.appendChild(plainFooterLink);
+
+  reloadedButton.click();
+  await flush();
+  const reloadedInput = reloadedDocument.querySelector('.blob-pages-watermark-input');
+  assert.equal(reloadedInput.checked, false, 'the saved watermark choice is restored in the menu');
+  reloadedInput.click();
+  assert.equal(reloadedWatermark.classList.contains('blob-pages-anytype-watermark-hidden'), true, 'reenabling hides the exact badge again');
+  assert.equal(reloaded.dom.window.getComputedStyle(reloadedWatermark).display, 'none', 'reenabling hides the badge in the rendered fixture');
+  for (const unrelated of [outsideFooter, changedText, plainFooterLink]) {
+    assert.equal(unrelated.classList.contains('blob-pages-anytype-watermark-hidden'), false, 'unrelated Anytype links stay visible');
+    assert.notEqual(reloaded.dom.window.getComputedStyle(unrelated).display, 'none', 'unrelated Anytype links render visible');
+  }
+  await flush();
+  const reloadedSave = reloaded.messages.filter(message => message.type === 'save-preferences').at(-1);
+  assert.equal(reloadedSave?.preferences?.hideAnytypeWatermark, true);
+  assert.equal(reloaded.storageData.blobPagesSettingsCacheV3?.response?.preferences?.hideAnytypeWatermark, true, 'the Firefox promise storage cache stores the same choice');
+});
+
 test('Blob-Pages sync button imports BlobUI settings and manual mode overrides their scope', async () => {
   const host = createHost();
   const { dom, messages } = publicationDom(host.responder);
@@ -210,6 +330,9 @@ test('Blob-Pages sync button imports BlobUI settings and manual mode overrides t
   button.click();
   await flush();
   const menu = dom.window.document.querySelector('.blob-pages-menu');
+  menu.querySelector('.blob-pages-watermark-input').click();
+  await flush();
+  assert.equal(host.state.preferences.hideAnytypeWatermark, false);
   const syncRow = Array.from(menu.querySelectorAll('.item')).at(-1);
   const syncButton = syncRow.querySelector('.blob-pages-sync-button');
   const before = messages.length;
@@ -224,6 +347,7 @@ test('Blob-Pages sync button imports BlobUI settings and manual mode overrides t
   assert.equal(menu.querySelector('.blob-pages-theme-input').checked, false);
   assert.equal(menu.querySelector('.blob-pages-font-input').value, 'Inter');
   assert.equal(menu.querySelector('.blob-pages-accent-input').value, '#123456');
+  assert.equal(menu.querySelector('.blob-pages-watermark-input').checked, false, 'syncing appearance does not reset the browser watermark choice');
   assert.equal(menu.querySelector('.blob-pages-menu-note'), null, 'sync errors stay out of the popup');
 
   const themeStyle = dom.window.document.getElementById('blob-pages-theme-css');
@@ -239,6 +363,8 @@ test('Blob-Pages popup styles keep every option compact and rows non-clickable',
   assert.match(contentCss, /\.blob-pages-setting > \.name \{[\s\S]*?flex: 0 0 96px !important/);
   assert.match(contentCss, /\.blob-pages-accent-input \{[\s\S]*?height: 24px/);
   assert.match(contentCss, /\.blob-pages-sync-button \{[\s\S]*?height: 24px/);
+  assert.match(contentCss, /\.blob-pages-anytype-watermark-hidden \{[\s\S]*?display:\s*none !important/);
+  assert.match(contentCss, /\.blob-pages-watermark-setting > \.name \{[\s\S]*?flex: 1 1 auto !important/);
   assert.equal(contentCss.includes('.blob-pages-theme-setting:hover::before'), false);
   assert.equal(source.includes('themeRow.addEventListener'), false);
 });

@@ -7,6 +7,8 @@
   const CACHE_KEY = "blobPagesSettingsCacheV3";
   const CACHE_FORMAT_VERSION = 3;
   const THEME_STYLE_ID = "blob-pages-theme-css";
+  const WATERMARK_HIDDEN_CLASS = "blob-pages-anytype-watermark-hidden";
+  const WATERMARK_CANDIDATE_SELECTOR = 'main footer.footer a[data-event="PublishSiteClick"]';
   const BLOB_ICON = `
     <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="6.1" cy="6.1" r="2.25" fill="currentColor" stroke="none"></circle>
@@ -208,6 +210,7 @@
       themeMode: typeof source.themeMode === "string" ? source.themeMode : null,
       fontFamily: typeof source.fontFamily === "string" ? source.fontFamily : null,
       accentColor: typeof source.accentColor === "string" ? source.accentColor : null,
+      hideAnytypeWatermark: source.hideAnytypeWatermark !== false,
     };
   }
 
@@ -231,7 +234,15 @@
       fontFamily: manual.fontFamily || synced.fontFamily || null,
       accentColor: manual.accentColor || synced.accentColor || null,
       codeFontFamily: synced.codeFontFamily,
+      hideAnytypeWatermark: manual.hideAnytypeWatermark !== false,
     };
+  }
+
+  function hidesAnytypeWatermark(settings = currentSettings) {
+    const effective = settings?.effective && typeof settings.effective === "object" ? settings.effective : {};
+    return typeof effective.hideAnytypeWatermark === "boolean"
+      ? effective.hideAnytypeWatermark
+      : preferences(settings).hideAnytypeWatermark;
   }
 
   function setMenuStatus(message, error = false) {
@@ -243,6 +254,7 @@
     const dark = currentSettings.effective && currentSettings.effective.themeMode !== "light";
     const effective = currentSettings.effective && typeof currentSettings.effective === "object" ? currentSettings.effective : {};
     const switchInput = menu.querySelector(".blob-pages-theme-input");
+    const watermarkInput = menu.querySelector(".blob-pages-watermark-input");
     const fontInput = menu.querySelector(".blob-pages-font-input");
     const accentInput = menu.querySelector(".blob-pages-accent-input");
     const syncButton = menu.querySelector(".blob-pages-sync-button");
@@ -250,6 +262,10 @@
       switchInput.checked = dark;
       switchInput.disabled = false;
       switchInput.setAttribute("aria-label", dark ? "Switch to light mode" : "Switch to dark mode");
+    }
+    if (watermarkInput) {
+      watermarkInput.checked = hidesAnytypeWatermark();
+      watermarkInput.disabled = false;
     }
     if (fontInput) {
       fontInput.disabled = false;
@@ -417,6 +433,13 @@
               <span class="blob-pages-switch-track" aria-hidden="true"></span>
             </label>
           </div>
+          <div class="item blob-pages-setting blob-pages-watermark-setting">
+            <span class="name">Hide Anytype watermark</span>
+            <label class="blob-pages-switch">
+              <input class="blob-pages-watermark-input" type="checkbox" role="switch" aria-label="Hide Anytype watermark">
+              <span class="blob-pages-switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
           <div class="item blob-pages-setting blob-pages-font-setting">
             <span class="name">Font</span>
             <input class="blob-pages-font-input" type="text" maxlength="120" spellcheck="false" autocomplete="off" aria-label="Font">
@@ -442,6 +465,12 @@
       previewPreferences({ themeMode: switchInput.checked ? "dark" : "light" });
       queuePreferenceSave();
     });
+    const watermarkInput = menu.querySelector(".blob-pages-watermark-input");
+    watermarkInput.addEventListener("change", () => {
+      if (!currentSettings) return;
+      previewPreferences({ hideAnytypeWatermark: watermarkInput.checked });
+      queuePreferenceSave();
+    });
 
     wireTextPreferenceInput(menu.querySelector(".blob-pages-font-input"), "fontFamily");
     wireTextPreferenceInput(menu.querySelector(".blob-pages-accent-input"), "accentColor");
@@ -450,6 +479,49 @@
       event.stopPropagation();
       void syncSettingsNow();
     });
+  }
+
+  function anytypeHomeUrl(anchor) {
+    const raw = anchor.getAttribute("href");
+    if (!raw) return false;
+    try {
+      const url = new URL(raw, document.baseURI);
+      return url.protocol === "https:"
+        && url.hostname.toLowerCase() === "anytype.io"
+        && url.pathname === "/"
+        && !url.search
+        && !url.hash
+        && !url.username
+        && !url.password;
+    } catch {
+      return false;
+    }
+  }
+
+  function watermarkChild(anchor, className) {
+    return Array.from(anchor.children).find(child => child.tagName === "DIV" && child.classList.contains(className));
+  }
+
+  function isAnytypeWatermarkAnchor(candidate) {
+    if (!candidate || candidate.tagName !== "A") return false;
+    const footer = candidate.parentElement;
+    if (!footer || footer.tagName !== "FOOTER" || !footer.classList.contains("footer") || !footer.closest("main")) return false;
+    if (candidate.getAttribute("data-event") !== "PublishSiteClick") return false;
+    if (!anytypeHomeUrl(candidate)) return false;
+    const icon = watermarkChild(candidate, "icon");
+    const text = watermarkChild(candidate, "text");
+    return !!icon && !!text && text.textContent.replace(/\s+/g, " ").trim() === "Crafted with Anytype";
+  }
+
+  function syncAnytypeWatermark() {
+    const hide = active && hidesAnytypeWatermark();
+    const candidates = new Set([
+      ...document.querySelectorAll(WATERMARK_CANDIDATE_SELECTOR),
+      ...document.querySelectorAll(`.${WATERMARK_HIDDEN_CLASS}`),
+    ]);
+    for (const candidate of candidates) {
+      candidate.classList.toggle(WATERMARK_HIDDEN_CLASS, hide && isAnytypeWatermarkAnchor(candidate));
+    }
   }
 
   function cleanupFeaturedRelations() {
@@ -480,6 +552,7 @@
       syncQueued = false;
       ensureButton();
       cleanupFeaturedRelations();
+      syncAnytypeWatermark();
     };
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
     else setTimeout(run, 0);
@@ -537,8 +610,10 @@
       "blob-pages-light",
       "blob-pages-synced",
       "blob-pages-accent",
+      "blob-pages-hide-anytype-watermark",
       "themeDark",
     );
+    syncAnytypeWatermark();
     document.documentElement.style.removeProperty("color-scheme");
     document.documentElement.style.removeProperty("--blob-pages-font-family");
     document.documentElement.style.removeProperty("--blob-pages-code-font");
@@ -569,6 +644,7 @@
     document.documentElement.classList.toggle("blob-pages-light", !dark);
     document.documentElement.classList.toggle("blob-pages-synced", response.hasSynced === true);
     document.documentElement.classList.toggle("blob-pages-accent", !!safeAccentValue(effective.accentColor));
+    document.documentElement.classList.toggle("blob-pages-hide-anytype-watermark", hidesAnytypeWatermark(response));
     document.documentElement.classList.toggle("themeDark", dark);
     document.documentElement.style.setProperty("color-scheme", dark ? "dark" : "light");
     if (typeof effective.fontFamily === "string" && effective.fontFamily.trim()) {
@@ -586,6 +662,7 @@
     style.textContent = prioritizeCustomProperties(renderedThemeCss(response));
     moveThemeStyleToEnd();
     watchHead();
+    syncAnytypeWatermark();
     watchPage();
     queuePageSync();
     syncMenuValues();
