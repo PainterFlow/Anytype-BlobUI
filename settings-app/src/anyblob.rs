@@ -11,7 +11,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Mutex,
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 #[cfg(any(windows, unix, test))]
 use std::sync::atomic::AtomicBool;
@@ -20,34 +20,96 @@ static PROMPT: Mutex<()> = Mutex::new(());
 #[cfg(any(windows, unix))]
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static REVISION: AtomicU64 = AtomicU64::new(0);
-// Chat/space pairs whose 'agents guide' objects were read in this bridge
-// session. Any settings change relocks every chat until read_guide runs again.
-static GUIDE_UNLOCKED: Mutex<BTreeMap<String, BTreeSet<String>>> = Mutex::new(BTreeMap::new());
-const GUIDE_UNLOCK_LIMIT: usize = 4096;
+// Per-chat guide state. Activity is measured independently of guide reads and
+// is limited to chat turns the MCP transport can attribute to this chat.
+#[derive(Default)]
+struct GuideChatState {
+    last_activity_unix_ms: Option<u64>,
+    unlocked_spaces: BTreeSet<String>,
+}
+impl GuideChatState {
+    fn observe_activity(&mut self, at_unix_ms: u64) {
+        if self.last_activity_unix_ms.is_some_and(|last| {
+            at_unix_ms.saturating_sub(last) >= GUIDE_INACTIVITY_WINDOW_MS
+        }) {
+            self.unlocked_spaces.clear();
+        }
+        if self.last_activity_unix_ms.is_none_or(|last| at_unix_ms > last) {
+            self.last_activity_unix_ms = Some(at_unix_ms);
+        }
+    }
+}
+static GUIDE_CHATS: Mutex<BTreeMap<String, GuideChatState>> = Mutex::new(BTreeMap::new());
+const GUIDE_STATE_LIMIT: usize = 4096;
+const GUIDE_INACTIVITY_WINDOW_MS: u64 = 24 * 60 * 60 * 1000;
 const GUIDE_IDENTITY_ERROR: &str = "The MCP host did not supply chat identity. Anyblob cannot enforce the AGENTS.md page restriction per chat in this host.";
 pub fn invalidate() {
     REVISION.fetch_add(1, Ordering::AcqRel);
-    if let Ok(mut spaces) = GUIDE_UNLOCKED.lock() {
-        spaces.clear();
+    if let Ok(mut chats) = GUIDE_CHATS.lock() {
+        chats.clear();
     }
 }
 fn unlock_guide(thread_id: &str, space: &str) -> Result<(), String> {
-    let mut unlocked = GUIDE_UNLOCKED
+    let mut chats = GUIDE_CHATS
         .lock()
         .map_err(|_| "The Anyblob guide state is unavailable.")?;
-    let already_unlocked = unlocked
+    let already_unlocked = chats
         .get(thread_id)
-        .is_some_and(|spaces| spaces.contains(space));
+        .is_some_and(|chat| chat.unlocked_spaces.contains(space));
     if !already_unlocked
-        && unlocked.values().map(BTreeSet::len).sum::<usize>() >= GUIDE_UNLOCK_LIMIT
+        && chats
+            .values()
+            .map(|chat| chat.unlocked_spaces.len())
+            .sum::<usize>()
+            >= GUIDE_STATE_LIMIT
     {
-        unlocked.clear();
+        chats.clear();
     }
-    unlocked
+    chats
         .entry(thread_id.into())
         .or_default()
+        .unlocked_spaces
         .insert(space.into());
     Ok(())
+}
+struct GuideAccess {
+    space_was_unlocked: bool,
+    space_unlocked: bool,
+}
+fn inspect_guide_access(
+    thread_id: &str,
+    at_unix_ms: u64,
+    space: Option<&str>,
+) -> Result<GuideAccess, String> {
+    let mut chats = GUIDE_CHATS
+        .lock()
+        .map_err(|_| "The Anyblob guide state is unavailable.")?;
+    if !chats.contains_key(thread_id) && chats.len() >= GUIDE_STATE_LIMIT {
+        chats.clear();
+    }
+    let chat = chats.entry(thread_id.into()).or_default();
+    let space_was_unlocked = space.is_some_and(|space| chat.unlocked_spaces.contains(space));
+    chat.observe_activity(at_unix_ms);
+    let space_unlocked = space.is_some_and(|space| chat.unlocked_spaces.contains(space));
+    Ok(GuideAccess {
+        space_was_unlocked,
+        space_unlocked,
+    })
+}
+fn unix_time_ms() -> Result<u64, String> {
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "The system clock is before the Unix epoch.")?
+        .as_millis();
+    u64::try_from(millis).map_err(|_| "The system clock is outside Anyblob's supported range.".into())
+}
+fn observable_activity_unix_ms(turn_started_at_unix_ms: Option<i64>) -> Result<u64, String> {
+    let now = unix_time_ms()?;
+    match turn_started_at_unix_ms {
+        Some(ms) if ms > 0 => Ok((ms as u64).min(now)),
+        Some(_) => Err("The MCP host supplied invalid chat activity metadata.".into()),
+        None => Ok(now),
+    }
 }
 fn install() -> Result<PathBuf, String> {
     crate::resolve_install_directory(&crate::app_data_directory())
@@ -307,37 +369,44 @@ fn allowed(config: &crate::codex::Configuration, op: &Operation) -> Result<(), S
 }
 // When the AGENTS.md page setting is on, each readable space stays locked for
 // each chat until read_guide has returned its 'agents guide' objects (or
-// confirmed none exist). list_spaces is exempt, and spaces without read
-// permission keep their normal access errors instead. search_mentions is exempt
-// too: it returns identity metadata only, and host composers call it on their
-// own without a chance to read guides first.
+// confirmed none exist). A 24-hour inactivity gap in that chat relocks them.
+// list_spaces is exempt, and spaces without read permission keep their normal
+// access errors instead. search_mentions is exempt too: it returns identity
+// metadata only, and host composers call it on their own. Because those
+// composer calls are not necessarily chat turns, mention searches extend the
+// inactivity window only when the host supplied canonical turn activity.
 fn guide_gate(
     config: &crate::codex::Configuration,
     op: &Operation,
     thread_id: Option<&str>,
+    activity_unix_ms: u64,
+    canonical_activity: bool,
 ) -> Result<(), String> {
+    if matches!(op, Operation::SearchMentions { .. }) && !canonical_activity {
+        return Ok(());
+    }
     if matches!(
         op,
         Operation::ListSpaces {} | Operation::SearchMentions { .. }
     ) {
+        if let Some(thread_id) = thread_id.filter(|id| blobui_mcp::valid_thread_id(id)) {
+            inspect_guide_access(thread_id, activity_unix_ms, None)?;
+        }
         return Ok(());
     }
     let thread_id = thread_id
         .filter(|id| blobui_mcp::valid_thread_id(id))
         .ok_or(GUIDE_IDENTITY_ERROR)?;
+    let access = inspect_guide_access(thread_id, activity_unix_ms, op.space())?;
     if matches!(op, Operation::ReadGuide { .. }) {
         return Ok(());
     }
-    let unlocked = GUIDE_UNLOCKED
-        .lock()
-        .map_err(|_| "The Anyblob guide state is unavailable.")?;
-    let chat_unlocked = unlocked.get(thread_id);
-    let pending = |space: &str| {
-        readable(config, space)
-            && !chat_unlocked.is_some_and(|spaces| spaces.contains(space))
-    };
+    let pending = |space: &str| readable(config, space) && !access.space_unlocked;
     let space = op.space().filter(|space| pending(space)).map(str::to_owned);
     match space {
+        Some(space) if access.space_was_unlocked => Err(format!(
+            "The 'agents guide' objects for space '{space}' must be read again after 24 hours without observable chat activity in this chat. Call read_guide for that space before using other Anyblob tools in it."
+        )),
         Some(space) => Err(format!(
             "The 'agents guide' objects for space '{space}' must be read first in this chat. Call read_guide for that space before using other Anyblob tools in it."
         )),
@@ -680,7 +749,14 @@ fn dispatch_with(
     authenticate(&initial, &request.token)?;
     let config = load_config()?;
     if initial["agentsGuide"] == true {
-        guide_gate(&config, &request.request, request.thread_id.as_deref())?;
+        let activity_unix_ms = observable_activity_unix_ms(request.turn_started_at_unix_ms)?;
+        guide_gate(
+            &config,
+            &request.request,
+            request.thread_id.as_deref(),
+            activity_unix_ms,
+            request.turn_started_at_unix_ms.is_some(),
+        )?;
     } else if let Operation::ReadGuide { .. } = &request.request {
         return Err(
             "The AGENTS.md page setting is disabled. Enable it in BlobUI Integrations > Anyblob > Advanced Settings.".into(),
@@ -1469,6 +1545,7 @@ mod tests {
             id: "fixture".into(),
             token: "a".repeat(64),
             thread_id: None,
+            turn_started_at_unix_ms: None,
             request: op,
         }
     }
@@ -1476,6 +1553,12 @@ mod tests {
         Request {
             thread_id: Some(thread_id.into()),
             ..request(op)
+        }
+    }
+    fn request_in_chat_at(op: Operation, thread_id: &str, turn_started_at_unix_ms: i64) -> Request {
+        Request {
+            turn_started_at_unix_ms: Some(turn_started_at_unix_ms),
+            ..request_in_chat(op, thread_id)
         }
     }
     fn search() -> Operation {
@@ -2083,6 +2166,136 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("gate-other") && error.contains("read_guide"), "{error}");
+    }
+    #[test]
+    fn agents_guide_freshness_follows_chat_activity_and_isolated_re_reads() {
+        const HOUR_MS: i64 = 60 * 60 * 1000;
+        const DAY_MS: i64 = 24 * HOUR_MS;
+        let start = 1_700_000_000_000i64;
+        let activity = start + 12 * HOUR_MS;
+        let extension_check = activity + DAY_MS - 1;
+        let boundary = extension_check + DAY_MS;
+        let chat_a = "freshness-guide-chat-a";
+        let chat_b = "freshness-guide-chat-b";
+        let space = "freshness-space";
+        let config = crate::codex::normalize(&json!({"spaces":{
+            "freshness-space":{"access":"read","approval":"alwaysAsk"}
+        }}));
+        let state = || Ok(json!({"enabled":true,"verifier":digest(&"a".repeat(64)),"agentsGuide":true}));
+        let read_guide = || Operation::ReadGuide {
+            space_id: Some(space.into()),
+        };
+        let search_objects = || Operation::SearchObjects {
+            space_id: space.into(),
+            query: "fresh".into(),
+            limit: 20,
+            offset: 0,
+        };
+        let guide_page = json!({"_fixture_request_body":{},"data":[
+            {"id":"fresh-guide","name":"Agents Guide","type":"page"}
+        ],"has_more":false,"total":1});
+        let guide_markdown = json!({"id":"fresh-guide","markdown":"# Fixture rules"});
+        let search_page = json!({"_fixture_request_body":{"query":"fresh"},"data":[{"id":"fresh-note","name":"Fresh note","type":"page"}],"has_more":false,"total":1});
+        let (client, server) = mock(
+            vec![
+                (
+                    "POST /v2/spaces/freshness-space/search?ids=full&limit=100&offset=0 ".into(),
+                    guide_page.clone(),
+                ),
+                (
+                    "GET /v2/spaces/freshness-space/objects/fresh-guide?ids=full&format=md ".into(),
+                    guide_markdown.clone(),
+                ),
+                (
+                    "POST /v2/spaces/freshness-space/search?ids=full&limit=20&offset=0 ".into(),
+                    search_page.clone(),
+                ),
+                (
+                    "POST /v2/spaces/freshness-space/search?ids=full&limit=20&offset=0 ".into(),
+                    search_page.clone(),
+                ),
+                (
+                    "POST /v2/spaces/freshness-space/search?ids=full&limit=100&offset=0 ".into(),
+                    guide_page.clone(),
+                ),
+                (
+                    "GET /v2/spaces/freshness-space/objects/fresh-guide?ids=full&format=md ".into(),
+                    guide_markdown.clone(),
+                ),
+                (
+                    "POST /v2/spaces/freshness-space/search?ids=full&limit=20&offset=0 ".into(),
+                    search_page.clone(),
+                ),
+                (
+                    "POST /v2/spaces/freshness-space/search?ids=full&limit=100&offset=0 ".into(),
+                    guide_page,
+                ),
+                (
+                    "GET /v2/spaces/freshness-space/objects/fresh-guide?ids=full&format=md ".into(),
+                    guide_markdown,
+                ),
+                (
+                    "POST /v2/spaces/freshness-space/search?ids=full&limit=20&offset=0 ".into(),
+                    search_page,
+                ),
+            ],
+            None,
+        );
+        let dispatch = |request: Request, connect: &dyn Fn() -> Result<crate::kanban_api::Client, String>| {
+            dispatch_with(
+                request,
+                || true,
+                state,
+                || Ok(config.clone()),
+                connect,
+                |_, _| panic!("guide freshness reads bypass approval"),
+            )
+        };
+        dispatch(
+            request_in_chat_at(read_guide(), chat_a, start),
+            &|| Ok(client.clone_for_fixture()),
+        )
+        .unwrap();
+        dispatch(
+            request_in_chat_at(search_objects(), chat_a, activity),
+            &|| Ok(client.clone_for_fixture()),
+        )
+        .unwrap();
+        dispatch(
+            request_in_chat_at(search_objects(), chat_a, extension_check),
+            &|| Ok(client.clone_for_fixture()),
+        )
+        .unwrap();
+        dispatch(
+            request_in_chat_at(read_guide(), chat_b, start + 48 * HOUR_MS),
+            &|| Ok(client.clone_for_fixture()),
+        )
+        .unwrap();
+        let error = dispatch(
+            request_in_chat_at(search_objects(), chat_a, boundary),
+            &|| panic!("expired guide access must not connect"),
+        )
+        .unwrap_err();
+        assert!(error.contains("read again") && error.contains("24 hours"), "{error}");
+        let result = dispatch(
+            request_in_chat_at(search_objects(), chat_b, boundary),
+            &|| Ok(client.clone_for_fixture()),
+        )
+        .unwrap();
+        assert_eq!(result["objects"][0]["id"], "fresh-note");
+        let result = dispatch(
+            request_in_chat_at(read_guide(), chat_a, boundary),
+            &|| Ok(client.clone_for_fixture()),
+        )
+        .unwrap();
+        assert_eq!(result["guides"][0]["id"], "fresh-guide");
+        let result = dispatch(
+            request_in_chat_at(search_objects(), chat_a, boundary + 1),
+            &|| Ok(client.clone_for_fixture()),
+        )
+        .unwrap();
+        assert_eq!(result["objects"][0]["id"], "fresh-note");
+        server.join().unwrap();
     }
     #[test]
     fn agents_guide_disabled_or_empty_spaces_report_errors_and_unlock() {

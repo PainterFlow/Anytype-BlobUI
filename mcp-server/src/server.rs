@@ -210,7 +210,7 @@ where
                 } else {
                     None
                 };
-                let thread_id = match blobui_mcp::thread_id(params) {
+                let chat = match blobui_mcp::chat_context(params) {
                     Ok(value) => value,
                     Err(message) => {
                         error(id, -32602, &message);
@@ -251,7 +251,8 @@ where
                         let request = Request {
                             id: key.clone(),
                             token,
-                            thread_id,
+                            thread_id: chat.thread_id,
+                            turn_started_at_unix_ms: chat.turn_started_at_unix_ms,
                             request: op.clone(),
                         };
                         let approval_answers = answers.clone();
