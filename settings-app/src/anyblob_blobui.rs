@@ -287,6 +287,43 @@ fn edit_calendar(
         entry.default = rule.unwrap_or_default();
     }
 }
+fn saved_calendar_rule(
+    calendar: &crate::calendar::Configuration,
+    space: &str,
+    key: &str,
+    selected: Option<&Target>,
+) -> Value {
+    calendar
+        .types
+        .iter()
+        .find(|entry| entry.space_id == space && entry.type_key == key)
+        .map(|entry| {
+            if let Some(target) = selected {
+                entry
+                    .overrides
+                    .iter()
+                    .find(|item| item.target == *target)
+                    .map(|item| json!(item.rule))
+                    .unwrap_or(Value::Null)
+            } else {
+                json!(entry.default)
+            }
+        })
+        .unwrap_or(Value::Null)
+}
+
+fn saved_kanban_tokens(
+    kanban: &crate::kanban::Configuration,
+    target: &Target,
+) -> Value {
+    kanban
+        .definitions
+        .iter()
+        .find(|definition| definition.target == *target)
+        .map(|definition| json!(definition.tokens))
+        .unwrap_or(Value::Null)
+}
+
 pub(crate) fn execute_at(
     install: &Path,
     client: &Client,
@@ -368,6 +405,24 @@ pub(crate) fn execute_at(
             }
             let mut seen = BTreeSet::new();
             views.retain(|v| seen.insert(v.target.clone()));
+            let saved_targets = kanban_configuration(install)?
+                .definitions
+                .into_iter()
+                .map(|definition| definition.target)
+                .collect::<BTreeSet<_>>();
+            let saved_only = request.arguments["saved_formulas_only"] == true;
+            let views = views
+                .into_iter()
+                .filter_map(|view| {
+                    let saved = saved_targets.contains(&view.target);
+                    if saved_only && !saved {
+                        return None;
+                    }
+                    let mut value = json!(view);
+                    value["formula_status"] = json!(if saved { "saved" } else { "unsaved" });
+                    Some(value)
+                })
+                .collect::<Vec<_>>();
             json!({"views":views,"supported_tokens":[{"kind":"count"},{"kind":"aggregate","property":"stable-property-key","operation":"total|average|median|minimum|maximum","calculation":null},{"kind":"property","property":"stable-property-key"},{"kind":"number","value":"1"},{"kind":"boolean","value":true},{"kind":"operator","value":"+|-|*|/|^|>|<|>=|<=|==|!=|&&, ||, !|?|:"},{"kind":"function","value":"sqrt|root"},{"kind":"open"},{"kind":"close"},{"kind":"comma"}],"warnings":client.take_info()})
         };
         check()?;
@@ -408,30 +463,10 @@ pub(crate) fn execute_at(
         let key = request.arguments["type_key"]
             .as_str()
             .ok_or("Missing type key.")?;
-        calendar
-            .types
-            .iter()
-            .find(|e| e.space_id == space && e.type_key == key)
-            .map(|e| {
-                if let Some(t) = &selected {
-                    e.overrides
-                        .iter()
-                        .find(|o| o.target == *t)
-                        .map(|o| json!(o.rule))
-                        .unwrap_or(Value::Null)
-                } else {
-                    json!(e.default)
-                }
-            })
-            .unwrap_or(Value::Null)
+        saved_calendar_rule(&calendar, space, key, selected.as_ref())
     } else {
-        let t = selected.as_ref().ok_or("Missing Kanban target.")?;
-        kanban
-            .definitions
-            .iter()
-            .find(|d| d.target == *t)
-            .map(|d| json!(d.tokens))
-            .unwrap_or(Value::Null)
+        let target = selected.as_ref().ok_or("Missing Kanban target.")?;
+        saved_kanban_tokens(&kanban, target)
     };
     if request.tool.starts_with("refresh_") && saved.is_null() {
         return Err(
@@ -456,7 +491,14 @@ pub(crate) fn execute_at(
             .cloned()
             .unwrap_or(Value::Null)
     };
-    let stamp = if publication["revision"] == current {
+    let target_revision = revision(&saved);
+    let target_revision_matches = publication
+        .get("target_revision")
+        .and_then(Value::as_str)
+        .is_some_and(|stored| stored == target_revision);
+    let legacy_revision_matches = publication.get("target_revision").is_none()
+        && publication["revision"] == current;
+    let stamp = if target_revision_matches || legacy_revision_matches {
         publication
             .get("published_at")
             .cloned()
@@ -624,6 +666,17 @@ pub(crate) fn execute_at(
     } else {
         json!(kanban)
     });
+    let next_target = if request.calendar() {
+        saved_calendar_rule(
+            &calendar,
+            space,
+            request.arguments["type_key"].as_str().unwrap(),
+            selected.as_ref(),
+        )
+    } else {
+        saved_kanban_tokens(&kanban, selected.as_ref().unwrap())
+    };
+    let next_target_revision = revision(&next_target);
     check()?;
     if !request.mutates() || request.arguments["dry_run"] == true {
         return Ok(
@@ -633,8 +686,15 @@ pub(crate) fn execute_at(
     if !data["blobuiPublications"].is_object() {
         data["blobuiPublications"] = json!({});
     }
-    data["blobuiPublications"][&publication_key] =
-        json!({"published_at":now,"revision":next,"warnings":warnings});
+    let mut record = publication
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    record.insert("published_at".into(), json!(now));
+    record.insert("revision".into(), json!(next));
+    record.insert("target_revision".into(), json!(next_target_revision));
+    record.insert("warnings".into(), json!(warnings));
+    data["blobuiPublications"][&publication_key] = Value::Object(record);
     // Compile before committing anything. API and CSS errors preserve every prior file.
     let (_, data_path, css_path, _) = crate::save_paths(install)?;
     let runtime = crate::resolve_runtime_directory_for_install(install)?;
@@ -801,7 +861,8 @@ mod tests {
                         .nth(1)
                         .unwrap();
                     assert!(
-                        path.starts_with("/v2/spaces/space/"),
+                        path.split('?').next() == Some("/v2/spaces/space")
+                            || path.starts_with("/v2/spaces/space/"),
                         "unscoped endpoint {path}"
                     );
                     req.fetch_add(1, Ordering::SeqCst);
@@ -819,7 +880,24 @@ mod tests {
                     if mode == "checkbox" { view["group_by"] = json!("done"); }
                     let cal = json!({"id":"calendar","type":"calendar","name":"Calendar","filters":[],"sorts":[]});
                     let page = |v: Value| json!({"data":v,"has_more":false});
-                    let value = if path.contains("/properties/status/options") && mode == "duplicate" { page(json!([{"name":"A","color":"red"},{"name":"A","color":"blue"},{"name":"Unique","color":"green"}])) } else if path.contains("/properties/status/options") && mode == "combination" { page(json!([{"name":"A","color":"red"},{"name":"B","color":"blue"}])) } else if path.contains("/properties/status/options") {
+                    let view_list = |view: &Value| {
+                        let mut views = vec![view.clone()];
+                        if mode == "dual" {
+                            let mut second = view.clone();
+                            second["id"] = json!("view-b");
+                            second["name"] = json!("Board B");
+                            views.push(second);
+                        }
+                        views.push(cal.clone());
+                        if mode == "dual" {
+                            let mut second = cal.clone();
+                            second["id"] = json!("calendar-b");
+                            second["name"] = json!("Calendar B");
+                            views.push(second);
+                        }
+                        views
+                    };
+                    let value = if path.starts_with("/v2/spaces/space?") { json!({"id":"space","name":"Work"}) } else if path.contains("/properties/status/options") && mode == "duplicate" { page(json!([{"name":"A","color":"red"},{"name":"A","color":"blue"},{"name":"Unique","color":"green"}])) } else if path.contains("/properties/status/options") && mode == "combination" { page(json!([{"name":"A","color":"red"},{"name":"B","color":"blue"}])) } else if path.contains("/properties/status/options") {
                         page(json!([if mode == "direct" || mode == "multi" {json!({"id":if mode == "multi" {"bafyreigewcqburuhgzmjna4suettp6ngkgzfssqkd43tfs7fyoxyaiypty"} else {"option-a"},"name":"A","color":"red"})} else {json!({"name":"A","color":"red"})}]))
                     } else if path.contains("/objects/bafyreigewcqburuhgzmjna4suettp6ngkgzfssqkd43tfs7fyoxyaiypty") {
                         json!({"id":"bafyreigewcqburuhgzmjna4suettp6ngkgzfssqkd43tfs7fyoxyaiypty","properties":{"name":"A"}})
@@ -833,16 +911,16 @@ mod tests {
                         )
                         }
                     } else if path.contains("/types/task") {
-                        json!({"id":"type-task","name":"Task","kind":"object_type","internal_key":"task","type_settings":{"api_key":"task","property_definitions":[{"property":"status"},{"property":"done"}]},"blocks":[{"id":"board","properties":[{"property":"estimate","format":"number"},{"property":"status","format":"select"}],"views":[view,cal]}]})
+                        json!({"id":"type-task","name":"Task","kind":"object_type","internal_key":"task","type_settings":{"api_key":"task","property_definitions":[{"property":"status"},{"property":"done"}]},"blocks":[{"id":"board","properties":[{"property":"estimate","format":"number"},{"property":"status","format":"select"}],"views":view_list(&view)}]})
                     } else if path.contains("/types?") {
                         page(json!([{"id":"type-task","key":"task","name":"Task"}]))
                     } else if path.contains("/views") {
                         if mode == "document" { view["groups"] = json!([]); }
-                        page(json!([view, cal]))
+                        page(json!(view_list(&view)))
                     } else if path.contains("/objects/query") {
                         if mode == "endpoint" { view["groups"] = json!([]); }
-                        json!({"id":"query","name":"Tasks","type":"query","blocks":[{"id":"board","object_id":"query","properties":[{"property":"estimate","format":"number"},{"property":"status","format":"select"}],"views":[view,cal]}]})
-                    } else if path.contains("/search") || path.contains("/queries/query/objects") {
+                        json!({"id":"query","type":if mode == "collection" {"collection"} else {"query"},"properties":{"name":"Studio Launch"},"blocks":[{"id":"board","object_id":"query","properties":[{"property":"estimate","format":"number"},{"property":"status","format":"select"}],"views":view_list(&view)}]})
+                    } else if path.contains("/search") || path.contains("/queries/query/objects") || path.contains("/collections/query/objects") {
                         page(
                             json!([{"id":"card","type":"task","properties":{"estimate":5,"status":"A","done":true,"legacy":{"text":"Blue"}}},{"id":"card-2","type":"task","properties":{"estimate":3,"status":null,"done":false,"legacy":"Pink"}}]),
                         )
@@ -850,7 +928,7 @@ mod tests {
                         panic!("Unexpected fixture endpoint {path}")
                     };
                     let mut value = value;
-                    if mode == "combination" && (path.contains("/search") || path.contains("/queries/query/objects")) { value["data"][0]["properties"]["status"] = json!(["B","A","B"]); }
+                    if mode == "combination" && (path.contains("/search") || path.contains("/queries/query/objects") || path.contains("/collections/query/objects")) { value["data"][0]["properties"]["status"] = json!(["B","A","B"]); }
                     let body = serde_json::to_vec(&value).unwrap();
                     let status = if fl.load(Ordering::SeqCst) {
                         "500 Internal Server Error"
@@ -1312,5 +1390,189 @@ mod tests {
         assert_eq!(calendar["types"][0]["type_key"], "task");
         assert_eq!(calendar["views"].as_array().unwrap().len(), 1);
         assert_eq!(before, f.files());
+    }
+
+    #[test]
+    fn targeted_collection_discovery_uses_scoped_display_metadata() {
+        let f = Fixture::with_grouping("collection");
+        let before = f.files();
+        let result = f
+            .call(
+                "list_kanban_views",
+                json!({"space_id":"space","object_id":"query"}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        let views = result["views"].as_array().unwrap();
+        assert_eq!(views.len(), 1);
+        assert_eq!(views[0]["source"], "Studio Launch");
+        assert_eq!(views[0]["space"], "Work");
+        assert_eq!(views[0]["kind"], "Collection");
+        assert_eq!(views[0]["target"]["objectId"], "query");
+        assert_eq!(views[0]["formula_status"], "unsaved");
+        assert_eq!(before, f.files());
+    }
+
+    #[test]
+    fn legacy_publication_records_remain_compatible_only_until_configuration_changes() {
+        let f = Fixture::with_grouping("dual");
+        let target_a = f.kanban_args()["target"].clone();
+        let target_b = json!({"spaceId":"space","objectId":"query","blockId":"board","viewId":"view-b"});
+        let published_a = f
+            .call("set_kanban_calculation", f.kanban_args(), "readWrite", &|| Ok(()))
+            .unwrap();
+
+        let data_path = f.root.join("blob/data.json");
+        let mut data = crate::read_json_file(&data_path).unwrap();
+        let record = data["blobuiPublications"]
+            .as_object_mut()
+            .unwrap()
+            .values_mut()
+            .next()
+            .unwrap();
+        record.as_object_mut().unwrap().remove("target_revision");
+        fs::write(&data_path, data.to_string()).unwrap();
+
+        let read_legacy = f
+            .call(
+                "get_kanban_calculation",
+                json!({"space_id":"space","target":target_a}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        assert_eq!(read_legacy["published_at"], published_a["published_at"]);
+
+        let mut args_b = f.kanban_args();
+        args_b["target"] = target_b;
+        f.call("set_kanban_calculation", args_b, "readWrite", &|| Ok(()))
+            .unwrap();
+        let read_stale_legacy = f
+            .call(
+                "get_kanban_calculation",
+                json!({"space_id":"space","target":f.kanban_args()["target"].clone()}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        assert!(read_stale_legacy["published_at"].is_null());
+        assert!(read_stale_legacy["warnings"]
+            .to_string()
+            .contains("whole-snapshot timestamp"));
+    }
+
+    #[test]
+    fn per_target_publications_and_saved_view_filtering_survive_unrelated_saves() {
+        let f = Fixture::with_grouping("dual");
+        let target_a = f.kanban_args()["target"].clone();
+        let target_b = json!({"spaceId":"space","objectId":"query","blockId":"board","viewId":"view-b"});
+
+        let published_a = f
+            .call("set_kanban_calculation", f.kanban_args(), "readWrite", &|| Ok(()))
+            .unwrap();
+        let unread_b = f
+            .call(
+                "get_kanban_calculation",
+                json!({"space_id":"space","target":target_b}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        assert!(unread_b["published_at"].is_null());
+        assert!(!unread_b["legacy_snapshot_published_at"].is_null());
+        assert!(unread_b["warnings"].to_string().contains("whole-snapshot timestamp"));
+
+        let listed_before_b = f
+            .call(
+                "list_kanban_views",
+                json!({"space_id":"space","object_id":"query"}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        let before_views = listed_before_b["views"].as_array().unwrap();
+        assert_eq!(before_views.iter().filter(|view| view["target"]["viewId"] == "view" && view["formula_status"] == "saved").count(), 1);
+        assert_eq!(before_views.iter().filter(|view| view["target"]["viewId"] == "view-b" && view["formula_status"] == "unsaved").count(), 1);
+        let filtered_before_b = f
+            .call(
+                "list_kanban_views",
+                json!({"space_id":"space","object_id":"query","saved_formulas_only":true}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        let filtered_views = filtered_before_b["views"].as_array().unwrap();
+        assert_eq!(filtered_views.len(), 1);
+        assert_eq!(filtered_views[0]["target"]["viewId"], "view");
+
+        let mut args_b = f.kanban_args();
+        args_b["target"] = target_b.clone();
+        f.call("set_kanban_calculation", args_b, "readWrite", &|| Ok(()))
+            .unwrap();
+        let read_a = f
+            .call(
+                "get_kanban_calculation",
+                json!({"space_id":"space","target":target_a}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        assert_eq!(read_a["published_at"], published_a["published_at"]);
+
+        let listed = f
+            .call(
+                "list_kanban_views",
+                json!({"space_id":"space","object_id":"query"}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        let views = listed["views"].as_array().unwrap();
+        assert_eq!(views.len(), 2);
+        assert!(views.iter().all(|view| view["formula_status"] == "saved"));
+        let filtered = f
+            .call(
+                "list_kanban_views",
+                json!({"space_id":"space","object_id":"query","saved_formulas_only":true}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        assert_eq!(filtered["views"].as_array().unwrap().len(), 2);
+
+        let calendar_a = json!({"spaceId":"space","objectId":"query","blockId":"board","viewId":"calendar"});
+        let calendar_b = json!({"spaceId":"space","objectId":"query","blockId":"board","viewId":"calendar-b"});
+        let mut args = f.calendar_args();
+        args["target"] = calendar_a.clone();
+        args["rule"] = json!({"mode":"property","key":"status"});
+        let published_calendar_a = f
+            .call("set_calendar_color_rule", args, "readWrite", &|| Ok(()))
+            .unwrap();
+        let unread_calendar_b = f
+            .call(
+                "get_calendar_color_rule",
+                json!({"space_id":"space","type_key":"task","target":calendar_b}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        assert!(unread_calendar_b["published_at"].is_null());
+        assert!(!unread_calendar_b["legacy_snapshot_published_at"].is_null());
+
+        let mut args = f.calendar_args();
+        args["target"] = calendar_b.clone();
+        args["rule"] = json!({"mode":"property","key":"done"});
+        f.call("set_calendar_color_rule", args, "readWrite", &|| Ok(()))
+            .unwrap();
+        let read_calendar_a = f
+            .call(
+                "get_calendar_color_rule",
+                json!({"space_id":"space","type_key":"task","target":calendar_a}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        assert_eq!(read_calendar_a["published_at"], published_calendar_a["published_at"]);
     }
 }

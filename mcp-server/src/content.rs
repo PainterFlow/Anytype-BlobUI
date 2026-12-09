@@ -486,6 +486,37 @@ mod tests {
         }
     }
     #[test]
+    fn widget_deletion_honors_never_ask_without_weakening_other_approval_modes() {
+        let crate::Operation::Content { content } = crate::operation(
+            "delete_widget",
+            json!({"space_id":"space","widget_id":"widget"}),
+        )
+        .unwrap() else {
+            panic!("delete_widget must produce a content request")
+        };
+        assert!(!content.irreversible());
+        assert!(!content.requires_confirmation("fullAccess"));
+        assert!(content.requires_confirmation("approveForMe"));
+        assert!(content.requires_confirmation("alwaysAsk"));
+
+        let mut dry_run = content.clone();
+        dry_run.arguments["dry_run"] = json!(true);
+        for approval in ["fullAccess", "approveForMe", "alwaysAsk"] {
+            assert!(!dry_run.requires_confirmation(approval));
+        }
+
+        let crate::Operation::Content { content: message } = crate::operation(
+            "delete_chat_message",
+            json!({"space_id":"space","chat_id":"chat","message_id":"message"}),
+        )
+        .unwrap() else {
+            panic!("delete_chat_message must produce a content request")
+        };
+        assert!(message.irreversible());
+        assert!(message.requires_confirmation("fullAccess"));
+    }
+
+    #[test]
     fn dry_run_content_operations_do_not_require_confirmation() {
         let crate::Operation::Content { content: dry_run } = crate::operation(
             "create_object",
