@@ -5,6 +5,7 @@ $scriptDirectory = Join-Path $fixtureRoot 'scripts'
 $projectDirectory = Join-Path $fixtureRoot 'settings-app'
 $fixtureScriptPath = Join-Path $scriptDirectory 'Build-App.ps1'
 $oldBuildOnly = $env:BLOBUI_BUILD_ONLY
+$oldBuildUi = $env:BLOBUI_BUILD_UI
 $oldTestFixture = $env:BLOBUI_BUILD_APP_TEST_FIXTURE
 $oldLastExitCode = $global:LASTEXITCODE
 $global:BlobUIBuildAppTestLaunches = @()
@@ -61,6 +62,7 @@ function Start-Process {
 
 try {
     $env:BLOBUI_BUILD_ONLY = '0'
+    $env:BLOBUI_BUILD_UI = 'plain'
     [IO.Directory]::CreateDirectory($scriptDirectory) | Out-Null
     $markdownDirectory = Join-Path $projectDirectory 'markdowns'
     $frontendDirectory = Join-Path $projectDirectory 'frontend-dist'
@@ -75,6 +77,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $frontendDirectory 'kanban-calc-guide.md'), 'bundled Kanban calculation guide')
     [IO.File]::WriteAllText((Join-Path $frontendDirectory 'custom-themes-guide.md'), 'bundled custom themes guide')
     Copy-Item -LiteralPath (Join-Path $workspaceRoot 'scripts/Build-App.ps1') -Destination $fixtureScriptPath
+    Copy-Item -LiteralPath (Join-Path $workspaceRoot 'scripts/Build-ConsoleUi.ps1') -Destination (Join-Path $scriptDirectory 'Build-ConsoleUi.ps1')
     Copy-Item -LiteralPath (Join-Path $workspaceRoot 'scripts/Restore-ProcessEnvironment.ps1') -Destination (Join-Path $scriptDirectory 'Restore-ProcessEnvironment.ps1')
     Copy-Item -LiteralPath (Join-Path $workspaceRoot 'scripts/Build-Codex.ps1') -Destination (Join-Path $scriptDirectory 'Build-Codex.ps1')
     Copy-Item -LiteralPath (Join-Path $workspaceRoot 'scripts/Workspace-Build-Paths.ps1') -Destination (Join-Path $scriptDirectory 'Workspace-Build-Paths.ps1')
@@ -210,6 +213,7 @@ $payload = Join-Path $workspaceRoot 'dist/blob-pages'
 }
 finally {
     $env:BLOBUI_BUILD_ONLY = $oldBuildOnly
+    $env:BLOBUI_BUILD_UI = $oldBuildUi
     $env:BLOBUI_BUILD_APP_TEST_FIXTURE = $oldTestFixture
     $global:LASTEXITCODE = $oldLastExitCode
     Remove-Variable -Name BlobUIBuildAppTestLaunches, BlobUIBuildAppTestGitCalls, BlobUIBuildAppTestNpmCalls, BlobUIBuildAppTestProcesses, BlobUIBuildAppTestClosedProcessIds -Scope Global -ErrorAction SilentlyContinue
