@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Protected release tag to sign, vX.Y.Z or dev-X.Y.Z
+        description: Protected release tag to sign, vX.Y.Z
         required: true
         type: string
       commit_sha:
@@ -79,13 +79,11 @@ jobs:
           fi
           if [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             target_branch=origin/main
-          elif [[ "$RELEASE_TAG" =~ ^dev-[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            target_branch=origin/dev
           else
             echo "Untrusted release tag: $RELEASE_TAG" >&2
             exit 1
           fi
-          [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The exact commit input is not a lowercase SHA-256 object ID.' >&2; exit 1; }
+          [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The exact commit input is not a lowercase Git object ID.' >&2; exit 1; }
           [[ "$EVENT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'The workflow event SHA is missing or invalid.' >&2; exit 1; }
           [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]] || { echo 'The build run ID is invalid.' >&2; exit 1; }
           [[ "$FIREFOX_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]] || { echo 'The unsigned Firefox ZIP SHA-256 input is invalid.' >&2; exit 1; }
@@ -377,7 +375,7 @@ jobs:
             echo "$detail" >&2
             exit 1
           }
-          [[ "$RELEASE_TAG" =~ ^(v|dev-)[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail_without_publish 'The release tag input is untrusted.'
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail_without_publish 'The release tag input is untrusted.'
           [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || fail_without_publish 'The commit handoff is invalid.'
           [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ && "$SIGNING_RUN_ID" =~ ^[0-9]+$ ]] || fail_without_publish 'The workflow run handoff is invalid.'
           [[ "$ATTEMPT" =~ ^[1-6]$ ]] || fail_without_publish 'The bounded attempt counter is invalid.'
