@@ -919,7 +919,11 @@ mod tests {
                         page(json!(view_list(&view)))
                     } else if path.contains("/objects/query") {
                         if mode == "endpoint" { view["groups"] = json!([]); }
-                        json!({"id":"query","type":if mode == "collection" {"collection"} else {"query"},"properties":{"name":"Studio Launch"},"blocks":[{"id":"board","object_id":"query","properties":[{"property":"estimate","format":"number"},{"property":"status","format":"select"}],"views":view_list(&view)}]})
+                        let mut object = json!({"id":"query","type":if mode == "collection" {"collection"} else {"query"},"properties":{"name":"Studio Launch"},"blocks":[{"id":"board","object_id":"query","properties":[{"property":"estimate","format":"number"},{"property":"status","format":"select"}],"views":view_list(&view)}]});
+                        if path.split_once('?').is_some_and(|(_, query)| query.split('&').any(|parameter| parameter == "include=blocks")) {
+                            object.as_object_mut().unwrap().remove("properties");
+                        }
+                        object
                     } else if path.contains("/search") || path.contains("/queries/query/objects") || path.contains("/collections/query/objects") {
                         page(
                             json!([{"id":"card","type":"task","properties":{"estimate":5,"status":"A","done":true,"legacy":{"text":"Blue"}}},{"id":"card-2","type":"task","properties":{"estimate":3,"status":null,"done":false,"legacy":"Pink"}}]),
@@ -1405,12 +1409,26 @@ mod tests {
             )
             .unwrap();
         let views = result["views"].as_array().unwrap();
+        let target = json!({"spaceId":"space","objectId":"query","blockId":"board","viewId":"view"});
         assert_eq!(views.len(), 1);
         assert_eq!(views[0]["source"], "Studio Launch");
         assert_eq!(views[0]["space"], "Work");
         assert_eq!(views[0]["kind"], "Collection");
-        assert_eq!(views[0]["target"]["objectId"], "query");
+        assert_eq!(views[0]["target"], target);
         assert_eq!(views[0]["formula_status"], "unsaved");
+
+        let read = f
+            .call(
+                "get_kanban_calculation",
+                json!({"space_id":"space","target":target}),
+                "read",
+                &|| Ok(()),
+            )
+            .unwrap();
+        let metadata = read["properties"].as_array().unwrap();
+        assert_eq!(metadata.len(), 1);
+        assert_eq!(metadata[0]["source"], "Studio Launch");
+        assert_eq!(metadata[0]["target"], views[0]["target"]);
         assert_eq!(before, f.files());
     }
 

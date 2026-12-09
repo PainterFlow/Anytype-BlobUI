@@ -144,7 +144,7 @@ impl Client {
     fn document_blocks(&self, space: &str, object: &str) -> Result<Value, String> {
         self.board_document(
             &format!(
-                "/v2/spaces/{}/objects/{}?ids=full&include=blocks",
+                "/v2/spaces/{}/objects/{}?ids=full",
                 enc(space),
                 enc(object)
             ),
@@ -1249,6 +1249,23 @@ mod tests {
             .unwrap(),
             ("192.168.1.12".into(), 31010),
         );
+    }
+
+    #[test]
+    fn object_display_name_uses_canonical_property_before_row_fallback() {
+        let canonical = json!({"name":"Search row title","properties":{"name":"Studio Launch"}});
+        assert_eq!(object_display_name(&canonical), Some("Studio Launch"));
+        assert_eq!(
+            object_display_name(&json!({"name":"Search row title"})),
+            Some("Search row title")
+        );
+        assert_eq!(
+            object_display_name(&json!({"properties":{"name":"Untitled"}})),
+            Some("Untitled")
+        );
+        for missing in [json!({"properties":{}}), json!({"properties":{"name":"  "}}), json!({"blocks":[]})] {
+            assert_eq!(object_display_name(&missing).unwrap_or("Untitled"), "Untitled");
+        }
     }
 
     #[test]
