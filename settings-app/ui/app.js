@@ -213,7 +213,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const experimentSelections = {
     background: ["normal", "autostart-background"],
     fullscreen: ["fix-resizing", "enable-full-screen"],
-    liquidGlass: ["enable-liquid-glass-ui"],
+    liquidGlass: ["disabled", "enable-liquid-glass-ui"],
   };
   function experimentSelection(value, key) {
     return experimentRolloutsApi?.normalizeExperimentSelection?.(value, experimentSelections[key])

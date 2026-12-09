@@ -1801,6 +1801,42 @@ mod tests {
     }
 
     #[test]
+    fn rebuild_metadata_refresh_preserves_liquid_glass_experiment_choices() {
+        for choice in ["enable-liquid-glass-ui", "disabled"] {
+            let temp = TempDir::new();
+            let root = &temp.0;
+            save(
+                root,
+                &json!({
+                    "settings": {
+                        "backgroundExperiment": "autostart-background",
+                        "fullscreenExperiment": "enable-full-screen",
+                        "liquidGlassExperiment": choice
+                    }
+                }),
+            )
+            .unwrap();
+            let directory = root.join(SETTINGS_DIR);
+            let metadata_path = directory.join(META_FILE);
+            let mut metadata = read_json(&metadata_path, "metadata").unwrap();
+            metadata["blobuiVersion"] = json!("Dev+previous-build");
+            write_json(&metadata_path, &metadata).unwrap();
+
+            ensure(root, &root.join("legacy")).unwrap();
+
+            let loaded = load(root).unwrap();
+            assert_eq!(loaded["settings"]["liquidGlassExperiment"], choice);
+            assert_eq!(loaded["settings"]["backgroundExperiment"], "autostart-background");
+            assert_eq!(loaded["settings"]["fullscreenExperiment"], "enable-full-screen");
+            let advanced = read_json(&directory.join(ADVANCED_FILE), "advanced").unwrap();
+            assert_eq!(advanced["settings"]["liquidGlassExperiment"], choice);
+            assert!(read_json(&directory.join(BASIC_FILE), "basic").unwrap()["settings"]
+                .get("liquidGlassExperiment")
+                .is_none());
+        }
+    }
+
+    #[test]
     fn launch_migration_preserves_projectless_permissions_without_integration_settings() {
         let temp = TempDir::new();
         let root = &temp.0;
