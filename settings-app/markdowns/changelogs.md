@@ -25,6 +25,15 @@ BlobUI is intended to finish it's main development phase before christmas.
     - Switch between light and dark mode.
     - Fixed some random UI bugs.
 
+## Anyblob (v1.4.4)
+
+- Guides now have to be re-read every 24h for each chat.
+- Fixed a small bug.
+
+### Known Issue
+
+- The low quality Anyblob icon that is displayed in chats is an issue on codex’s side.
+
 ## New Experiment: Liquid Glass UI
 
 - Uses [Glisse](https://glisse.kelvinzhang.com/) for accurate Liquid Glass UI.
@@ -44,6 +53,7 @@ BlobUI is intended to finish it's main development phase before christmas.
 
 ## Bugfixes
 
+- N/A: The onboarding preview box is missing the showcase images.
 - Issue#150: Widget deletion asks for approval even when approval is set to never ask.
 - Issue#140: The logs button weirdly expands to the left slightly when opening the app using the liquid glass UI experiment.
 - Issue#139: List views weirdly flicker when the searchbar dissappears due to searching when using the liquid glass experiment.
