@@ -25,10 +25,9 @@ BlobUI is intended to finish it's main development phase before christmas.
     - Switch between light and dark mode.
     - Fixed some random UI bugs.
 
-## Anyblob (v1.4.4)
+## Anyblob (v1.4.5)
 
 - Guides now have to be re-read every 24h for each chat.
-- Fixed a small bug.
 
 ### Known Issue
 
@@ -46,6 +45,8 @@ BlobUI is intended to finish it's main development phase before christmas.
 - Moved a lot more stuff from JS to ReactJS and Rust.
 - Added a new UI element for checking the status of integrations.
 - Added F4 developer shortcut to make the restart button for BlobUI appear.
+- Improved look of the build script.
+- Added CI git workflows for publish and signing the browser extensions 
 - Added developer mode(off by default), which toggles the following:
     - Experiments Tab Visibility(experiments remain active/inactive in the background)
     - All developer shortcuts(F4, F8, F9, F10).
@@ -53,7 +54,6 @@ BlobUI is intended to finish it's main development phase before christmas.
 
 ## Bugfixes
 
-- N/A: The onboarding preview box is missing the showcase images.
 - Issue#150: Widget deletion asks for approval even when approval is set to never ask.
 - Issue#140: The logs button weirdly expands to the left slightly when opening the app using the liquid glass UI experiment.
 - Issue#139: List views weirdly flicker when the searchbar dissappears due to searching when using the liquid glass experiment.
