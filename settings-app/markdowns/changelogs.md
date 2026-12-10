@@ -28,6 +28,7 @@ BlobUI is intended to finish it's main development phase before christmas.
 ## New Experiment: Liquid Glass UI
 
 - Uses [Glisse](https://glisse.kelvinzhang.com/) for accurate Liquid Glass UI.
+- Incase you are a part of the rollout, you can easily turn it off in Advanced Settings -> App Settings -> Ultra Advanced.
 
 *Developers Note: This new UI is not intended to replace the current one, I just kinda want to try out Liquid Glass UI.*
 
@@ -39,13 +40,11 @@ BlobUI is intended to finish it's main development phase before christmas.
 - Added developer mode(off by default), which toggles the following:
     - Experiments Tab Visibility(experiments remain active/inactive in the background)
     - All developer shortcuts(F4, F8, F9, F10).
-
-### Experiment Rollout System
-
 - Added an experiment rollout system.
 
 ## Bugfixes
 
+- Issue#150: Widget deletion asks for approval even when approval is set to never ask.
 - Issue#140: The logs button weirdly expands to the left slightly when opening the app using the liquid glass UI experiment.
 - Issue#139: List views weirdly flicker when the searchbar dissappears due to searching when using the liquid glass experiment.
 - Issue#135: The "Color by property" modal is really buggy when using the liquid glass glisse UI experiment.
