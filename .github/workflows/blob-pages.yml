@@ -10,6 +10,7 @@ on:
       - 'settings-app/package.json'
       - 'settings-app/package-lock.json'
       - 'settings-app/tests/blob-pages-extension.test.cjs'
+      - 'settings-app/tests/amo-signing.test.cjs'
   push:
     branches: [dev]
     paths:
@@ -19,6 +20,7 @@ on:
       - 'settings-app/package.json'
       - 'settings-app/package-lock.json'
       - 'settings-app/tests/blob-pages-extension.test.cjs'
+      - 'settings-app/tests/amo-signing.test.cjs'
   workflow_dispatch:
 
 permissions:
@@ -82,6 +84,8 @@ jobs:
       - name: Test Blob-Pages browser behavior
         working-directory: settings-app
         run: node --test tests/blob-pages-extension.test.cjs
+      - name: Test Firefox publishing and signing with offline fixtures
+        run: node --test settings-app/tests/amo-signing.test.cjs
       - name: Build the Firefox extension package
         run: ./scripts/Build-BlobPages.ps1 -Target firefox
       - uses: actions/upload-artifact@v7

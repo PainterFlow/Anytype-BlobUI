@@ -1,0 +1,66 @@
+name: Publish Blob-Pages on Firefox Add-ons
+
+on:
+  workflow_call:
+    inputs:
+      firefox_zip_sha256:
+        description: SHA-256 from the Windows release build in this run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blob-pages-firefox-store
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    # No branch, pull request, dev tag, manual dispatch, or fork can submit.
+    if: >-
+      github.repository == 'PainterFlow/Anytype-BlobUI' &&
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      startsWith(github.ref_name, 'v') &&
+      vars.BLOB_PAGES_FIREFOX_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: amo-publishing
+    steps:
+      - name: Check out the exact release commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the stable tag and main ancestry
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(git rev-parse HEAD)" == "$(git rev-parse "$RELEASE_SHA^{commit}")" ]]
+          [[ "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" == "$(git rev-parse HEAD)" ]]
+          git merge-base --is-ancestor HEAD origin/main
+
+      - name: Use Node.js without installing dependencies
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22.17.1
+          package-manager-cache: false
+
+      - name: Download the validated artifact from this workflow run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-release
+          path: dist
+
+      - name: Verify and submit the listed update
+        env:
+          FIREFOX_ZIP_SHA256: ${{ inputs.firefox_zip_sha256 }}
+          AMO_API_KEY: ${{ secrets.AMO_API_KEY }}
+          AMO_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        run: node browser-extension/publish-amo.mjs
