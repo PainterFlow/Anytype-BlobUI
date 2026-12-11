@@ -919,16 +919,13 @@ fn refresh_groups(
                         FetchFailure::Transient(_) => "transient",
                     };
                     let reason = failure.describe();
-                    if cache.entries.get(key).and_then(|e| e.reason.as_ref()) != Some(&reason) {
-                        let label = if id == PROVIDER_CUSTOM {
-                            target.quota()
-                        } else {
-                            key.clone()
-                        };
+                    if id != PROVIDER_CUSTOM
+                        && cache.entries.get(key).and_then(|e| e.reason.as_ref()) != Some(&reason)
+                    {
                         push_log(
                             cache,
                             "warning",
-                            format!("Web Embeds keeps the standard bookmark for {label}: {reason}"),
+                            format!("Web Embeds keeps the standard bookmark for {key}: {reason}"),
                         );
                     }
                     entry.reason = Some(reason);
