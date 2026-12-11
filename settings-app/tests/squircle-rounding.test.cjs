@@ -7,11 +7,11 @@ const { loadSettings } = require('./frontend-fixture.cjs');
 
 const uiDirectory = path.resolve(__dirname, '../ui');
 
-function cssFiles(directory) {
+function cssFiles(directory, includeGlass = false) {
   return fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const fullPath = path.join(directory, entry.name);
-    if (entry.isDirectory()) return cssFiles(fullPath);
-    return entry.isFile() && entry.name.endsWith('.css') && !entry.name.startsWith('liquid-glass') ? [fullPath] : [];
+    if (entry.isDirectory()) return cssFiles(fullPath, includeGlass);
+    return entry.isFile() && entry.name.endsWith('.css') && (includeGlass || !entry.name.startsWith('liquid-glass')) ? [fullPath] : [];
   });
 }
 
@@ -60,8 +60,8 @@ const interactiveRoundedSelectors = new Set([
   '.formula-key',
 ]);
 
-function roundedShapeRules() {
-  return cssFiles(uiDirectory).flatMap(file => {
+function roundedShapeRules(includeGlass = false) {
+  return cssFiles(uiDirectory, includeGlass).flatMap(file => {
     const css = fs.readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(match => ({
       file,
@@ -77,7 +77,7 @@ test('non-Glisse rounded rectangles declare squircle corners', () => {
     const radiusRules = rules.filter(({ property }) => /^border(?:-[a-z-]+)?-radius$/.test(property));
     if (!radiusRules.length) continue;
     const shape = rules.find(({ property }) => property === 'corner-shape')?.value;
-    if (interactiveRoundedSelectors.has(selector)) continue;
+    if (interactiveRoundedSelectors.has(selector) || selector.includes('::-webkit-scrollbar')) continue;
     for (const radius of radiusRules) {
       if (isZeroRadius(radius.value) || isCircularRadius(radius.value)) continue;
       if (radius.value === 'inherit' && selector.includes('.sidebar-action::before')) continue;
@@ -87,6 +87,15 @@ test('non-Glisse rounded rectangles declare squircle corners', () => {
     }
   }
   assert.deepEqual(failures.slice(0, 20), [], `Rounded rectangles missing corner-shape: squircle:\n${failures.slice(0, 20).join('\n')}`);
+});
+
+test('app scrollbars use only round corners', () => {
+  const rules = roundedShapeRules(true).filter(({ selector }) => selector.includes('::-webkit-scrollbar'));
+  assert.ok(rules.some(({ selector }) => selector.includes('.release-notes-dialog::-webkit-scrollbar-thumb')));
+  for (const { file, selector, rules: declarations } of rules) {
+    const shape = declarations.find(({ property }) => property === 'corner-shape');
+    if (shape) assert.equal(shape.value, 'round', path.relative(uiDirectory, file) + ': ' + selector);
+  }
 });
 
 test('regular Settings buttons and switch tracks do not declare squircle corners', () => {

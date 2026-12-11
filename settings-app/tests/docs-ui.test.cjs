@@ -124,16 +124,21 @@ test('What’s New keeps Glisse and standard arrows circular', {
       for (const arrow of [earlier, newer]) {
         const style = await arrow.evaluate(button => {
           const computed = getComputedStyle(button);
+          const icon = button.querySelector('svg').getBoundingClientRect();
           return {
             glisse: button.classList.contains('lg-button'),
             radius: computed.borderTopLeftRadius,
             shape: computed.getPropertyValue('corner-shape'),
             supportsShape: CSS.supports('corner-shape', 'squircle'),
+            iconWidth: icon.width,
+            iconHeight: icon.height,
             width: computed.width,
             height: computed.height,
           };
         });
         assert.equal(style.glisse, glass);
+        assert.equal(style.iconWidth, glass ? 18 : 20);
+        assert.equal(style.iconHeight, style.iconWidth);
         if (style.supportsShape) {
           assert.match(style.shape, /^(round|superellipse\(1\))$/);
         }

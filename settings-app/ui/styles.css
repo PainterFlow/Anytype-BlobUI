@@ -107,7 +107,7 @@ button:focus-visible, input:focus-visible { outline: none; }
 :is(.page-content, .app-scrollbar).has-overflow.is-scrolling, .onboarding-scroll.has-overflow.is-scrolling, .log-entries.has-overflow.is-scrolling, .release-notes-dialog.has-overflow.is-scrolling, .documentation-content.has-overflow.is-scrolling, .sidebar-nav.has-overflow.is-scrolling, .keybinds-content.has-overflow.is-scrolling, .formula-display-slot > .is-scrolling { --page-scrollbar-color: var(--scroll-thumb); }
 :is(.page-content, .app-scrollbar)::-webkit-scrollbar, .onboarding-scroll::-webkit-scrollbar, .log-entries::-webkit-scrollbar, .release-notes-dialog::-webkit-scrollbar, .documentation-content::-webkit-scrollbar, .sidebar-nav::-webkit-scrollbar, .keybinds-content::-webkit-scrollbar, .formula-display-slot > *::-webkit-scrollbar { width: 12px; height: 12px; }
 :is(.page-content, .app-scrollbar)::-webkit-scrollbar-track, :is(.page-content, .app-scrollbar)::-webkit-scrollbar-corner, .onboarding-scroll::-webkit-scrollbar-track, .onboarding-scroll::-webkit-scrollbar-corner, .log-entries::-webkit-scrollbar-track, .log-entries::-webkit-scrollbar-corner, .release-notes-dialog::-webkit-scrollbar-track, .release-notes-dialog::-webkit-scrollbar-corner, .documentation-content::-webkit-scrollbar-track, .sidebar-nav::-webkit-scrollbar-track, .keybinds-content::-webkit-scrollbar-track, .formula-display-slot > *::-webkit-scrollbar-track, .documentation-content::-webkit-scrollbar-corner, .sidebar-nav::-webkit-scrollbar-corner, .keybinds-content::-webkit-scrollbar-corner, .formula-display-slot > *::-webkit-scrollbar-corner { background: transparent; }
-:is(.page-content, .app-scrollbar)::-webkit-scrollbar-thumb, .onboarding-scroll::-webkit-scrollbar-thumb, .log-entries::-webkit-scrollbar-thumb, .release-notes-dialog::-webkit-scrollbar-thumb, .documentation-content::-webkit-scrollbar-thumb, .sidebar-nav::-webkit-scrollbar-thumb, .keybinds-content::-webkit-scrollbar-thumb, .formula-display-slot > *::-webkit-scrollbar-thumb { background: var(--page-scrollbar-color); border-radius: 6px; corner-shape: squircle; }
+:is(.page-content, .app-scrollbar)::-webkit-scrollbar-thumb, .onboarding-scroll::-webkit-scrollbar-thumb, .log-entries::-webkit-scrollbar-thumb, .release-notes-dialog::-webkit-scrollbar-thumb, .documentation-content::-webkit-scrollbar-thumb, .sidebar-nav::-webkit-scrollbar-thumb, .keybinds-content::-webkit-scrollbar-thumb, .formula-display-slot > *::-webkit-scrollbar-thumb { background: var(--page-scrollbar-color); border-radius: 6px; corner-shape: round; }
 :is(.page-content, .app-scrollbar)::-webkit-scrollbar-button, .onboarding-scroll::-webkit-scrollbar-button, .log-entries::-webkit-scrollbar-button, .release-notes-dialog::-webkit-scrollbar-button, .documentation-content::-webkit-scrollbar-button, .sidebar-nav::-webkit-scrollbar-button, .keybinds-content::-webkit-scrollbar-button, .formula-display-slot > *::-webkit-scrollbar-button { display: none; }
 .settings-content { width: calc(100% - 64px); max-width: 640px; margin: 0 auto; padding: 26px 0 36px; }
 .page-heading { margin-bottom: 32px; text-align: left; }
@@ -467,7 +467,7 @@ button.keybind-button:hover .keybind-keycap { background: #442544; }
 .markdown-content pre { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
 .markdown-content pre::-webkit-scrollbar { height: 6px; }
 .markdown-content pre::-webkit-scrollbar-track, .markdown-content pre::-webkit-scrollbar-corner { background: transparent; }
-.markdown-content pre::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 6px; corner-shape: squircle; }
+.markdown-content pre::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 6px; corner-shape: round; }
 .markdown-content pre::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 .markdown-content table { width: 100%; overflow: hidden; border: 1px solid var(--line); border-collapse: separate; border-spacing: 0; border-radius: 5px; corner-shape: squircle; font-size: 13px; }
 .markdown-content th, .markdown-content td { padding: 8px 10px; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; text-align: left; vertical-align: top; }
@@ -488,6 +488,7 @@ button.keybind-button:hover .keybind-keycap { background: #442544; }
 .markdown-content img { display: block; max-width: 100%; max-height: 440px; margin: 12px 0 18px; border-radius: 10px; corner-shape: squircle; object-fit: contain; }
 .release-notes-navigation { display: flex; justify-content: space-between; gap: 10px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
 .release-notes-nav-button { min-width: 92px; }
+.release-notes-nav-button svg { display: inline-block; width: 20px; height: 20px; vertical-align: middle; }
 .release-notes-nav-button:focus-visible, .release-notes-content:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .confirm-backdrop.is-closing { animation: confirm-backdrop-out .14s ease-in both; pointer-events: none; }
 .confirm-backdrop.is-closing .confirm-dialog { animation: confirm-dialog-out .14s ease-in both; }
@@ -792,7 +793,7 @@ button.keybind-button:hover .keybind-keycap { background: #442544; }
 .advanced-tabs { gap: 0; overflow-x: auto; overflow-y: hidden; flex-shrink: 0; scrollbar-width: thin; }
 .advanced-tabs [role="tab"] { flex: 1 0 112px; min-width: 112px; white-space: nowrap; text-align: center; padding-inline: 10px; }
 .advanced-tabs::-webkit-scrollbar { height: 4px; }
-.advanced-tabs::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; corner-shape: squircle; }
+.advanced-tabs::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 4px; corner-shape: round; }
 .advanced-tabs::-webkit-scrollbar-button { display: none; }
 .sidebar-nav { flex: 1; overflow-y: auto; min-height: 0; }
 .v21-section-link { font: inherit; }
@@ -1229,7 +1230,7 @@ corner-shape: squircle;
 .credits-scroll.has-overflow.is-scrolling { --page-scrollbar-color: var(--scroll-thumb); }
 .credits-scroll::-webkit-scrollbar { width: 12px; height: 12px; }
 .credits-scroll::-webkit-scrollbar-track, .credits-scroll::-webkit-scrollbar-corner { background: transparent; }
-.credits-scroll::-webkit-scrollbar-thumb { background: var(--page-scrollbar-color); border-radius: 6px; corner-shape: squircle; }
+.credits-scroll::-webkit-scrollbar-thumb { background: var(--page-scrollbar-color); border-radius: 6px; corner-shape: round; }
 .credits-scroll::-webkit-scrollbar-button { display: none; }
 .credits-content { width: min(100%, 640px); margin: 0 auto; text-align: center; }
 .credits-status { display: grid; place-items: center; min-height: 60vh; margin: 0; color: var(--text-secondary); }

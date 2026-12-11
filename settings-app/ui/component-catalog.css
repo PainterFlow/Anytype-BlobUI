@@ -70,7 +70,7 @@
 .component-catalog-scroll::-webkit-scrollbar-thumb {
   background: var(--page-scrollbar-color);
   border-radius: 6px;
-  corner-shape: squircle;
+  corner-shape: round;
 }
 
 .component-catalog-scroll::-webkit-scrollbar-button {
