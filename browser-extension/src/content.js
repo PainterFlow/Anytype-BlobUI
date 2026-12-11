@@ -6,6 +6,7 @@
   const promiseApi = typeof browser !== "undefined" && api === browser;
   const CACHE_KEY = "blobPagesSettingsCacheV3";
   const CACHE_FORMAT_VERSION = 3;
+  const BROWSER_PREFERENCES_KEY = "blobPages.browserPreferences.v1";
   const THEME_STYLE_ID = "blob-pages-theme-css";
   const WATERMARK_HIDDEN_CLASS = "blob-pages-anytype-watermark-hidden";
   const WATERMARK_CANDIDATE_SELECTOR = 'main footer.footer a[data-event="PublishSiteClick"]';
@@ -31,8 +32,9 @@
   let menuCloseTimer = 0;
   const textTimers = { fontFamily: 0, accentColor: 0 };
   const textSaveDirty = { fontFamily: false, accentColor: false };
-  let saveNeeded = false;
-  let saveInFlight = false;
+  let localPreferences = {};
+  let localPreferenceRevision = -1;
+  const preferenceDrafts = {};
   let syncInFlight = false;
   let pageRejected = false;
 
@@ -138,8 +140,11 @@
     const onChanged = api.storage && api.storage.onChanged;
     if (!onChanged || typeof onChanged.addListener !== "function") return;
     onChanged.addListener((changes, areaName) => {
-      if (areaName !== "local" || !changes || !changes[CACHE_KEY]) return;
-      const response = changes[CACHE_KEY].newValue?.response;
+      if (areaName !== "local" || !changes) return;
+      if (acceptBrowserPreferences(changes[BROWSER_PREFERENCES_KEY]?.newValue) && committedSettings) {
+        applySettings(committedSettings);
+      }
+      const response = changes[CACHE_KEY]?.newValue?.response;
       if (response && response.ok === true) applySettings(response, { committed: true });
     });
   }
@@ -226,16 +231,40 @@
     };
   }
 
-  function fallbackEffective(settings = currentSettings) {
-    const manual = preferences(settings);
+  function acceptBrowserPreferences(record) {
+    if (!Number.isSafeInteger(record?.revision) || record.revision <= localPreferenceRevision
+      || !record.preferences || typeof record.preferences !== "object") return false;
+    localPreferenceRevision = record.revision;
+    localPreferences = record.preferences;
+    return true;
+  }
+
+  function localAccent(value) {
+    const accent = String(value).trim();
+    const name = accent.toLowerCase();
+    if (name === "blob pink") return "#DE50DE";
+    if (name === "default") return "var(--color-system-accent-100)";
+    if (name === "amber") return "var(--color-amber, var(--color-orange))";
+    if (name === "sky") return "var(--color-sky, var(--color-ice))";
+    if (name === "green") return "var(--color-green, var(--color-lime))";
+    if (["grey", "yellow", "red", "pink", "purple", "blue", "teal"].includes(name)) return "var(--color-" + name + ")";
+    return safeAccentValue(accent);
+  }
+
+  function overlayBrowserPreferences(settings) {
+    const explicit = { ...localPreferences };
+    for (const [key, draft] of Object.entries(preferenceDrafts)) explicit[key] = draft.value;
     const synced = syncedValues(settings);
-    return {
-      themeMode: manual.themeMode || synced.themeMode || "dark",
-      fontFamily: manual.fontFamily || synced.fontFamily || null,
-      accentColor: manual.accentColor || synced.accentColor || null,
-      codeFontFamily: synced.codeFontFamily,
-      hideAnytypeWatermark: manual.hideAnytypeWatermark !== false,
-    };
+    const effective = { ...settings.effective };
+    // A cleared override falls back to actual synced values, never the older host override.
+    if (Object.hasOwn(explicit, "themeMode")) effective.themeMode = explicit.themeMode ?? synced.themeMode ?? "dark";
+    if (Object.hasOwn(explicit, "fontFamily")) effective.fontFamily = explicit.fontFamily ?? synced.fontFamily;
+    if (Object.hasOwn(explicit, "accentColor")) {
+      effective.accentColor = explicit.accentColor == null ? synced.accentColor
+        : (preferenceDrafts.accentColor ? safeAccentValue(explicit.accentColor) : localAccent(explicit.accentColor));
+    }
+    if (Object.hasOwn(explicit, "hideAnytypeWatermark")) effective.hideAnytypeWatermark = explicit.hideAnytypeWatermark;
+    return { ...settings, effective, preferences: { ...settings.preferences, ...explicit } };
   }
 
   function hidesAnytypeWatermark(settings = currentSettings) {
@@ -324,42 +353,34 @@
     else openMenu();
   }
 
-  function previewPreferences(patch) {
-    if (!currentSettings) return;
-    const preview = cloneSettings(currentSettings);
-    preview.preferences = { ...preferences(), ...patch };
-    preview.effective = {
-      ...(preview.effective && typeof preview.effective === "object" ? preview.effective : {}),
-      ...fallbackEffective(preview),
-    };
-    applySettings(preview);
+  function previewPreference(key, value) {
+    if (!committedSettings) return;
+    preferenceDrafts[key] = { value };
+    applySettings(committedSettings);
   }
 
-  function queuePreferenceSave() {
-    if (!currentSettings) return;
-    saveNeeded = true;
-    if (saveInFlight) return;
-    saveInFlight = true;
-    (async () => {
-      while (saveNeeded) {
-        saveNeeded = false;
-        setMenuStatus("Saving…");
-        const response = normalizeResponse(await sendMessage({
-          type: "save-preferences",
-          preferences: preferences(),
-        }));
-        if (response && response.ok === true) {
-          applySettings(response, { committed: true });
-          void cacheResponse(response);
-          setMenuStatus("Saved", false, true);
-        } else {
-          if (committedSettings) applySettings(committedSettings);
-          setMenuStatus(response && response.error ? String(response.error) : "Could not save Blob-Pages settings.", true);
-          break;
-        }
+  async function queuePreferenceSave(key) {
+    const draft = preferenceDrafts[key];
+    if (!draft) return;
+    const response = normalizeResponse(await sendMessage({
+      type: "save-preferences",
+      preferences: { [key]: draft.value },
+    }));
+    if (preferenceDrafts[key] === draft) delete preferenceDrafts[key];
+    if (response?.ok === true) {
+      const { browserPreferences, localOnly, desktopError, ...hostResponse } = response;
+      acceptBrowserPreferences(browserPreferences);
+      if (!localOnly) {
+        applySettings(hostResponse, { committed: true });
+        void cacheResponse(hostResponse);
+      } else if (committedSettings) {
+        applySettings(committedSettings);
+        if (desktopError) setMenuStatus(desktopError, true);
       }
-      saveInFlight = false;
-    })();
+    } else {
+      if (committedSettings) applySettings(committedSettings);
+      setMenuStatus(response?.error || "Could not save Blob-Pages settings.", true);
+    }
   }
 
   function saveTextPreferenceNow(key, input) {
@@ -368,13 +389,13 @@
     if (!textSaveDirty[key] || !currentSettings) return;
     textSaveDirty[key] = false;
     input.value = input.value.trim();
-    queuePreferenceSave();
+    void queuePreferenceSave(key);
   }
 
   function wireTextPreferenceInput(input, key) {
     input.addEventListener("input", () => {
       if (!currentSettings) return;
-      previewPreferences({ [key]: input.value.trim() || null });
+      previewPreference(key, input.value.trim() || null);
       textSaveDirty[key] = true;
       window.clearTimeout(textTimers[key]);
       textTimers[key] = window.setTimeout(() => saveTextPreferenceNow(key, input), 650);
@@ -462,14 +483,14 @@
     const switchInput = menu.querySelector(".blob-pages-theme-input");
     switchInput.addEventListener("change", () => {
       if (!currentSettings) return;
-      previewPreferences({ themeMode: switchInput.checked ? "dark" : "light" });
-      queuePreferenceSave();
+      previewPreference("themeMode", switchInput.checked ? "dark" : "light");
+      void queuePreferenceSave("themeMode");
     });
     const watermarkInput = menu.querySelector(".blob-pages-watermark-input");
     watermarkInput.addEventListener("change", () => {
       if (!currentSettings) return;
-      previewPreferences({ hideAnytypeWatermark: watermarkInput.checked });
-      queuePreferenceSave();
+      previewPreference("hideAnytypeWatermark", watermarkInput.checked);
+      void queuePreferenceSave("hideAnytypeWatermark");
     });
 
     wireTextPreferenceInput(menu.querySelector(".blob-pages-font-input"), "fontFamily");
@@ -629,13 +650,14 @@
     if (pageRejected) return;
     response = normalizeResponse(response);
     if (!response || response.ok !== true) return;
+    if (options.committed === true) committedSettings = cloneSettings(response);
     if (response.enabled !== true) {
       removePresentation();
       return;
     }
     active = true;
+    response = overlayBrowserPreferences(response);
     currentSettings = response;
-    if (options.committed === true) committedSettings = cloneSettings(response);
 
     const effective = response.effective && typeof response.effective === "object" ? response.effective : {};
     const dark = effective.themeMode !== "light";
@@ -672,7 +694,8 @@
     if (initialized) return;
     initialized = true;
     registerStorageListener();
-    const cached = await storageGet(CACHE_KEY);
+    const [cached, browserSaved] = await Promise.all([storageGet(CACHE_KEY), storageGet(BROWSER_PREFERENCES_KEY)]);
+    acceptBrowserPreferences(browserSaved?.[BROWSER_PREFERENCES_KEY]);
     const cache = cached && cached[CACHE_KEY];
     if (cache?.formatVersion === CACHE_FORMAT_VERSION && cache.response?.ok === true) {
       applySettings(cache.response, { committed: true });

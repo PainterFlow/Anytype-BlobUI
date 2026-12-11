@@ -109,10 +109,9 @@ function installChrome(window, responder) {
   return { messages, storageListeners, storageData };
 }
 
-function installBrowser(window, responder) {
+function installBrowser(window, responder, storageData = {}) {
   const messages = [];
   const storageListeners = [];
-  const storageData = {};
   window.browser = {
     storage: {
       local: {
@@ -152,13 +151,13 @@ function publicationDom(responder) {
   return { dom, ...chrome };
 }
 
-function publicationBrowserDom(responder) {
+function publicationBrowserDom(responder, storageData) {
   const dom = new JSDOM(fixture, {
     url: 'https://any.coop/A9drcF6fXs9QvXiR114HjF7Lx5ZzrysS1PLZcWFRYYW9Jiob/Blob-Pages',
     pretendToBeVisual: true,
     runScripts: 'outside-only',
   });
-  const browser = installBrowser(dom.window, responder);
+  const browser = installBrowser(dom.window, responder, storageData);
   const extensionStyle = dom.window.document.createElement('style');
   extensionStyle.textContent = contentCss;
   dom.window.document.head.appendChild(extensionStyle);
@@ -468,7 +467,8 @@ test("bookmark sync persists a profile ID and reuses an equivalent nested bookma
     runInNewContext(background, { ...api, crypto: webcrypto, URL,
       navigator: { userAgent: family === "firefox" ? "Firefox/150" : "Chrome/146" } });
     await flush();
-    const [request, completion] = requests;
+    const request = requests.find(message => message.command === "sync_bookmarks");
+    const completion = requests.find(message => message.command === "complete_bookmark_sync");
     assert.equal(request.browser, family);
     assert.match(request.bookmarkProfileId, /^[0-9a-f]{32}$/);
     assert.match(request.bookmarkSyncId, /^[0-9a-f]{32}$/);
@@ -513,9 +513,10 @@ test("Firefox native transmission respects bookmark and settings consent indepen
   assert.equal(manifest.incognito, "not_allowed");
   let receive, onGranted, treeReads = 0, grants = [], hostEnabled = false;
   const requests = [];
+  const local = {};
   const browser = {
     permissions: { getAll: async () => ({ data_collection: grants }), onAdded: { addListener(fn) { onGranted = fn; } } },
-    storage: { local: { get: async () => ({}), set: async () => {} } },
+    storage: { local: { get: async key => ({ [key]: local[key] }), set: async value => Object.assign(local, value) } },
     bookmarks: { async getTree() { treeReads++; return [{ id: "folder", children: [{ id: "b1", title: "Test", url: "https://example.test/" }] }]; } },
     runtime: {
       getManifest: () => manifest,
@@ -523,6 +524,7 @@ test("Firefox native transmission respects bookmark and settings consent indepen
       async sendNativeMessage(_host, request) {
         requests.push(request);
         if (request.command === "bookmark_sync_status") return { ok: true, bookmarkSyncEnabled: hostEnabled };
+        if (request.command === "permission_warnings") return { ok: true, enabled: true };
         return { ok: true };
       },
     },
@@ -531,8 +533,15 @@ test("Firefox native transmission respects bookmark and settings consent indepen
   const send = (type, fields = {}) => new Promise(resolve => receive({ blobPages: true, type, ...fields }, {}, resolve));
   await flush();
   assert.equal(treeReads, 0);
-  assert.equal(requests.length, 0);
-  assert.equal((await send("save-preferences", { preferences: { themeMode: "light" } })).ok, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(requests)), [{ command: "ping" }, {
+    command: "permission_warnings", settingsSharingMissing: true, bookmarkSharingMissing: true,
+  }]);
+  const requestCount = requests.length;
+  const localEdit = await send("save-preferences", { preferences: { themeMode: "light" } });
+  assert.equal(localEdit.ok, true);
+  assert.equal(localEdit.localOnly, true);
+  assert.equal(localEdit.browserPreferences.preferences.themeMode, "light");
+  assert.equal(requests.length, requestCount, "no preference travels to the native host without consent");
   await send("get-settings", { prefersDark: true });
   assert.deepEqual(JSON.parse(JSON.stringify(requests.pop())), { command: "get_settings" });
 
@@ -551,7 +560,61 @@ test("Firefox native transmission respects bookmark and settings consent indepen
   grants = ["technicalAndInteraction"];
   await send("sync-bookmarks");
   assert.equal(treeReads, 1, "revoking bookmark consent prevents further reads");
-  await send("save-preferences", { preferences: { themeMode: "light" } });
-  assert.equal(requests.at(-1).preferences.themeMode, "light");
-  assert.equal(requests.at(-1).browser, "firefox");
+  onGranted({ data_collection: grants });
+  await flush();
+  const saved = requests.findLast(request => request.command === "save_preferences");
+  assert.equal(saved.preferences.themeMode, "light", "grant sends the explicit browser choice");
+  assert.equal(saved.browser, "firefox");
+});
+
+test("Firefox browser-local overrides survive denied sharing, reload, stale host cache, and Sync", async () => {
+  const host = createHost({
+    preferences: { themeMode: "dark", fontFamily: "Obsolete", hideAnytypeWatermark: true },
+    synced: { themeMode: "dark", fontFamily: "Inter", accentColor: "#abc", codeFontFamily: "Plex" },
+  });
+  const data = {};
+  const prefKey = "blobPages.browserPreferences.v1";
+  let allowed = false;
+  const responder = message => {
+    if (message.type !== "save-preferences") return host.responder(message);
+    const previous = data[prefKey] || { revision: 0, preferences: {} };
+    data[prefKey] = { revision: previous.revision + 1, preferences: { ...previous.preferences, ...message.preferences } };
+    return allowed
+      ? { ...host.responder(message), browserPreferences: data[prefKey] }
+      : { ok: true, localOnly: true, browserPreferences: data[prefKey] };
+  };
+  const first = publicationBrowserDom(responder, data);
+  const document = first.dom.window.document;
+  (await waitForElement(document, ".blob-pages-button")).click();
+  const menu = document.querySelector(".blob-pages-menu");
+  menu.querySelector(".blob-pages-theme-input").click();
+  menu.querySelector(".blob-pages-watermark-input").click();
+  const font = menu.querySelector(".blob-pages-font-input");
+  font.value = "";
+  font.dispatchEvent(new first.dom.window.Event("input", { bubbles: true }));
+  font.dispatchEvent(new first.dom.window.Event("blur"));
+  await flush();
+  assert.deepEqual(JSON.parse(JSON.stringify(data[prefKey].preferences)), { themeMode: "light", hideAnytypeWatermark: false, fontFamily: null });
+  assert.equal(document.documentElement.classList.contains("blob-pages-light"), true);
+  assert.equal(font.value, "Inter", "clearing overrides restores the actual synced value");
+  assert.equal(host.state.preferences.fontFamily, "Obsolete", "without consent the host stays unchanged");
+  const second = publicationBrowserDom(responder, data);
+  const reloaded = second.dom.window.document;
+  (await waitForElement(reloaded, ".blob-pages-button")).click();
+  assert.equal(reloaded.documentElement.classList.contains("blob-pages-light"), true);
+  assert.equal(reloaded.querySelector(".blob-pages-watermark-input").checked, false);
+  assert.equal(reloaded.querySelector(".blob-pages-font-input").value, "Inter");
+  const stale = host.responder({ type: "get-settings" });
+  second.storageListeners[0]({ blobPagesSettingsCacheV3: { newValue: { response: stale } } }, "local");
+  assert.equal(reloaded.documentElement.classList.contains("blob-pages-light"), true, "stale cache cannot replace local edits");
+  allowed = true;
+  // Simulate the app changing the default while the second tab is open.
+  host.state.synced.fontFamily = "Libron";
+  second.storageListeners[0]({ blobPagesSettingsCacheV3: { newValue: { response: host.responder({ type: "get-settings" }) } } }, "local");
+  assert.equal(reloaded.querySelector(".blob-pages-font-input").value, "Libron");
+  reloaded.querySelector(".blob-pages-sync-button").click();
+  await flush();
+  assert.equal(reloaded.documentElement.classList.contains("blob-pages-light"), true);
+  assert.equal(reloaded.querySelector(".blob-pages-watermark-input").checked, false);
+  assert.equal(reloaded.querySelector(".blob-pages-accent-input").value, "#123456", "untouched fields inherit BlobUI defaults");
 });

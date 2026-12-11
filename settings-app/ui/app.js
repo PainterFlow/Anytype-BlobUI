@@ -451,7 +451,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const nativeService = createNativeService({
     tauri,
     onMetadataError: (message, error, level = "error") => addLog(message, level === "warning" ? "warning" : "error", error),
-    onBookmarkLog: entry => addLog(entry.message, "info", entry,
+    onBookmarkLog: entry => addLog(entry.message, entry.level === "warning" ? "warning" : "info", entry,
       Number.isFinite(entry.at) ? new Date(entry.at * 1000).toLocaleTimeString() : undefined),
   });
   const invoke = nativeService.invoke;

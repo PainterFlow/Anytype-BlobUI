@@ -37,10 +37,10 @@ function renderPage({ connection = "connected", everConnected = true } = {}) {
     loadSpaces: vi.fn(async () => ({ spaces: snapshot.bookmarkSpaces })),
     change: vi.fn(),
   };
-  const backend = { connection, everConnected };
+  const backend = { connection, everConnected, version: null, latestVersion: null, updateAvailable: false };
   const api = {
     invoke: vi.fn(async command => {
-      if (command === "blob_pages_integration_status") return { installed: true, enabled: true, connection: backend.connection, everConnected: backend.everConnected, errors: [] };
+      if (command === "blob_pages_integration_status") return { installed: true, enabled: true, ...backend, errors: [] };
       return {};
     }),
   };
@@ -164,6 +164,21 @@ describe("Blob-Pages bookmark settings", () => {
     const statusesAfter = api.invoke.mock.calls.filter(([command]) => command === "blob_pages_integration_status").length;
     expect(statusesAfter).toBeGreaterThan(statusesBefore);
     expect(screen.queryByText("Connected")).toBeNull();
+  });
+
+  it("shows red Unknown when unreported and refreshes the browser version without reloading the draft", async () => {
+    const { backend, appReload, blobPagesDraft, api } = renderPage();
+    expect((await screen.findByText("Unknown")).classList.contains("integration-status-version-unknown")).toBe(true);
+    Object.assign(backend, { version: "1.1.6", latestVersion: "1.1.7", updateAvailable: true });
+    await act(async () => { await appReload.run(); });
+    expect(await screen.findByText("1.1.6")).toBeTruthy();
+    expect(screen.getByText("1.1.7").classList.contains("integration-status-latest-version")).toBe(true);
+    const draftLoads = blobPagesDraft.load.mock.calls.length;
+    Object.assign(backend, { version: "1.1.7", latestVersion: null, updateAvailable: false });
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(api.invoke).toHaveBeenCalledWith("blob_pages_integration_status", { statusOnly: true });
+    expect(screen.getByText("1.1.7").classList.contains("integration-status-version")).toBe(true);
+    expect(blobPagesDraft.load.mock.calls.length).toBe(draftLoads);
   });
 
   it("only opens the installation guide for clients that never connected", async () => {
