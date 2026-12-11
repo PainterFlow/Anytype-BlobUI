@@ -11,7 +11,7 @@ Blob Pages is not available on the chrome extension store, please use the manual
 
 ### FireFox
 
-Blob Pages can just be downloaded from the FireFox store: [Download]()
+Blob Pages can just be downloaded from the FireFox store: [Download](https://addons.mozilla.org/en-US/firefox/addon/blob-pages/)
 
 ## Troubleshooting
 
