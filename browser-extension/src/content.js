@@ -10,12 +10,7 @@
   const THEME_STYLE_ID = "blob-pages-theme-css";
   const WATERMARK_HIDDEN_CLASS = "blob-pages-anytype-watermark-hidden";
   const WATERMARK_CANDIDATE_SELECTOR = 'main footer.footer a[data-event="PublishSiteClick"]';
-  const BLOB_ICON = `
-    <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="6.1" cy="6.1" r="2.25" fill="currentColor" stroke="none"></circle>
-      <circle cx="13.9" cy="6.1" r="2.25" fill="currentColor" stroke="none"></circle>
-      <path d="M5 10.1c.65 3.45 2.25 5.15 5 5.15s4.35-1.7 5-5.15"></path>
-    </svg>`;
+  const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
   let initialized = false;
   let active = false;
@@ -198,7 +193,27 @@
     button.className = "icon blob-pages-button withBackground";
     button.setAttribute("aria-label", "Blob-Pages settings");
     button.title = "Blob-Pages settings";
-    button.innerHTML = BLOB_ICON;
+    const icon = document.createElementNS(SVG_NAMESPACE, "svg");
+    icon.setAttribute("viewBox", "0 0 20 20");
+    icon.setAttribute("aria-hidden", "true");
+    icon.setAttribute("fill", "none");
+    icon.setAttribute("stroke", "currentColor");
+    icon.setAttribute("stroke-width", "2.9");
+    icon.setAttribute("stroke-linecap", "round");
+    icon.setAttribute("stroke-linejoin", "round");
+    for (const x of ["6.1", "13.9"]) {
+      const eye = document.createElementNS(SVG_NAMESPACE, "circle");
+      eye.setAttribute("cx", x);
+      eye.setAttribute("cy", "6.1");
+      eye.setAttribute("r", "2.25");
+      eye.setAttribute("fill", "currentColor");
+      eye.setAttribute("stroke", "none");
+      icon.appendChild(eye);
+    }
+    const smile = document.createElementNS(SVG_NAMESPACE, "path");
+    smile.setAttribute("d", "M5 10.1c.65 3.45 2.25 5.15 5 5.15s4.35-1.7 5-5.15");
+    icon.appendChild(smile);
+    button.appendChild(icon);
     button.addEventListener("click", event => {
       event.preventDefault();
       event.stopPropagation();
@@ -443,39 +458,55 @@
     menuWrap.id = "menu-blob-pages";
     menuWrap.className = "menuWrap blob-pages-menu-wrap";
     menuWrap.style.display = "none";
-    menuWrap.innerHTML = `
-      <div class="menu vertical blob-pages-menu" role="dialog" aria-label="Blob-Pages settings">
-        <div class="content">
-          <div class="sectionName blob-pages-menu-title">Blob-Pages</div>
-          <div class="item blob-pages-setting blob-pages-theme-setting">
-            <span class="name">Dark mode</span>
-            <label class="blob-pages-switch">
-              <input class="blob-pages-theme-input" type="checkbox" role="switch">
-              <span class="blob-pages-switch-track" aria-hidden="true"></span>
-            </label>
-          </div>
-          <div class="item blob-pages-setting blob-pages-watermark-setting">
-            <span class="name">Hide Anytype watermark</span>
-            <label class="blob-pages-switch">
-              <input class="blob-pages-watermark-input" type="checkbox" role="switch" aria-label="Hide Anytype watermark">
-              <span class="blob-pages-switch-track" aria-hidden="true"></span>
-            </label>
-          </div>
-          <div class="item blob-pages-setting blob-pages-font-setting">
-            <span class="name">Font</span>
-            <input class="blob-pages-font-input" type="text" maxlength="120" spellcheck="false" autocomplete="off" aria-label="Font">
-          </div>
-          <div class="item blob-pages-setting blob-pages-accent-setting">
-            <span class="name">Accent color</span>
-            <input class="blob-pages-accent-input" type="text" maxlength="128" spellcheck="false" autocomplete="off" aria-label="Accent color">
-          </div>
-          <div class="item blob-pages-setting blob-pages-sync-setting">
-            <span class="name">Sync settings</span>
-            <button class="blob-pages-sync-button" type="button">Sync</button>
-          </div>
-        </div>
-      </div>
-      <div class="dimmer" aria-hidden="true"></div>`;
+    const createElement = (tag, className, text) => {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      if (text !== undefined) element.textContent = text;
+      return element;
+    };
+    const content = createElement("div", "content");
+    content.appendChild(createElement("div", "sectionName blob-pages-menu-title", "Blob-Pages"));
+    const addSwitchSetting = (settingClass, label, inputClass, ariaLabel) => {
+      const item = createElement("div", `item blob-pages-setting ${settingClass}`);
+      item.appendChild(createElement("span", "name", label));
+      const switchLabel = createElement("label", "blob-pages-switch");
+      const input = createElement("input", inputClass);
+      input.type = "checkbox";
+      input.setAttribute("role", "switch");
+      if (ariaLabel) input.setAttribute("aria-label", ariaLabel);
+      switchLabel.append(input, createElement("span", "blob-pages-switch-track"));
+      switchLabel.lastElementChild.setAttribute("aria-hidden", "true");
+      item.appendChild(switchLabel);
+      content.appendChild(item);
+    };
+    const addTextSetting = (settingClass, label, inputClass, maxLength, ariaLabel) => {
+      const item = createElement("div", `item blob-pages-setting ${settingClass}`);
+      item.appendChild(createElement("span", "name", label));
+      const input = createElement("input", inputClass);
+      input.type = "text";
+      input.maxLength = maxLength;
+      input.spellcheck = false;
+      input.autocomplete = "off";
+      input.setAttribute("aria-label", ariaLabel);
+      item.appendChild(input);
+      content.appendChild(item);
+    };
+    addSwitchSetting("blob-pages-theme-setting", "Dark mode", "blob-pages-theme-input");
+    addSwitchSetting("blob-pages-watermark-setting", "Hide Anytype watermark", "blob-pages-watermark-input", "Hide Anytype watermark");
+    addTextSetting("blob-pages-font-setting", "Font", "blob-pages-font-input", 120, "Font");
+    addTextSetting("blob-pages-accent-setting", "Accent color", "blob-pages-accent-input", 128, "Accent color");
+    const syncItem = createElement("div", "item blob-pages-setting blob-pages-sync-setting");
+    syncItem.appendChild(createElement("span", "name", "Sync settings"));
+    const syncButton = createElement("button", "blob-pages-sync-button", "Sync");
+    syncButton.type = "button";
+    syncItem.appendChild(syncButton);
+    content.appendChild(syncItem);
+    const menuElement = createElement("div", "menu vertical blob-pages-menu");
+    menuElement.setAttribute("role", "dialog");
+    menuElement.setAttribute("aria-label", "Blob-Pages settings");
+    menuElement.appendChild(content);
+    menuWrap.append(menuElement, createElement("div", "dimmer"));
+    menuWrap.lastElementChild.setAttribute("aria-hidden", "true");
     menus.appendChild(menuWrap);
     menu = menuWrap.querySelector(".blob-pages-menu");
 
