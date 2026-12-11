@@ -8,6 +8,7 @@ export const pageTitles = Object.freeze({
   advanced: "Advanced Settings",
   codex: "Anyblob",
   "blob-pages": "Blob-Pages",
+  "web-embeds": "Web Embeds",
 });
 
 const bootstrapSettings = typeof window !== "undefined" ? window.__BLOBUI_BOOTSTRAP_APP_STATE__?.settings || {} : {};

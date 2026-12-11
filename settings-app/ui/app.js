@@ -17,6 +17,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const featureControllers = {
     anyblobDraft: controllers?.anyblobDraft || window.BlobUI.AnyblobDraft,
     blobPagesDraft: controllers?.blobPagesDraft || window.BlobUI?.BlobPagesDraft || inertBlobPagesDraft,
+    webEmbedsDraft: controllers?.webEmbedsDraft || window.BlobUI?.WebEmbedsDraft || inertBlobPagesDraft,
     calendar: controllers?.calendar || window.BlobUI.CalendarPage,
     formula: controllers?.formula || window.BlobUI.FormulaPage,
     codex: controllers?.codex || window.BlobUI.CodexPage,
@@ -355,7 +356,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     restore: restoreEditSnapshot,
     equals: editSnapshotsEqual,
   });
-  const hasUnsavedChanges = () => editSession.isDirty() || featureControllers.anyblobDraft.isDirty() || featureControllers.blobPagesDraft.isDirty();
+  const hasUnsavedChanges = () => editSession.isDirty() || featureControllers.anyblobDraft.isDirty() || featureControllers.blobPagesDraft.isDirty() || featureControllers.webEmbedsDraft.isDirty();
   let savedRefreshEpoch = 0;
   let appStateLoadGeneration = 0;
   const refreshBlocked = () => saveBusy || blobFolderBusy || blobRestoreReloadFailed || bannerReadPending || isInstallingUpdate();
@@ -423,6 +424,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (saveBusy || isInstallingUpdate() || !draft) return;
     featureControllers.anyblobDraft.discard();
     featureControllers.blobPagesDraft.discard();
+    featureControllers.webEmbedsDraft.discard();
     editSession.discard();
   };
 
@@ -1548,6 +1550,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     featureControllers.codex?.setLocked(settingsLocked || !draft);
     featureControllers.anyblobDraft.setLocked(settingsLocked || !draft);
     featureControllers.blobPagesDraft.setLocked(settingsLocked || !draft);
+    featureControllers.webEmbedsDraft.setLocked(settingsLocked || !draft);
     featureControllers.calendar?.setLocked(settingsLocked || !draft);
     appReload?.setLocked(settingsLocked || !draft);
     calendarColorsEnabled.disabled = settingsLocked || !draft || !window.appReady || calendarApiAvailability !== "available";
@@ -2198,7 +2201,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       return;
     }
 
-    if (!settingsChanged && !updaterSettingsChanged && !connectionChanged && !formulasChanged && !calendarRulesChanged && !featureControllers.anyblobDraft.isDirty() && !featureControllers.blobPagesDraft.isDirty() && !options.forceRebuild) return;
+    if (!settingsChanged && !updaterSettingsChanged && !connectionChanged && !formulasChanged && !calendarRulesChanged && !featureControllers.anyblobDraft.isDirty() && !featureControllers.blobPagesDraft.isDirty() && !featureControllers.webEmbedsDraft.isDirty() && !options.forceRebuild) return;
 
     const submittedSettings = { ...draft };
     const submittedUpdaterSettings = updaterSettingsChanged ? { ...updaterDraft } : null;
@@ -2228,6 +2231,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       let result = null;
       await featureControllers.anyblobDraft.save();
       await featureControllers.blobPagesDraft.save();
+      await featureControllers.webEmbedsDraft.save();
       if (submittedConnection) {
         result = await invoke("configure_connection", { connection: submittedConnection });
         connectionSaved = true;
@@ -2277,6 +2281,11 @@ export function startSettingsApp({ view, createNativeService, controllers = null
           featureControllers.formula.acceptRefresh?.(refreshed);
         } catch (error) {
           kanbanRefreshError = error;
+        }
+        try {
+          await invoke("refresh_web_embeds");
+        } catch (error) {
+          addLog("Web Embeds could not be refreshed. " + (error.message || String(error)), "warning", error);
         }
       }
       if (kanbanRefreshError) {
@@ -2835,6 +2844,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   function refreshBookmarkLog() {
     // Diagnostic reads must not turn a missing or disabled integration into a log error.
     if (!disposed) void invoke("blob_pages_bookmark_log").catch(() => {});
+    if (!disposed) void invoke("web_embeds_log").catch(() => {});
   }
 
   function toggleLogs() {
@@ -3565,8 +3575,16 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (disposed || availability !== "available") return;
     await featureControllers.formula?.refreshResults?.(invoke);
   });
+  appReload.register(async () => {
+    const result = await invoke("refresh_web_embeds");
+    if (disposed) return;
+    if (result?.cssError) throw new Error(String(result.cssError));
+    if (result?.discoveryError) addLog("Web Embeds bookmark discovery failed. " + String(result.discoveryError), "warning", result);
+  });
+  appReload.register(() => featureControllers.webEmbedsDraft?.load?.().then(() => undefined));
   featureControllers.anyblobDraft.init({ invoke, onChange: updateSaveButton });
   featureControllers.blobPagesDraft.init({ invoke, onChange: updateSaveButton });
+  featureControllers.webEmbedsDraft.init({ invoke, onChange: updateSaveButton });
   featureControllers.codex.init({ invoke, listen: nativeService.listen, navigate: showSettingsPage, read: () => draft?.codexIntegration, readSaved: () => editSession.getBaseline()?.settings?.codexIntegration, onChange(value) { if (!draft) return; draft.codexIntegration = value; markDirty(); } });
   featureControllers.calendar?.init({ registerReload: appReload.register,
     onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error) });

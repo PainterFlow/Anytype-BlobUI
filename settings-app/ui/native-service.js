@@ -30,7 +30,7 @@ export function createNativeService({ tauri, onMetadataError = null, onBookmarkL
     catch (error) { nativeResult = Promise.reject(error); }
     let request = Promise.resolve(nativeResult).then(result => {
       if (disposed) throw new Error("The Settings native service is closed.");
-      if (name === "blob_pages_bookmark_log" && Array.isArray(result) && typeof onBookmarkLog === "function") {
+      if ((name === "blob_pages_bookmark_log" || name === "web_embeds_log") && Array.isArray(result) && typeof onBookmarkLog === "function") {
         for (const entry of result) {
           if (!entry?.id || typeof entry.message !== "string" || reportedBookmarkLogs.has(entry.id)) continue;
           reportedBookmarkLogs.add(entry.id);

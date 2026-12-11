@@ -1,5 +1,6 @@
 import { createAnyblobDraft } from "../anyblob-draft.js";
 import { createBlobPagesDraft } from "../blob-pages-draft.js";
+import { createWebEmbedsDraft } from "../web-embeds-draft.js";
 import marked from "../vendor/marked.umd.js";
 import "../saved-state.js";
 import "../video-player.js";
@@ -25,6 +26,7 @@ import { Credits } from "../screens/credits.jsx";
 import { SettingsNavigation } from "../screens/settings-navigation.jsx";
 import { CodexPage } from "../screens/codex-page.jsx";
 import { BlobPagesIntegration } from "../screens/blob-pages.jsx";
+import { WebEmbedsIntegration } from "../screens/web-embeds.jsx";
 import { createCalendarController } from "../calendar-controller.js";
 import { createSettingsView, pageTitles } from "../state/settings-view.js";
 import { startSettingsApp } from "../app.js";
@@ -46,6 +48,7 @@ const codexController = createCodexController({ objectMentions: objectMentionsCo
 const controllers = {
   anyblobDraft: createAnyblobDraft(),
   blobPagesDraft: createBlobPagesDraft(),
+  webEmbedsDraft: createWebEmbedsDraft(),
   calendar: null,
   formula: window.BlobUI.FormulaPage,
   codex: codexController,
@@ -56,6 +59,7 @@ window.BlobUI.CodexPage = codexController;
 window.BlobUI.ObjectMentions = objectMentionsController;
 window.BlobUI.AnyblobDraft = controllers.anyblobDraft;
 window.BlobUI.BlobPagesDraft = controllers.blobPagesDraft;
+window.BlobUI.WebEmbedsDraft = controllers.webEmbedsDraft;
 window.marked = marked;
 const calendarController = createCalendarController();
 controllers.calendar = calendarController;
@@ -147,6 +151,7 @@ function SettingsScreens() {
             appSettings={appSettings} appSettingsActions={appSettingsActions} /></div>
           <div id="codex-page" className="settings-page" hidden={page !== "codex"}><CodexPage /></div>
           <div id="blob-pages-page" className="settings-page" hidden={page !== "blob-pages"}><BlobPagesIntegration /></div>
+          <div id="web-embeds-page" className="settings-page" hidden={page !== "web-embeds"}><WebEmbedsIntegration /></div>
         </div>
       </section>
       <div className="sr-only" id="save-status" role="status" aria-live="polite">
@@ -167,6 +172,7 @@ function SettingsScreens() {
     advanced: settingsFields["developer-mode"] === true ? ["API Key", "App Settings", "Experiments"] : ["API Key", "App Settings"],
     codex: ["Settings", "Permissions"],
     "blob-pages": [],
+    "web-embeds": [],
   };
   const locationIndexes = { preferences: preferenceTab, "calendar-events": calendarTab, "kanban-views": kanbanTab, advanced: advancedTab, codex: codexTab };
   const childLocation = locationChildren[page]?.[locationIndexes[page] ?? 0];

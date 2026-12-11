@@ -40,6 +40,9 @@ mod settings_store;
 mod storage;
 mod themes;
 mod updater;
+mod web_embeds;
+mod web_embeds_css;
+mod web_embeds_github;
 
 static SAVE_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 static UPDATER_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
@@ -3377,6 +3380,10 @@ pub fn app_main() {
             blob_pages::blob_pages_bookmark_log,
             blob_pages::blob_pages_install_info,
             blob_pages::reveal_blob_pages_extension,
+            web_embeds::web_embeds_status,
+            web_embeds::configure_web_embeds,
+            web_embeds::refresh_web_embeds,
+            web_embeds::web_embeds_log,
             anyblob::configure_anyblob_agents_guide,
             calendar::load_calendar_rules,
             calendar::discover_calendar_colors,
