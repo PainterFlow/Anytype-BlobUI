@@ -31,107 +31,32 @@ function OnboardingChoice({ id, inputId, title, description }) {
   </label>;
 }
 
-function PreviewArtwork({ kind }) {
-  const accent = kind === "interface" ? "#de50de" : kind === "codex" ? "#40b8f5" : kind === "notion" ? "#4ecc4e" : "#a3a3a3";
-  return <svg className="onboarding-preview-art" viewBox="0 0 320 150" role="img" aria-label="Feature preview">
-    <rect width="320" height="150" rx="14" fill="#171717" />
-    <rect x="18" y="18" width="284" height="114" rx="10" fill="#202020" />
-    <rect x="30" y="30" width="72" height="90" rx="8" fill="#252525" />
-    <rect x="114" y="30" width="176" height="14" rx="7" fill="#303030" />
-    <rect x="114" y="55" width="128" height="10" rx="5" fill="#2a2a2a" />
-    <rect x="114" y="75" width="150" height="10" rx="5" fill="#2a2a2a" />
-    {kind === "interface" && <>
-      <rect x="114" y="99" width="74" height="18" rx="9" fill={accent} />
-      <circle cx="276" cy="108" r="10" fill={accent} />
-    </>}
-    {kind === "annoying" && <>
-      <rect x="202" y="88" width="86" height="28" rx="8" fill="#2c2c2c" opacity=".45" />
-      <path d="m208 94 74 16m0-16-74 16" stroke="#737373" strokeWidth="4" strokeLinecap="round" />
-      <rect x="114" y="99" width="70" height="12" rx="6" fill="#343434" />
-    </>}
-    {kind === "codex" && <>
-      <path d="M125 103h36l18-18m0 36-18-18" fill="none" stroke={accent} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-      <rect x="204" y="95" width="82" height="20" rx="10" fill="#263949" />
-      <path d="m216 105 10 5 18-12" fill="none" stroke={accent} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-    </>}
-    {kind === "notion" && <>
-      {[0, 1, 2].map(row => <g key={row}>
-        <rect x={114 + row * 58} y="94" width="48" height="28" rx="6" fill="#292929" />
-        <rect x={120 + row * 58} y={101 + row * 3} width="26" height="6" rx="3" fill={row === 1 ? accent : "#686868"} />
-      </g>)}
-    </>}
-  </svg>;
-}
-
 const onboardingPreviews = [
   {
     key: "interface",
-    media: [{ type: "artwork" }],
     title: "Customize the interface",
     body: "BlobUI enables Dark Mode+, applies the Blob Pink accent, and leaves selections on the system color. Your fonts, banner, and other appearance choices stay unchanged.",
   },
   {
     key: "annoying",
-    media: [{ type: "artwork" }],
     title: "A quieter Anytype",
     body: "Hover previews for tabs, links, and object mentions stay hidden. Kanban boards use balanced spacing, while your category collapse choice stays unchanged.",
   },
   {
     key: "codex",
-    media: [{ type: "artwork" }],
     title: "Connect Codex through Anyblob",
     body: "BlobUI enables Anyblob, object mentions, and the AGENTS.md guide page. Codex still follows the permissions you save for each space.",
   },
   {
     key: "notion",
-    media: [{ type: "artwork" }],
     title: "Data-powered Notion-style features",
     body: "Calendar Colors and data-powered Kanban features can use your Anytype API connection. BlobUI only reads the spaces allowed by your API key.",
   },
 ];
 
-function OnboardingMediaItem({ item, fallbackKind }) {
-  if (item.type === "video") {
-    return <video className="onboarding-preview-video" src={item.src} autoPlay muted loop playsInline preload="metadata" aria-label={item.alt || "Feature preview video"} />;
-  }
-  if (item.type === "image") {
-    return <img className="onboarding-preview-image" src={item.src} alt={item.alt || "Feature preview"} />;
-  }
-  return <PreviewArtwork kind={item.kind || fallbackKind} />;
-}
-
-export function OnboardingPreviewMedia({ preview }) {
-  const configuredMedia = Array.isArray(preview.media) && preview.media.length
-    ? preview.media
-    : [{ type: "artwork", kind: preview.key }];
-  const video = configuredMedia.find(item => item.type === "video");
-  const slides = video ? [video] : configuredMedia;
-  const [activeSlide, setActiveSlide] = useState(0);
-  useEffect(() => {
-    setActiveSlide(0);
-    if (slides.length < 2) return undefined;
-    const reduced = document.documentElement.dataset.reducedMotion === "true"
-      || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return undefined;
-    const timer = window.setInterval(() => {
-      setActiveSlide(current => (current + 1) % slides.length);
-    }, 3200);
-    return () => window.clearInterval(timer);
-  }, [preview.key, slides.length]);
-  if (video) return <OnboardingMediaItem item={video} fallbackKind={preview.key} />;
-  return <div className="onboarding-preview-slideshow">
-    {slides.map((item, index) => <div key={(item.src || item.kind || "slide") + "-" + index}
-      className={"onboarding-preview-slide" + (index === activeSlide ? " active" : "")}
-      aria-hidden={index === activeSlide ? undefined : "true"}>
-      <OnboardingMediaItem item={item} fallbackKind={preview.key} />
-    </div>)}
-  </div>;
-}
-
 function OnboardingPreview() {
   return <aside className="onboarding-preview" aria-label="Feature preview">
     {onboardingPreviews.map((preview, index) => <div key={preview.key} id={"onboarding-preview-" + preview.key} className="onboarding-preview-page" hidden={index !== 0}>
-      <div className="onboarding-preview-media"><OnboardingPreviewMedia preview={preview} /></div>
       <div className="onboarding-preview-text">
         <h2>{preview.title}</h2>
         <p>{preview.body}</p>
