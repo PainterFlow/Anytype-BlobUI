@@ -38,7 +38,7 @@ const interactiveRoundedSelectors = new Set([
   '.switch-track',
   '.kanban-select-trigger',
   '.kanban-select-option',
-  '.banner-image-button, .release-notes-nav-button',
+  '.banner-image-button',
   '.banner-reset-button',
   '.update-check-button',
   '.blob-backup-button',
@@ -189,7 +189,7 @@ test('regular buttons and switch tracks stay round while deliberate panels and f
     assert.equal(result.collapsedNavigation.radius, '50%', 'Collapsed navigation keeps its circular radius.');
     assert.equal(result.picker.radius, '10px', 'Select triggers keep their original 10px radius.');
     assert.equal(result.updateButton.radius, '20px', 'Pill buttons keep their original 20px radius.');
-    assert.equal(result.releaseArrow.radius, '24px', 'Release-note arrows keep their original 24px radius.');
+    assert.equal(result.releaseArrow.radius, '8px', 'Release-note arrows use the onboarding icon-button radius.');
 
     for (const key of ['onTrack', 'offTrack']) {
       assert.match(result[key]?.shape || '', /^(round|superellipse\(1\))$/, `${key} must be a circular pill track`);

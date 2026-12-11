@@ -962,7 +962,6 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
     releaseNotesPrevious.disabled = releaseNotesNavigationBusy || offline || !previousReleaseNotes;
     releaseNotesAfter.disabled = releaseNotesNavigationBusy || offline || newerReleaseNotes.length === 0;
-    releaseNotesAfter.hidden = newerReleaseNotes.length === 0;
   }
 
   async function displayReleaseNotes(notes, historical = false) {
@@ -1077,7 +1076,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     el("release-notes-retry").hidden = true;
     el("release-notes-image-warning").hidden = true;
     releaseNotesPrevious.disabled = true;
-    releaseNotesAfter.hidden = true;
+    releaseNotesAfter.disabled = true;
     view.update({ releaseNotesMedia: { markdown: "", images: {}, videos: {} } });
     releaseNotesModal.open();
     try {
