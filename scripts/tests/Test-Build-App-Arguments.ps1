@@ -69,11 +69,12 @@ try {
     [IO.Directory]::CreateDirectory($markdownDirectory) | Out-Null
     [IO.Directory]::CreateDirectory($frontendDirectory) | Out-Null
     [IO.File]::WriteAllText((Join-Path $projectDirectory 'Cargo.toml'), '[package]')
-    foreach ($name in @('dev-guide.md', 'anyblob-guide.md', 'kanban-calc-guide.md', 'custom-themes-guide.md', 'changelogs.md', 'md-images.yaml')) {
+    foreach ($name in @('dev-guide.md', 'anyblob-guide.md', 'blob-pages-guide.md', 'kanban-calc-guide.md', 'custom-themes-guide.md', 'changelogs.md', 'md-images.yaml')) {
         [IO.File]::WriteAllText((Join-Path $markdownDirectory $name), "fixture $name")
     }
     [IO.File]::WriteAllText((Join-Path $frontendDirectory 'dev-guide.md'), 'bundled dev guide')
     [IO.File]::WriteAllText((Join-Path $frontendDirectory 'anyblob-guide.md'), 'bundled Anyblob guide')
+    [IO.File]::WriteAllText((Join-Path $frontendDirectory 'blob-pages-guide.md'), 'bundled Blob-Pages guide')
     [IO.File]::WriteAllText((Join-Path $frontendDirectory 'kanban-calc-guide.md'), 'bundled Kanban calculation guide')
     [IO.File]::WriteAllText((Join-Path $frontendDirectory 'custom-themes-guide.md'), 'bundled custom themes guide')
     Copy-Item -LiteralPath (Join-Path $workspaceRoot 'scripts/Build-App.ps1') -Destination $fixtureScriptPath
@@ -102,6 +103,7 @@ $payload = Join-Path $workspaceRoot 'dist/blob-pages'
     Assert ((Get-FileHash -LiteralPath $launcherExecutable).Hash -ceq (Get-FileHash -LiteralPath $distributionExecutable).Hash) 'The MCP launcher must be a copy of the Settings executable.'
     Assert (Test-Path -LiteralPath (Join-Path $projectDirectory 'dist/.blobui-dev-build') -PathType Leaf) 'The developer build must identify its MCP launcher to Settings.'
     Assert ((Get-Content -LiteralPath (Join-Path $projectDirectory 'dist/anyblob-guide.md') -Raw) -ceq 'bundled Anyblob guide') 'The Anyblob guide must be copied beside the Settings executable.'
+    Assert ((Get-Content -LiteralPath (Join-Path $projectDirectory 'dist/blob-pages-guide.md') -Raw) -ceq 'bundled Blob-Pages guide') 'The Blob-Pages guide must be copied beside the Settings executable.'
     Assert ((Get-Content -LiteralPath (Join-Path $projectDirectory 'dist/kanban-calc-guide.md') -Raw) -ceq 'bundled Kanban calculation guide') 'The Kanban calculation guide must be copied beside the Settings executable.'
     Assert ((Get-Content -LiteralPath (Join-Path $projectDirectory 'dist/custom-themes-guide.md') -Raw) -ceq 'bundled custom themes guide') 'The custom themes guide must be copied beside the Settings executable.'
     Assert (-not (Test-Path -LiteralPath $anyblobArchive)) 'The default build must not package Anyblob.'

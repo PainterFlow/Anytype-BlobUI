@@ -1,8 +1,18 @@
 import React from "react";
-import { act, render, screen, cleanup } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import markedSource from "../vendor/marked.umd.js?raw";
+import markdownSource from "../markdown.js?raw";
+import guideMarkdown from "../../markdowns/blob-pages-guide.md?raw";
+import mediaManifest from "../../markdowns/md-images.yaml?raw";
 import { BlobPagesIntegration } from "./blob-pages.jsx";
 import { ControllersProvider } from "../state/controllers-context.jsx";
+
+beforeAll(() => {
+  window.BlobUI = window.BlobUI || {};
+  window.eval(markedSource);
+  window.eval(markdownSource);
+});
 
 function draftSnapshot() {
   return {
@@ -31,7 +41,6 @@ function renderPage({ connection = "connected", everConnected = true } = {}) {
   const api = {
     invoke: vi.fn(async command => {
       if (command === "blob_pages_integration_status") return { installed: true, enabled: true, connection: backend.connection, everConnected: backend.everConnected, errors: [] };
-      if (command === "blob_pages_install_info") return {};
       return {};
     }),
   };
@@ -50,8 +59,32 @@ function renderPage({ connection = "connected", everConnected = true } = {}) {
   return { blobPagesDraft, api, backend, appReload };
 }
 
+function markdownResponse(markdown) {
+  return { ok: true, text: async () => markdown };
+}
+
+function stubGuideFetch() {
+  vi.stubGlobal("fetch", vi.fn(async url => {
+    if (String(url).includes("blob-pages-guide.md")) return markdownResponse(guideMarkdown);
+    if (String(url).includes("md-images.yaml")) return markdownResponse(mediaManifest);
+    return { ok: false, status: 404, text: async () => "" };
+  }));
+}
+
+function liquidComponentMocks(overrides = {}) {
+  return {
+    LiquidGlassCombobox: React.forwardRef(({ id, className, value, items, ...props }, ref) => {
+      const selected = items?.find(item => String(item.value) === String(value));
+      return <input ref={ref} id={id} className={className} role="combobox" aria-label={props["aria-label"]} value={selected?.plainLabel || ""} readOnly />;
+    }),
+    LiquidGlassSelect: React.forwardRef((props, ref) => <button ref={ref} type="button" aria-label={props["aria-label"]} />),
+    ...overrides,
+  };
+}
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   delete document.documentElement.dataset.liquidGlass;
   delete window.__BLOBUI_LIQUID_COMPONENTS__;
 });
@@ -69,18 +102,54 @@ describe("Blob-Pages bookmark settings", () => {
 
   it("uses the Liquid Glass combobox for the default space", async () => {
     document.documentElement.dataset.liquidGlass = "enabled";
-    window.__BLOBUI_LIQUID_COMPONENTS__ = {
-      LiquidGlassCombobox: React.forwardRef(({ id, className, value, items, ...props }, ref) => {
-        const selected = items?.find(item => String(item.value) === String(value));
-        return <input ref={ref} id={id} className={className} role="combobox" aria-label={props["aria-label"]} value={selected?.plainLabel || ""} readOnly />;
-      }),
-      LiquidGlassSelect: React.forwardRef((props, ref) => <button ref={ref} type="button" aria-label={props["aria-label"]} />),
-    };
+    window.__BLOBUI_LIQUID_COMPONENTS__ = liquidComponentMocks();
     renderPage();
     expect(await screen.findByText("Bookmark")).toBeTruthy();
     const space = screen.getByRole("combobox", { name: "Default Space" });
     expect(space.closest(".glisse-picker-root")).toBeTruthy();
     expect(space.value).toBe("Personal");
+  });
+
+  it("renders the reusable Markdown installation guide without the former custom content", async () => {
+    stubGuideFetch();
+    const { api } = renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "General help" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Blob-Pages installation" });
+    await waitFor(() => expect(dialog.textContent).toContain("How to install Blob Pages"));
+    expect(dialog.classList.contains("release-notes-dialog")).toBe(true);
+    expect(dialog.textContent).toContain("Blob Pages is not available on the chrome extension store");
+    expect(dialog.querySelector('a[href="https://github.com/PainterFlow/Anytype-BlobUI/releases"]')).not.toBeNull();
+    expect(dialog.textContent).not.toContain("Browser extensions require explicit installation in your browser.");
+    expect(dialog.textContent).not.toContain("Show Chromium extension folder");
+    expect(dialog.textContent).not.toContain("Temporary Firefox add-ons are removed when Firefox restarts.");
+    expect(api.invoke.mock.calls.some(([command]) => command === "blob_pages_install_info" || command === "reveal_blob_pages_extension")).toBe(false);
+  });
+
+  it("passes the Markdown installation guide through the Liquid Glass compatibility modal", async () => {
+    stubGuideFetch();
+    document.documentElement.dataset.liquidGlass = "enabled";
+    const modalProps = [];
+    const LiquidGlassCompatModal = ({ dialogRef, liquidTitle, id, className, children, ...props }) => {
+      modalProps.push({ liquidTitle, id, className, role: props.role });
+      return <section ref={dialogRef} id={id} className={className} role={props.role} aria-modal={props["aria-modal"]}
+        aria-labelledby={props["aria-labelledby"]} tabIndex={props.tabIndex}>{children}</section>;
+    };
+    window.__BLOBUI_LIQUID_COMPONENTS__ = liquidComponentMocks({ LiquidGlassCompatModal });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "General help" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Blob-Pages installation" });
+    await waitFor(() => expect(dialog.textContent).toContain("How to install Blob Pages"));
+    expect(modalProps.at(-1)).toMatchObject({
+      liquidTitle: "Blob-Pages installation",
+      id: "blob-pages-guide-dialog",
+      role: "dialog",
+    });
+    expect(modalProps.at(-1).className).toContain("release-notes-dialog");
+    expect(document.getElementById("blob-pages-guide-dialog-backdrop")).toBeTruthy();
   });
 
   it("refreshes the integration status when the app reload handler runs", async () => {
@@ -131,7 +200,6 @@ function buildGuideHarness({ everConnected }) {
   const api = {
     invoke: vi.fn(async command => {
       if (command === "blob_pages_integration_status") return { installed: true, enabled: true, connection: "disconnected", everConnected, errors: [] };
-      if (command === "blob_pages_install_info") return {};
       return {};
     }),
   };

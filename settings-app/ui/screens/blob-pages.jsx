@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { clearStaleSaveStatus, normalizeIntegrationStatus } from "../anyblob-status.js";
 import { IntegrationStatusCheck } from "../shared/integration-status-check.jsx";
-import { Button, SettingsGroup, SettingsHeading, SettingsRow, SettingsSection, Switch } from "../shared/settings-controls.jsx";
+import { SettingsGroup, SettingsHeading, SettingsRow, SettingsSection, Switch } from "../shared/settings-controls.jsx";
 import { SearchSelectPicker, SelectPicker } from "../shared/select-picker.jsx";
 import { SettingsDialog } from "../shared/settings-dialog.jsx";
+import { loadMarkdownFile, MarkdownView } from "./documentation.jsx";
 import { useControllers } from "../state/controllers-context.jsx";
 
 export function BlobPagesIntegration() {
@@ -15,22 +16,30 @@ export function BlobPagesIntegration() {
   const [status, setStatus] = useState("");
   const [integrationStatus, setIntegrationStatus] = useState({ version: null, latestVersion: null, connection: "connecting" });
   const [guideOpen, setGuideOpen] = useState(false);
-  const [installInfo, setInstallInfo] = useState(null);
+  const [guide, setGuide] = useState(null);
+  const [guideError, setGuideError] = useState(false);
   const refreshEpoch = useRef(0);
+
+  useEffect(() => {
+    if (!guideOpen || guide) return undefined;
+    let active = true;
+    loadMarkdownFile("./blob-pages-guide.md")
+      .then(result => { if (active) setGuide(result); })
+      .catch(() => { if (active) setGuideError(true); });
+    return () => { active = false; };
+  }, [guideOpen, guide]);
 
   const refresh = async () => {
     if (!api) return;
     const epoch = ++refreshEpoch.current;
     setIntegrationStatus(current => ({ ...current, connection: "connecting" }));
     try {
-      const [integration, base, info] = await Promise.all([
+      const [integration, base] = await Promise.all([
         api.invoke("blob_pages_integration_status"),
         draftController.load(),
-        api.invoke("blob_pages_install_info"),
       ]);
       if (epoch === refreshEpoch.current) {
         setIntegrationStatus(normalizeIntegrationStatus(integration, { enabled: base?.enabled === true }));
-        setInstallInfo(info);
         setStatus(clearStaleSaveStatus);
       }
     } catch (error) {
@@ -58,10 +67,10 @@ export function BlobPagesIntegration() {
   }, [draft.enabled, integrationStatus.connection, integrationStatus.everConnected]);
 
   if (!api) return null;
-  const reveal = browser => api.invoke("reveal_blob_pages_extension", { browser }).catch(error => setStatus(String(error.message || error)));
   return <>
     <SettingsSection aria-labelledby="blob-pages-general-heading">
-      <SettingsHeading id="blob-pages-general-heading" title="General" helpDialogId="blob-pages-guide-dialog" onHelpClick={() => setGuideOpen(true)} />
+      <SettingsHeading id="blob-pages-general-heading" title="General" helpDialogId="blob-pages-guide-dialog"
+        onHelpClick={() => { setGuideError(false); setGuideOpen(true); }} />
       <SettingsGroup className="settings-list blob-pages-integration-settings">
       <Switch id="enable-blob-pages" label="Enable Blob-Pages" className="native-accent-control settings-row"
         checked={draft.enabled} disabled={draft.locked} onChange={enabled => draftController.change({ enabled })} />
@@ -99,23 +108,10 @@ export function BlobPagesIntegration() {
       </SettingsGroup>
     </SettingsSection>
     <p className="input-hint" role="status" id="blob-pages-integration-status">{status}</p>
-    <SettingsDialog id="blob-pages-guide-dialog" title="Blob-Pages installation" open={guideOpen} onClose={() => setGuideOpen(false)}>
-      <p>Browser extensions require explicit installation in your browser.</p>
-      <h3>Chromium, Chrome, or Edge</h3>
-      <ol>
-        <li>Open <code>chrome://extensions</code>.</li>
-        <li>Enable Developer mode.</li>
-        <li>Choose “Load unpacked” and select <code>{installInfo?.chromiumPath || "the installed chromium extension folder"}</code>.</li>
-      </ol>
-      <Button onClick={() => reveal("chromium")}>Show Chromium extension folder</Button>
-      <h3>Firefox</h3>
-      <ol>
-        <li>Open <code>about:debugging#/runtime/this-firefox</code>.</li>
-        <li>Choose “Load Temporary Add-on”.</li>
-        <li>Select <code>{installInfo?.firefoxManifestPath || "the installed Firefox manifest.json"}</code>.</li>
-      </ol>
-      <p>Temporary Firefox add-ons are removed when Firefox restarts. Permanent Firefox installation requires a Mozilla-signed package.</p>
-      <Button onClick={() => reveal("firefox")}>Show Firefox extension folder</Button>
+    <SettingsDialog id="blob-pages-guide-dialog" title="Blob-Pages installation" open={guideOpen}
+      onClose={() => setGuideOpen(false)} className="release-notes-dialog">
+      {guide ? <MarkdownView {...guide} className="release-notes-content markdown-content" />
+        : <p role="status">{guideError ? "Could not load the Blob-Pages installation guide." : "Loading the installation guide…"}</p>}
     </SettingsDialog>
   </>;
 }
