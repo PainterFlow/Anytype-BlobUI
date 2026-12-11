@@ -1231,3 +1231,12 @@ corner-shape: squircle;
 .credits-scroll::-webkit-scrollbar-button { display: none; }
 .credits-content { width: min(100%, 640px); margin: 0 auto; text-align: center; }
 .credits-status { display: grid; place-items: center; min-height: 60vh; margin: 0; color: var(--text-secondary); }
+
+/* Web Embeds */
+.web-embeds-provider-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); }
+.web-embeds-provider-heading .kanban-setting-copy { min-width: 0; }
+.web-embeds-provider + .web-embeds-provider { border-top: 1px solid var(--line); }
+.web-embeds-provider + .web-embeds-provider .web-embeds-provider-heading { border-top: 0; }
+.web-embeds-dialog-list { margin-bottom: 12px; }
+.web-embeds-dialog-hint { margin: 0; }
+.web-embeds-provider-heading .neutral-icon-button svg, .web-embeds-provider-dialog .neutral-icon-button svg { stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }

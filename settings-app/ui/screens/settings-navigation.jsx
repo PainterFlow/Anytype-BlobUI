@@ -85,6 +85,7 @@ export function SettingsNavigation({ page, onNavigate, onSection, developerMode 
       integrations: [
         { id: "codex", label: "Anyblob", icon: anyblobIcon, sections: withSections(["Settings", "Permissions"]) },
         { id: "blob-pages", label: "Blob-Pages", icon: browserIcon },
+        { id: "web-embeds", label: "Web Embeds", icon: vectorIcon(<><path d="M8.5 11.5a3.5 3.5 0 0 0 5 .5l2-2a3.54 3.54 0 0 0-5-5l-1.2 1.2" /><path d="M11.5 8.5a3.5 3.5 0 0 0-5-.5l-2 2a3.54 3.54 0 0 0 5 5l1.2-1.2" /></>) },
       ],
     });
   }
@@ -115,6 +116,9 @@ export function SettingsNavigation({ page, onNavigate, onSection, developerMode 
     </NavigationGroup>
     <NavigationGroup {...group("blob-pages")} label="Blob-Pages">
       <svg className="nav-icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="2" /><path d="M2.5 7h15M5.5 5.2h.01M7.5 5.2h.01" /></svg>
+    </NavigationGroup>
+    <NavigationGroup {...group("web-embeds")} label="Web Embeds">
+      <svg className="nav-icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 11.5a3.5 3.5 0 0 0 5 .5l2-2a3.54 3.54 0 0 0-5-5l-1.2 1.2" /><path d="M11.5 8.5a3.5 3.5 0 0 0-5-.5l-2 2a3.54 3.54 0 0 0 5 5l1.2-1.2" /></svg>
     </NavigationGroup>
   </nav>;
 }
