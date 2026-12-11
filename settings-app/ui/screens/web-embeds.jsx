@@ -122,7 +122,7 @@ export function WebEmbedsIntegration() {
   const items = draft.providers.filter(provider => Object.hasOwn(providers, provider.id));
   return <SettingsSection aria-labelledby="web-embeds-providers-heading">
     <SettingsHeading id="web-embeds-providers-heading" title="Providers"
-      help="Themed previews for bookmarked links. If a provider lacks required data, Anytype keeps the standard bookmark and BlobUI records the reason in Logs." />
+      help="Themed previews for bookmarked links. If required data is missing, Anytype keeps the standard bookmark. Enable Advanced Logs to see warnings for custom websites." />
     <ListView sections={[{ id: "providers", items }]} emptyMessage="No providers available."
       renderItem={provider => <ProviderRow key={provider.id} provider={provider} locked={draft.locked}
         apiAvailable={draft.apiAvailable} onChange={draftController.changeProvider} />} />

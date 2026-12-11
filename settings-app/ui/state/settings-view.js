@@ -49,7 +49,7 @@ export function createSettingsView() {
       "enable-custom-themes": false, "based-theme": "auto", "custom-theme": "", "theme-color-value": "#191918",
       "include-selections": false, "native-accent": false, "reduced-motion": false,
       "tab-hover-effect": false, "link-hover-effect": false, "object-mention-hover-effect": false,
-      "collapsed-categories": false, "calendar-colors-enabled": true, "developer-mode": false,
+      "collapsed-categories": false, "calendar-colors-enabled": true, "developer-mode": false, "advanced-logs": false,
       "disable-beta-liquid-glass-ui": false,
     },
   };

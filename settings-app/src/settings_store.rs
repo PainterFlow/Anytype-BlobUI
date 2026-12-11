@@ -1041,11 +1041,16 @@ fn is_experiment_setting(key: &str) -> bool {
     ) || key.starts_with("experiment")
 }
 
+pub(crate) fn advanced_logs_enabled(root: &Path) -> bool {
+    read_json(&root.join(SETTINGS_DIR).join(ADVANCED_FILE), "advanced settings")
+        .is_ok_and(|data| data["settings"]["advancedLogs"] == true)
+}
+
 fn is_advanced_setting(key: &str) -> bool {
     is_experiment_setting(key)
         || matches!(
             key,
-            "autoUpdate" | "updateChannel" | "developerMode" | "disableBetaLiquidGlassUi"
+            "autoUpdate" | "updateChannel" | "advancedLogs" | "developerMode" | "disableBetaLiquidGlassUi"
         )
 }
 

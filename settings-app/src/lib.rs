@@ -211,6 +211,8 @@ struct SettingsDraft {
     always_start_fullscreen: bool,
     #[serde(default)]
     developer_mode: bool,
+    #[serde(default)]
+    advanced_logs: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -2325,6 +2327,7 @@ fn apply_settings(data: &mut Value, install: &Path, settings: &SettingsDraft) {
         }
     }
     if let Some(target) = data["settings"].as_object_mut() {
+        target.insert("advancedLogs".into(), json!(settings.advanced_logs));
         target.insert("developerMode".into(), json!(settings.developer_mode));
     }
 }
@@ -2825,6 +2828,7 @@ fn settings_from_data(data: &Value) -> SettingsDraft {
         always_start_fullscreen: read_bool(local, "alwaysStartFullscreen")
             .or_else(|| read_bool(Some(normalized), "alwaysStartFullscreen"))
             .unwrap_or(false),
+        advanced_logs: read_bool(Some(normalized), "advancedLogs").unwrap_or(false),
         developer_mode: read_bool(local, "developerMode")
             .or_else(|| read_bool(Some(normalized), "developerMode"))
             .unwrap_or_else(developer_mode_default),
@@ -3581,6 +3585,7 @@ impl Default for SettingsDraft {
             liquid_glass_experiment: LiquidGlassExperiment::Rollout,
             disable_beta_liquid_glass_ui: false,
             always_start_fullscreen: false,
+            advanced_logs: false,
             developer_mode: false,
         }
     }

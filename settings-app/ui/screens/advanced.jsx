@@ -28,6 +28,7 @@ export function Advanced({
   liquidGlassExperiment = "rollout", liquidGlassExperimentDisabled = true, onLiquidGlassExperimentChange, liquidGlassExperimentEffective, onLiquidGlassHelp, experimentRollouts = {},
   disableBetaLiquidGlassUi = false, disableBetaLiquidGlassUiDisabled = true, onDisableBetaLiquidGlassUiChange,
   alwaysStartFullscreen = false, alwaysStartFullscreenDisabled = true, onAlwaysStartFullscreenChange,
+  advancedLogs = false, onAdvancedLogsChange,
   developerMode = false, developerModeDisabled = true, onDeveloperModeChange,
   appSettings = {}, appSettingsActions = {},
 }) {
@@ -202,6 +203,12 @@ ${summary}` : text;
             <Switch id="disable-beta-liquid-glass-ui" label="Disable beta liquid glass UI" className="native-accent-control settings-row compact-switch-row" inputAttributes={{ "aria-label": "Disable beta liquid glass UI" }} checked={disableBetaLiquidGlassUi} disabled={disableBetaLiquidGlassUiDisabled} onChange={checked => onDisableBetaLiquidGlassUiChange?.(checked)} />
           </SettingsRow>
         </SettingsGroup>}
+        <SettingsGroup>
+          <SettingsRow className="native-accent-control settings-row accessibility-row">
+            <span className="experiment-label-copy"><span>Advanced Logs</span><HelpTooltip label="Advanced Logs help" text="Show warnings when Web Embeds cannot load previews for custom websites." /></span>
+            <Switch id="advanced-logs" label="Advanced Logs" className="native-accent-control settings-row compact-switch-row" inputAttributes={{ "aria-label": "Advanced Logs" }} checked={advancedLogs} disabled={developerModeDisabled} onChange={checked => onAdvancedLogsChange?.(checked)} />
+          </SettingsRow>
+        </SettingsGroup>
       </SettingsSection>
     </SettingsSection>;
 

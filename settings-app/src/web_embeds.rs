@@ -324,6 +324,10 @@ fn load_cache(settings_root: &Path) -> Cache {
         // issue records lack a provider key and are revalidated on refresh.
         Some(mut cache) if matches!(cache.version, 1 | CACHE_VERSION) => {
             cache.version = CACHE_VERSION;
+            // Older versions rejected X posts without a public repost count.
+            const OLD_X_FAILURE: &str = "the X post has no verified repost count";
+            cache.entries.retain(|_, entry| entry.reason.as_deref() != Some(OLD_X_FAILURE));
+            cache.log.retain(|row| !row.message.ends_with(OLD_X_FAILURE));
             cache
         }
         _ => Cache {
@@ -347,6 +351,14 @@ fn save_cache(settings_root: &Path, cache: &Cache) -> Result<(), String> {
         return Err("The Web Embeds cache is too large to publish safely.".into());
     }
     crate::storage::write_atomic(&path, &bytes)
+}
+
+// Older log rows only stored the message, including the canonical URL.
+fn custom_warning(message: &str) -> bool {
+    message.starts_with("Web Embeds keeps the standard bookmark because a custom website image")
+        || message.strip_prefix("Web Embeds keeps the standard bookmark for ")
+            .and_then(|rest| rest.split_once(": "))
+            .is_some_and(|(url, _)| Target::parse(url, false).is_none())
 }
 
 fn push_log(cache: &mut Cache, level: &str, message: String) {
@@ -821,7 +833,8 @@ pub(crate) fn refresh_cache_at(
     }
 
     let grouped = matched_variants(&cache.discovery.urls, &settings, allow_custom);
-    refresh_groups(&mut cache, &grouped, &settings, fetcher, at, &mut summary);
+    let advanced_logs = crate::settings_store::advanced_logs_enabled(settings_root);
+    refresh_groups(&mut cache, &grouped, &settings, fetcher, at, &mut summary, advanced_logs);
     save_cache(settings_root, &cache)?;
     Ok(summary)
 }
@@ -837,6 +850,7 @@ fn refresh_groups(
     fetcher: &dyn Fetcher,
     at: u64,
     summary: &mut RefreshSummary,
+    advanced_logs: bool,
 ) {
     summary.matched = grouped.len();
     cache.entries.retain(|key, _| grouped.contains_key(key));
@@ -919,7 +933,7 @@ fn refresh_groups(
                         FetchFailure::Transient(_) => "transient",
                     };
                     let reason = failure.describe();
-                    if id != PROVIDER_CUSTOM
+                    if (id != PROVIDER_CUSTOM || advanced_logs)
                         && cache.entries.get(key).and_then(|e| e.reason.as_ref()) != Some(&reason)
                     {
                         push_log(
@@ -935,6 +949,12 @@ fn refresh_groups(
             cache.entries.insert(key.clone(), entry);
         }
     }
+    let built_in_images: std::collections::BTreeSet<String> = cache.entries.values()
+        .filter(|entry| entry.provider != PROVIDER_CUSTOM)
+        .filter_map(|entry| entry.payload.as_ref())
+        .flat_map(EmbedPayload::images)
+        .map(String::from)
+        .collect();
     let wanted: std::collections::BTreeSet<String> = cache
         .entries
         .values()
@@ -1001,11 +1021,13 @@ fn refresh_groups(
                     failed: false,
                 };
             }
-            Err(reason) => push_log(
-                cache,
-                "warning",
-                format!("Web Embeds keeps the standard bookmark because an image failed: {reason}"),
-            ),
+            Err(reason) => {
+                let custom = !built_in_images.contains(&url);
+                if !custom || advanced_logs {
+                    let image = if custom { "a custom website image" } else { "an image" };
+                    push_log(cache, "warning", format!("Web Embeds keeps the standard bookmark because {image} failed: {reason}"));
+                }
+            }
         }
         cache.avatars.insert(url, entry);
     }
@@ -1282,9 +1304,11 @@ pub async fn web_embeds_log() -> Result<Value, String> {
         let install = crate::resolve_install_directory(&crate::app_data_directory())?;
         let root = crate::settings_root_for_install(&install)?;
         let cache = load_cache(&root);
+        let advanced_logs = crate::settings_store::advanced_logs_enabled(&root);
         Ok(json!(cache
             .log
             .iter()
+            .filter(|row| advanced_logs || !custom_warning(&row.message))
             .map(|row| json!({
                 "id": row.id,
                 "at": row.at,
@@ -1376,6 +1400,13 @@ mod tests {
         )
         .unwrap();
         install
+    }
+
+    #[test]
+    fn cached_warnings_distinguish_custom_sites_from_builtin_links() {
+        assert!(custom_warning("Web Embeds keeps the standard bookmark for https://github.com: the page has no BlobUI metadata script"));
+        assert!(custom_warning("Web Embeds keeps the standard bookmark for https://chatgpt.com: the Web Embed metadata request failed (exit code: 63)"));
+        assert!(!custom_warning("Web Embeds keeps the standard bookmark for https://github.com/anyproto/anytype-ts/issues/404: not found"));
     }
 
     #[test]
