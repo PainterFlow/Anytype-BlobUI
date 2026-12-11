@@ -1233,10 +1233,19 @@ corner-shape: squircle;
 .credits-status { display: grid; place-items: center; min-height: 60vh; margin: 0; color: var(--text-secondary); }
 
 /* Web Embeds */
-.web-embeds-provider-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); }
-.web-embeds-provider-heading .kanban-setting-copy { min-width: 0; }
-.web-embeds-provider + .web-embeds-provider { border-top: 1px solid var(--line); }
-.web-embeds-provider + .web-embeds-provider .web-embeds-provider-heading { border-top: 0; }
-.web-embeds-dialog-list { margin-bottom: 12px; }
-.web-embeds-dialog-hint { margin: 0; }
-.web-embeds-provider-heading .neutral-icon-button svg, .web-embeds-provider-dialog .neutral-icon-button svg { stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.page-heading:has(> .help-tooltip) { display: flex; align-items: center; gap: 8px; }
+.web-embeds-provider { padding: 10px 12px; border-radius: 10px; }
+.web-embeds-provider:hover { background: var(--hover); }
+.web-embeds-provider-heading { display: flex; align-items: center; min-height: 32px; gap: 8px; }
+.web-embeds-provider-heading .neutral-icon-button { margin-left: auto; margin-right: 4px; }
+.web-embeds-provider-heading .neutral-icon-button svg { stroke: currentColor; stroke-width: 1.5; }
+.web-embeds-provider .web-embeds-enabled { margin: 4px 0 0 32px; color: var(--text-secondary); font-size: 14px; border: 0; }
+.web-embeds-enabled > input[type="checkbox"] { right: 0; }
+.web-embeds-enabled > input[type="checkbox"]:focus-visible + .switch-track,
+.web-embeds-provider-dialog .native-accent-control > input[type="checkbox"]:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 3px; }
+#web-embeds-key-hint { margin: 6px 0 0 32px; }
+.web-embeds-provider-dialog .kanban-setting-row { padding-inline: 0; flex-wrap: wrap; gap: 8px; }
+.web-embeds-provider-dialog .settings-row { padding-inline: 0; }
+.web-embeds-provider-dialog .settings-row > input[type="checkbox"] { right: 0; }
+.web-embeds-provider-dialog .kanban-select { max-width: 100%; }
+.web-embeds-provider-dialog .kanban-select-trigger { max-width: 100%; }

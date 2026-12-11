@@ -69,13 +69,14 @@ pub(crate) fn compile_with_settings_directory(
 ) -> Result<String, String> {
     let include_selections = crate::themes::effective_include_selections(settings_directory, data)?;
     let theme_css = crate::themes::render_generated_css_with_include(settings_directory, data, include_selections)?;
-    let mut compiled = compile_with_theme_css(runtime_root, install_directory, data, &theme_css, include_selections)?;
-    // Web Embeds render from their published cache only. A missing or corrupt
-    // cache yields no embeds and never fails the rest of the stylesheet.
-    let embeds = crate::web_embeds::render_cached_css(settings_directory);
-    if !embeds.trim().is_empty() {
-        compiled.push_str(&embeds);
-    }
+    let compiled = compile_with_theme_css(runtime_root, install_directory, data, &theme_css, include_selections)?;
+    // The installer shares this compiler but has no Settings cache or API connection.
+    #[cfg(not(feature = "installer"))]
+    let compiled = {
+        let mut compiled = compiled;
+        compiled.push_str(&crate::web_embeds::render_cached_css(settings_directory, install_directory, data));
+        compiled
+    };
     Ok(compiled)
 }
 

@@ -3,24 +3,50 @@
 //! on network access; refreshes publish a complete cache snapshot atomically
 //! and then rebuild custom.css from it.
 
-use crate::web_embeds_github::{self as github, FetchFailure, IssueMatch, NormalizedIssue};
+use crate::web_embeds_custom::{self as custom, CustomMatch, NormalizedCustomEmbed};
+use crate::web_embeds_github::{
+    self as github, CommitMatch, FetchFailure, IssueMatch, NormalizedCommit, NormalizedIssue,
+    NormalizedPullRequest, NormalizedRepository, PullMatch, RepositoryMatch,
+};
+use crate::web_embeds_http::PublicHttpResponse;
+use crate::web_embeds_social::{
+    self as social, BlueskyMatch, NormalizedSocialPost, NormalizedYouTubeVideo, NsfwFilter, XMatch,
+    YouTubeMatch,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const PROVIDER_GITHUB_ISSUES: &str = "github-issues";
+pub const PROVIDER_GITHUB_COMMITS: &str = "github-commits";
+pub const PROVIDER_GITHUB_PULLS: &str = "github-pull-requests";
+pub const PROVIDER_GITHUB_REPOSITORIES: &str = "github-repositories";
+pub const PROVIDER_YOUTUBE: &str = "youtube-videos";
+pub const PROVIDER_BLUESKY: &str = "bluesky-posts";
+pub const PROVIDER_X: &str = "x-posts";
+pub const PROVIDER_CUSTOM: &str = "custom-websites";
+
+pub const PROVIDER_IDS: [&str; 8] = [
+    PROVIDER_GITHUB_ISSUES,
+    PROVIDER_GITHUB_COMMITS,
+    PROVIDER_GITHUB_PULLS,
+    PROVIDER_GITHUB_REPOSITORIES,
+    PROVIDER_YOUTUBE,
+    PROVIDER_BLUESKY,
+    PROVIDER_X,
+    PROVIDER_CUSTOM,
+];
+
 const FORMAT_VERSION: u64 = 1;
-const CACHE_VERSION: u32 = 1;
+const CACHE_VERSION: u32 = 2;
 const MAX_DISCOVERY_URLS: usize = 5000;
 const MAX_LOG_ENTRIES: usize = 100;
 const MAX_AVATAR_CACHE: usize = 300;
-const MAX_AVATAR_BYTES: usize = 256 * 1024;
-const MAX_ISSUE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_METADATA_BYTES: usize = 2 * 1024 * 1024;
 const SUCCESS_TTL_SECS: u64 = 30 * 60;
 const FAILURE_TTL_SECS: u64 = 15 * 60;
 const RATE_LIMIT_TTL_SECS: u64 = 60 * 60;
@@ -30,7 +56,10 @@ const FETCH_CONCURRENCY: usize = 6;
 static REFRESH_LOCK: Mutex<()> = Mutex::new(());
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|time| time.as_secs())
+        .unwrap_or(0)
 }
 
 // ---------- Settings ----------
@@ -39,32 +68,66 @@ fn settings_path(settings_root: &Path) -> PathBuf {
     settings_root.join("Settings").join("web-embeds.json")
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProviderSettings {
-    pub id: String,
-    pub enabled: bool,
-    pub hover_popup: bool,
-}
-
-impl Default for ProviderSettings {
-    fn default() -> Self {
-        Self { id: PROVIDER_GITHUB_ISSUES.into(), enabled: true, hover_popup: true }
-    }
-}
-
 fn normalize_provider(value: &Value) -> Option<Value> {
     let id = value.get("id").and_then(Value::as_str)?;
-    if id.chars().any(|ch| ch.is_control()) || id.len() > 64 || id.trim().is_empty() { return None; }
+    if id.chars().any(|ch| ch.is_control()) || id.len() > 64 || id.trim().is_empty() {
+        return None;
+    }
     let mut provider = Map::new();
     provider.insert("id".into(), json!(id));
-    provider.insert("enabled".into(), json!(value.get("enabled").and_then(Value::as_bool).unwrap_or(true)));
+    provider.insert(
+        "enabled".into(),
+        json!(value
+            .get("enabled")
+            .and_then(Value::as_bool)
+            .unwrap_or(true)),
+    );
     let mut options = Map::new();
-    if id == PROVIDER_GITHUB_ISSUES {
-        let hover = value.pointer("/options/hoverPopup").and_then(Value::as_bool).unwrap_or(true);
-        options.insert("hoverPopup".into(), json!(hover));
-    } else if let Some(saved) = value.get("options").and_then(Value::as_object) {
-        // Unknown future providers keep their options verbatim for forward compatibility.
-        options = saved.clone();
+    let bool_option = |key: &str, default: bool| {
+        value
+            .pointer(&format!("/options/{key}"))
+            .and_then(Value::as_bool)
+            .unwrap_or(default)
+    };
+    let attachment_limit = || {
+        value
+            .pointer("/options/attachmentLimit")
+            .and_then(Value::as_u64)
+            .unwrap_or(1)
+            .min(3)
+    };
+    match id {
+        PROVIDER_GITHUB_ISSUES | PROVIDER_GITHUB_PULLS => {
+            options.insert("hoverPopup".into(), json!(bool_option("hoverPopup", true)));
+        }
+        PROVIDER_YOUTUBE => {
+            // Simplified cards are the default; expanded cards use only counts
+            // that are explicitly present in public watch-page metadata.
+            options.insert("showCounts".into(), json!(bool_option("showCounts", false)));
+        }
+        PROVIDER_BLUESKY | PROVIDER_X => {
+            options.insert("attachmentLimit".into(), json!(attachment_limit()));
+            let filter = value
+                .pointer("/options/nsfwFilter")
+                .and_then(Value::as_str)
+                .unwrap_or("dontRender");
+            let filter = match filter {
+                "blur" => "blur",
+                "none" | "noFilter" => "none",
+                _ => "dontRender",
+            };
+            options.insert("nsfwFilter".into(), json!(filter));
+        }
+        PROVIDER_CUSTOM => {
+            options.insert("attachmentLimit".into(), json!(attachment_limit()));
+        }
+        PROVIDER_GITHUB_COMMITS | PROVIDER_GITHUB_REPOSITORIES => {}
+        _ => {
+            if let Some(saved) = value.get("options").and_then(Value::as_object) {
+                // Unknown future providers keep their options verbatim for forward compatibility.
+                options = saved.clone();
+            }
+        }
     }
     provider.insert("options".into(), Value::Object(options));
     Some(Value::Object(provider))
@@ -76,17 +139,30 @@ pub fn read_settings_at(settings_root: &Path) -> Result<Value, String> {
     let mut seen = std::collections::BTreeSet::new();
     match fs::read(&path) {
         Ok(bytes) => {
-            let value: Value = serde_json::from_slice(bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes))
-                .map_err(|_| "The Web Embeds settings file is invalid JSON.".to_string())?;
-            if value.get("formatVersion").and_then(Value::as_u64).unwrap_or(FORMAT_VERSION) != FORMAT_VERSION {
+            let value: Value =
+                serde_json::from_slice(bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes))
+                    .map_err(|_| "The Web Embeds settings file is invalid JSON.".to_string())?;
+            if value
+                .get("formatVersion")
+                .and_then(Value::as_u64)
+                .unwrap_or(FORMAT_VERSION)
+                != FORMAT_VERSION
+            {
                 return Err("The Web Embeds settings file has an unsupported format.".into());
             }
-            if let Some(rows) = value.get("providers").and_then(Value::as_array) {
-                if rows.len() > 64 { return Err("The Web Embeds settings file is unsupported.".into()); }
+            if let Some(rows) = value
+                .as_array()
+                .or_else(|| value.get("providers").and_then(Value::as_array))
+            {
+                if rows.len() > 64 {
+                    return Err("The Web Embeds settings file is unsupported.".into());
+                }
                 for row in rows {
                     if let Some(provider) = normalize_provider(row) {
                         let id = provider["id"].as_str().unwrap_or_default().to_string();
-                        if seen.insert(id) { providers.push(provider); }
+                        if seen.insert(id) {
+                            providers.push(provider);
+                        }
                     }
                 }
             }
@@ -94,34 +170,55 @@ pub fn read_settings_at(settings_root: &Path) -> Result<Value, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("Could not read the Web Embeds settings: {error}")),
     }
-    if !seen.contains(PROVIDER_GITHUB_ISSUES) {
-        let default = ProviderSettings::default();
-        providers.push(json!({"id": default.id, "enabled": default.enabled, "options": {"hoverPopup": default.hover_popup}}));
+    for id in PROVIDER_IDS {
+        if seen.contains(id) {
+            continue;
+        }
+        providers.push(normalize_provider(&json!({"id":id})).unwrap());
     }
-    providers.sort_by_key(|provider| if provider["id"] == PROVIDER_GITHUB_ISSUES { 0 } else { 1 });
+    providers.sort_by_key(|provider| {
+        PROVIDER_IDS
+            .iter()
+            .position(|id| *id == provider["id"])
+            .map(|index| index + 1)
+            .unwrap_or(PROVIDER_IDS.len() + 1)
+    });
     Ok(json!({"formatVersion": FORMAT_VERSION, "providers": providers}))
 }
 
 pub fn write_settings_at(settings_root: &Path, settings: &Value) -> Result<(), String> {
     let path = settings_path(settings_root);
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("Could not prepare the Web Embeds settings folder: {error}"))?;
+        fs::create_dir_all(parent).map_err(|error| {
+            format!("Could not prepare the Web Embeds settings folder: {error}")
+        })?;
     }
     crate::reject_reparse_component(&path)?;
-    let mut bytes = serde_json::to_vec_pretty(settings).map_err(|_| "Could not encode the Web Embeds settings.".to_string())?;
+    // Keep the command envelope separate from the on-disk provider list.
+    // Older Settings files use the envelope and are still accepted above.
+    let rows = settings
+        .get("providers")
+        .and_then(Value::as_array)
+        .ok_or("Missing Web Embeds providers.")?;
+    let mut bytes = serde_json::to_vec_pretty(rows)
+        .map_err(|_| "Could not encode the Web Embeds settings.".to_string())?;
     bytes.push(b'\n');
     crate::storage::write_atomic(&path, &bytes)
 }
 
-pub fn provider_settings(settings: &Value, id: &str) -> ProviderSettings {
-    let fallback = ProviderSettings::default();
-    let Some(providers) = settings.get("providers").and_then(Value::as_array) else { return fallback; };
-    let Some(provider) = providers.iter().find(|provider| provider.get("id").and_then(Value::as_str) == Some(id)) else { return fallback };
-    ProviderSettings {
-        id: id.into(),
-        enabled: provider.get("enabled").and_then(Value::as_bool).unwrap_or(true),
-        hover_popup: provider.pointer("/options/hoverPopup").and_then(Value::as_bool).unwrap_or(true),
-    }
+fn provider_row<'a>(settings: &'a Value, id: &str) -> Option<&'a Value> {
+    settings
+        .get("providers")
+        .and_then(Value::as_array)?
+        .iter()
+        .find(|provider| provider.get("id").and_then(Value::as_str) == Some(id))
+}
+
+fn provider_enabled(settings: &Value, id: &str) -> bool {
+    provider_row(settings, id)
+        .and_then(|row| row.get("enabled"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
 }
 
 // ---------- Cache ----------
@@ -150,19 +247,32 @@ pub struct DiscoveryCache {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "type", content = "data")]
+pub enum EmbedPayload {
+    Issue(NormalizedIssue),
+    Commit(NormalizedCommit),
+    PullRequest(NormalizedPullRequest),
+    Repository(NormalizedRepository),
+    YouTube(NormalizedYouTubeVideo),
+    SocialPost(NormalizedSocialPost),
+    Custom(NormalizedCustomEmbed),
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct IssueEntry {
+pub struct MetadataEntry {
     pub at: u64,
     pub ok: bool,
-    /// Whether the entry was validated with the hover layout's data
-    /// requirements. Hover-enabled rendering cannot use entries without it.
+    pub provider: String,
+    /// Provider settings that affect validation or normalization. Changing
+    /// them invalidates the entry even inside the ordinary TTL.
     #[serde(default)]
-    pub hover: bool,
+    pub config: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issue: Option<NormalizedIssue>,
+    pub payload: Option<EmbedPayload>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    /// `rateLimited`, `notFound`, or `transient`; controls the retry backoff.
+    /// `rateLimited`, `notFound`, or `transient`; controls retry backoff.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
 }
@@ -195,7 +305,9 @@ struct Cache {
     #[serde(default)]
     discovery: DiscoveryCache,
     #[serde(default)]
-    issues: BTreeMap<String, IssueEntry>,
+    entries: BTreeMap<String, MetadataEntry>,
+    #[serde(default)]
+    backoff: BTreeMap<String, u64>,
     #[serde(default)]
     avatars: BTreeMap<String, AvatarEntry>,
     #[serde(default)]
@@ -204,23 +316,34 @@ struct Cache {
 
 fn load_cache(settings_root: &Path) -> Cache {
     let path = cache_path(settings_root);
-    let parsed = fs::read(&path).ok()
+    let parsed = fs::read(&path)
+        .ok()
         .and_then(|bytes| serde_json::from_slice::<Cache>(&bytes).ok());
     match parsed {
-        Some(cache) if cache.version == CACHE_VERSION => cache,
-        _ => Cache { version: CACHE_VERSION, ..Cache::default() },
+        // Keep discovery and image data from the issue-only cache. The old
+        // issue records lack a provider key and are revalidated on refresh.
+        Some(mut cache) if matches!(cache.version, 1 | CACHE_VERSION) => {
+            cache.version = CACHE_VERSION;
+            cache
+        }
+        _ => Cache {
+            version: CACHE_VERSION,
+            ..Cache::default()
+        },
     }
 }
 
 fn save_cache(settings_root: &Path, cache: &Cache) -> Result<(), String> {
     let path = cache_path(settings_root);
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("Could not prepare the Web Embeds cache folder: {error}"))?;
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("Could not prepare the Web Embeds cache folder: {error}"))?;
     }
     crate::reject_reparse_component(&path)?;
-    let mut bytes = serde_json::to_vec_pretty(cache).map_err(|_| "Could not encode the Web Embeds cache.".to_string())?;
+    let mut bytes = serde_json::to_vec_pretty(cache)
+        .map_err(|_| "Could not encode the Web Embeds cache.".to_string())?;
     bytes.push(b'\n');
-    if bytes.len() > 16 * 1024 * 1024 {
+    if bytes.len() > 32 * 1024 * 1024 {
         return Err("The Web Embeds cache is too large to publish safely.".into());
     }
     crate::storage::write_atomic(&path, &bytes)
@@ -230,9 +353,22 @@ fn push_log(cache: &mut Cache, level: &str, message: String) {
     let at = now();
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(message.as_bytes());
-    let id = format!("we-{at}-{}", &digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>()[..8]);
-    if cache.log.iter().any(|row| row.id == id) { return; }
-    cache.log.push(LogRow { id, at, level: level.into(), message });
+    let id = format!(
+        "we-{at}-{}",
+        &digest
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()[..8]
+    );
+    if cache.log.iter().any(|row| row.id == id) {
+        return;
+    }
+    cache.log.push(LogRow {
+        id,
+        at,
+        level: level.into(),
+        message,
+    });
     if cache.log.len() > MAX_LOG_ENTRIES {
         let overflow = cache.log.len() - MAX_LOG_ENTRIES;
         cache.log.drain(0..overflow);
@@ -242,55 +378,112 @@ fn push_log(cache: &mut Cache, level: &str, message: String) {
 // ---------- Discovery ----------
 
 fn full_string(row: &Value, key: &str) -> Option<String> {
-    row.get(key).and_then(Value::as_str).map(str::to_string).filter(|value| !value.is_empty())
+    row.get(key)
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .filter(|value| !value.is_empty())
 }
 
 fn bookmark_type_key(types: &[Value]) -> Option<String> {
-    types.iter().find(|row| {
-        row.get("key").and_then(Value::as_str).is_some_and(|key| key.eq_ignore_ascii_case("bookmark"))
-            || row.get("name").and_then(Value::as_str).is_some_and(|name| name.eq_ignore_ascii_case("bookmark"))
-    })
-    .and_then(|row| row.get("key").and_then(Value::as_str).map(str::to_string))
-    .or_else(|| types.iter().any(|row| row.get("name").and_then(Value::as_str).is_some_and(|name| name.eq_ignore_ascii_case("bookmark"))).then(|| "bookmark".to_string()))
+    types
+        .iter()
+        .find(|row| {
+            row.get("key")
+                .and_then(Value::as_str)
+                .is_some_and(|key| key.eq_ignore_ascii_case("bookmark"))
+                || row
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .is_some_and(|name| name.eq_ignore_ascii_case("bookmark"))
+        })
+        .and_then(|row| row.get("key").and_then(Value::as_str).map(str::to_string))
+        .or_else(|| {
+            types
+                .iter()
+                .any(|row| {
+                    row.get("name")
+                        .and_then(Value::as_str)
+                        .is_some_and(|name| name.eq_ignore_ascii_case("bookmark"))
+                })
+                .then(|| "bookmark".to_string())
+        })
 }
 
 fn is_archived(value: &Value) -> bool {
-    ["/archived", "/is_archived", "/isArchived", "/object/archived", "/document/archived",
-        "/properties/archived", "/properties/is_archived", "/properties/isArchived"]
-        .iter().any(|path| value.pointer(path).and_then(Value::as_bool) == Some(true))
+    [
+        "/archived",
+        "/is_archived",
+        "/isArchived",
+        "/object/archived",
+        "/document/archived",
+        "/properties/archived",
+        "/properties/is_archived",
+        "/properties/isArchived",
+    ]
+    .iter()
+    .any(|path| value.pointer(path).and_then(Value::as_bool) == Some(true))
 }
 
 fn object_url(row: &Value) -> Option<String> {
     let raw = crate::api::object_property(row, "source", "Source")?;
     let value = crate::api::property_value(raw).ok().flatten()?;
     let url = value.as_str()?.trim();
-    if url.len() > 2048 || !(url.starts_with("https://") || url.starts_with("http://")) { return None; }
+    if url.len() > 2048 || !(url.starts_with("https://") || url.starts_with("http://")) {
+        return None;
+    }
     Some(url.to_string())
 }
 
 /// Read-only discovery of every unarchived bookmark object's source URL across
 /// the spaces the API key can read. All-or-nothing: a partial space list must
 /// never make bookmarks look deleted.
-pub(crate) fn discover_bookmark_urls(api_key: &str, ip: &str, port: u16) -> Result<Vec<DiscoveredUrl>, String> {
+pub(crate) fn discover_bookmark_urls(
+    api_key: &str,
+    ip: &str,
+    port: u16,
+) -> Result<Vec<DiscoveredUrl>, String> {
     let spaces = crate::api::paged(api_key, ip, port, "GET", "/v2/spaces?ids=full", None)?;
     let mut discovered = Vec::new();
     for space in &spaces {
-        let Some(space_id) = full_string(space, "id") else { continue };
+        let Some(space_id) = full_string(space, "id") else {
+            continue;
+        };
         let escaped = crate::api::encode_segment(&space_id);
-        let types = crate::api::paged(api_key, ip, port, "GET", &format!("/v2/spaces/{escaped}/types"), None)?;
-        let Some(type_key) = bookmark_type_key(&types) else { continue };
-        let rows = crate::api::paged(api_key, ip, port, "POST", &format!("/v2/spaces/{escaped}/search?ids=full"),
-            Some(&json!({"type": type_key, "fields": ["source", "name"]})))?;
+        let types = crate::api::paged(
+            api_key,
+            ip,
+            port,
+            "GET",
+            &format!("/v2/spaces/{escaped}/types"),
+            None,
+        )?;
+        let Some(type_key) = bookmark_type_key(&types) else {
+            continue;
+        };
+        let rows = crate::api::paged(
+            api_key,
+            ip,
+            port,
+            "POST",
+            &format!("/v2/spaces/{escaped}/search?ids=full"),
+            Some(&json!({"type": type_key, "fields": ["source", "name"]})),
+        )?;
         for row in rows {
-            if is_archived(&row) { continue; }
-            let Some(url) = object_url(&row) else { continue; };
+            if is_archived(&row) {
+                continue;
+            }
+            let Some(url) = object_url(&row) else {
+                continue;
+            };
             discovered.push(DiscoveredUrl {
                 url,
                 object_id: full_string(&row, "id").unwrap_or_default(),
                 space_id: space_id.clone(),
             });
             if discovered.len() > MAX_DISCOVERY_URLS {
-                return Err("There are more Anytype bookmarks than Web Embeds can process safely.".into());
+                return Err(
+                    "There are more Anytype bookmarks than Web Embeds can process safely.".into(),
+                );
             }
         }
     }
@@ -301,92 +494,239 @@ pub(crate) fn discover_bookmark_urls(api_key: &str, ip: &str, port: u16) -> Resu
 
 // ---------- Fetching ----------
 
+use crate::web_embeds_css as css;
+use crate::web_embeds_http as http;
+
 pub trait Fetcher: Sync {
-    fn issue(&self, owner: &str, repo: &str, number: u64) -> Result<Value, FetchFailure>;
-    /// Returns the validated MIME type and image bytes for an avatar URL.
-    fn avatar(&self, url: &str) -> Result<(String, Vec<u8>), String>;
+    fn get(&self, url: &str, accept: &str, cap: usize) -> Result<PublicHttpResponse, FetchFailure>;
+    fn image(&self, url: &str) -> Result<(String, Vec<u8>), String>;
 }
 
-pub struct GithubFetcher;
+pub struct PublicFetcher;
 
-fn classify_status(status: u32, body: &[u8]) -> FetchFailure {
-    if status == 403 || status == 429 {
-        // Secondary rate limits arrive as 403/429 either way; both mean stop.
-        return FetchFailure::RateLimited;
+impl Fetcher for PublicFetcher {
+    fn get(&self, url: &str, accept: &str, cap: usize) -> Result<PublicHttpResponse, FetchFailure> {
+        let response = http::get(url, accept, cap).map_err(FetchFailure::Transient)?;
+        match response.status {
+            200 | 204 => Ok(response),
+            403 | 429 => Err(FetchFailure::RateLimited),
+            404 | 410 => Err(FetchFailure::NotFound),
+            status => Err(FetchFailure::Transient(format!(
+                "metadata returned HTTP {status}"
+            ))),
+        }
     }
-    if status == 404 || status == 410 {
-        return FetchFailure::NotFound;
+
+    fn image(&self, url: &str) -> Result<(String, Vec<u8>), String> {
+        http::image(url)
     }
-    let detail = std::str::from_utf8(body).ok()
-        .and_then(|text| serde_json::from_str::<Value>(text).ok())
-        .and_then(|value| value.get("message").and_then(Value::as_str).map(str::to_string))
-        .map(|message| message.chars().filter(|ch| !ch.is_control()).take(160).collect::<String>())
-        .filter(|message| !message.is_empty());
-    FetchFailure::Transient(match detail {
-        Some(message) => format!("GitHub returned HTTP {status}: {message}"),
-        None => format!("GitHub returned HTTP {status}"),
-    })
 }
 
-impl Fetcher for GithubFetcher {
-    fn issue(&self, owner: &str, repo: &str, number: u64) -> Result<Value, FetchFailure> {
-        let path = github::issue_api_path(owner, repo, number);
-        let version = format!("X-GitHub-Api-Version: {}", github::API_VERSION);
-        let response = crate::updater::http_get_with_headers(github::API_HOST, &path, github::ACCEPT_FULL, &[&version], MAX_ISSUE_BYTES)
-            .map_err(|error| FetchFailure::Transient(format!("the GitHub metadata request failed: {error}")))?;
-        if !(200..300).contains(&response.status) {
-            return Err(classify_status(response.status, &response.body));
-        }
-        serde_json::from_slice(&response.body)
-            .map_err(|_| FetchFailure::Transient("GitHub returned invalid JSON for the issue".into()))
+enum Target {
+    Issue(IssueMatch),
+    Commit(CommitMatch),
+    Pull(PullMatch),
+    Repository(RepositoryMatch),
+    Video(YouTubeMatch),
+    Bluesky(BlueskyMatch),
+    X(XMatch),
+    Custom(CustomMatch),
+}
+
+impl Target {
+    fn parse(url: &str, allow_custom: bool) -> Option<Self> {
+        github::match_issue_url(url)
+            .map(Self::Issue)
+            .or_else(|| github::match_commit_url(url).map(Self::Commit))
+            .or_else(|| github::match_pull_url(url).map(Self::Pull))
+            .or_else(|| github::match_repository_url(url).map(Self::Repository))
+            .or_else(|| social::match_youtube_url(url).map(Self::Video))
+            .or_else(|| social::match_bluesky_url(url).map(Self::Bluesky))
+            .or_else(|| social::match_x_url(url).map(Self::X))
+            .or_else(|| {
+                if allow_custom {
+                    custom::match_custom_url(url).map(Self::Custom)
+                } else {
+                    None
+                }
+            })
     }
 
-    fn avatar(&self, url: &str) -> Result<(String, Vec<u8>), String> {
-        let parsed = url::Url::parse(url).map_err(|_| "An assignee avatar URL is invalid.".to_string())?;
-        if parsed.scheme() != "https" || parsed.host_str() != Some(github::AVATAR_HOST) {
-            return Err("An assignee avatar URL is not on GitHub's avatar host.".into());
+    fn identity(&self) -> (&'static str, &str) {
+        match self {
+            Self::Issue(m) => (PROVIDER_GITHUB_ISSUES, &m.canonical),
+            Self::Commit(m) => (PROVIDER_GITHUB_COMMITS, &m.canonical),
+            Self::Pull(m) => (PROVIDER_GITHUB_PULLS, &m.canonical),
+            Self::Repository(m) => (PROVIDER_GITHUB_REPOSITORIES, &m.canonical),
+            Self::Video(m) => (PROVIDER_YOUTUBE, &m.canonical),
+            Self::Bluesky(m) => (PROVIDER_BLUESKY, &m.canonical),
+            Self::X(m) => (PROVIDER_X, &m.canonical),
+            Self::Custom(m) => (PROVIDER_CUSTOM, &m.canonical),
         }
-        let mut path = parsed.path().to_string();
-        let mut query = parsed.query().map(str::to_string).unwrap_or_default();
-        // Request a small render size; the popup shows avatars at 16px.
-        if !query.is_empty() { query.push('&'); }
-        query.push_str("s=64");
-        path.push('?');
-        path.push_str(&query);
-        let response = crate::updater::http_get_with_headers(github::AVATAR_HOST, &path, "image/png,image/jpeg", &[], MAX_AVATAR_BYTES)
-            .map_err(|error| format!("an assignee avatar could not be downloaded: {error}"))?;
-        if !(200..300).contains(&response.status) {
-            return Err(format!("an assignee avatar returned HTTP {}", response.status));
+    }
+
+    fn quota(&self) -> String {
+        match self {
+            Self::Issue(_) | Self::Commit(_) | Self::Pull(_) | Self::Repository(_) => {
+                github::API_HOST.into()
+            }
+            Self::Custom(m) => url::Url::parse(&m.canonical)
+                .unwrap()
+                .origin()
+                .ascii_serialization(),
+            _ => self.identity().0.into(),
         }
-        let mime = if response.body.starts_with(b"\x89PNG\r\n\x1a\n") {
-            "image/png"
-        } else if response.body.starts_with(b"\xff\xd8\xff") {
-            "image/jpeg"
-        } else {
-            return Err("an assignee avatar was not a PNG or JPEG image".into());
+    }
+
+    fn fetch(&self, fetcher: &dyn Fetcher, options: &Value) -> Result<EmbedPayload, FetchFailure> {
+        use FetchFailure::Transient;
+        let hover = options["hoverPopup"] == true;
+        let limit = options["attachmentLimit"].as_u64().unwrap_or(1).min(3) as usize;
+        let filter = NsfwFilter::parse(options["nsfwFilter"].as_str().unwrap_or_default());
+        let json = |response: &PublicHttpResponse| {
+            serde_json::from_slice::<Value>(&response.body)
+                .map_err(|_| Transient("invalid public JSON metadata".into()))
         };
-        if response.body.len() > MAX_AVATAR_BYTES {
-            return Err("an assignee avatar is too large".into());
+        let api = |path: String| {
+            fetcher.get(
+                &format!("https://{}{path}", github::API_HOST),
+                github::ACCEPT_FULL,
+                MAX_METADATA_BYTES,
+            )
+        };
+        let gh = |path| json(&api(path)?);
+        let post =
+            |url: String| json(&fetcher.get(&url, "application/json", MAX_METADATA_BYTES)?);
+        match self {
+            Self::Issue(m) => {
+                let value = gh(github::issue_api_path(&m.owner, &m.repo, m.number))?;
+                github::validate_issue(&value, m, hover).map(EmbedPayload::Issue)
+            }
+            Self::Commit(m) => {
+                let value = gh(github::commit_api_path(&m.owner, &m.repo, &m.sha))?;
+                let branch = match gh(github::commit_branch_heads_api_path(
+                    &m.owner, &m.repo, &m.sha,
+                )) {
+                    Ok(heads) => github::validate_branch_heads(&heads).ok().flatten(),
+                    Err(FetchFailure::RateLimited) => return Err(FetchFailure::RateLimited),
+                    Err(_) => None,
+                };
+                github::validate_commit(&value, m, branch).map(EmbedPayload::Commit)
+            }
+            Self::Pull(m) => {
+                let value = gh(github::pull_api_path(&m.owner, &m.repo, m.number))?;
+                let sha = value
+                    .pointer("/head/sha")
+                    .and_then(Value::as_str)
+                    .filter(|s| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                    .ok_or_else(|| Transient("missing pull request head SHA".into()))?;
+                let runs = gh(github::check_runs_api_path(&m.owner, &m.repo, sha))?;
+                let statuses = gh(github::commit_status_api_path(&m.owner, &m.repo, sha))?;
+                let checks = github::combine_checks(
+                    github::validate_check_runs(&runs).map_err(Transient)?,
+                    github::validate_commit_statuses(&statuses).map_err(Transient)?,
+                );
+                github::validate_pull_request(&value, m, checks, hover)
+                    .map(EmbedPayload::PullRequest)
+            }
+            Self::Repository(m) => {
+                let value = gh(github::repository_api_path(&m.owner, &m.repo))?;
+                let page = api(github::contributors_api_path(&m.owner, &m.repo))?;
+                let count = contributor_count(&page).map_err(Transient)?;
+                github::validate_repository(&value, m, count).map(EmbedPayload::Repository)
+            }
+            Self::Video(m) => {
+                let page = fetcher.get(&m.canonical, "text/html", 3 * 1024 * 1024)?;
+                let video = social::validate_youtube_html(html(&page)?, m).map_err(Transient)?;
+                if options["showCounts"] == true
+                    && [video.views, video.likes, video.dislikes, video.comments].contains(&None)
+                {
+                    return Err(Transient(
+                        "YouTube did not publish all expanded counts, including dislikes".into(),
+                    ));
+                }
+                Ok(EmbedPayload::YouTube(video))
+            }
+            Self::Bluesky(m) => social::validate_bluesky_thread(
+                &post(social::bluesky_endpoint(m))?,
+                m,
+                limit,
+                filter,
+            )
+            .map(EmbedPayload::SocialPost),
+            Self::X(m) => social::validate_x_post(&post(social::x_endpoint(m))?, m, limit, filter)
+                .map(EmbedPayload::SocialPost),
+            Self::Custom(m) => {
+                let page = fetcher.get(&m.canonical, "text/html", 768 * 1024)?;
+                custom::validate_custom_html(html(&page)?, &page.effective_url, limit)
+                    .map(EmbedPayload::Custom)
+            }
         }
-        Ok((mime.to_string(), response.body))
+        .map_err(Transient)
     }
 }
 
-// ---------- Refresh ----------
+fn html(page: &PublicHttpResponse) -> Result<&str, FetchFailure> {
+    if !http::header(&page.headers, "content-type").is_some_and(|s| {
+        s.split(';')
+            .next()
+            .unwrap_or_default()
+            .trim()
+            .eq_ignore_ascii_case("text/html")
+    }) {
+        return Err(FetchFailure::Transient("expected an HTML document".into()));
+    }
+    std::str::from_utf8(&page.body)
+        .map_err(|_| FetchFailure::Transient("invalid UTF-8 document".into()))
+}
 
-fn matched_variants(urls: &[DiscoveredUrl]) -> BTreeMap<String, (IssueMatch, Vec<String>)> {
-    let mut grouped: BTreeMap<String, (IssueMatch, Vec<String>)> = BTreeMap::new();
+// The contributors request asks for exactly one row per page. Only the
+// last page number is a count. Never treat a next-page link as a total.
+fn contributor_count(page: &PublicHttpResponse) -> Result<u64, String> {
+    if page.status == 204 {
+        return Ok(0);
+    }
+    let rows: Vec<Value> =
+        serde_json::from_slice(&page.body).map_err(|_| "invalid contributor response")?;
+    if rows.len() > 1 {
+        return Err("unexpected contributor page size".into());
+    }
+    let Some(values) = page.headers.get("link") else {
+        return Ok(rows.len() as u64);
+    };
+    let links = values.join(",");
+    links
+        .split(',')
+        .find(|link| link.contains("rel=\"last\""))
+        .and_then(|link| link.trim().strip_prefix('<')?.split_once('>'))
+        .and_then(|(raw, _)| url::Url::parse(raw).ok())
+        .and_then(|url| url.query_pairs().find(|(k, _)| k == "page")?.1.parse().ok())
+        .filter(|n| *n > 1 && rows.len() == 1)
+        .ok_or_else(|| "GitHub did not publish a verifiable contributor count".into())
+}
+
+type Groups = BTreeMap<String, (Target, Vec<String>)>;
+fn matched_variants(urls: &[DiscoveredUrl], settings: &Value, allow_custom: bool) -> Groups {
+    let mut grouped = Groups::new();
     for row in urls {
-        let Some(matched) = github::match_issue_url(&row.url) else { continue };
-        let entry = grouped.entry(matched.canonical.clone()).or_insert_with(|| (matched, Vec::new()));
-        if !entry.1.contains(&row.url) && entry.1.len() < crate::web_embeds_css::MAX_URL_VARIANTS {
+        let Some(target) = Target::parse(&row.url, allow_custom) else {
+            continue;
+        };
+        let (id, canonical) = target.identity();
+        if !provider_enabled(settings, id) {
+            continue;
+        }
+        let entry = grouped
+            .entry(canonical.to_string())
+            .or_insert_with(|| (target, Vec::new()));
+        if !entry.1.contains(&row.url) && entry.1.len() < css::MAX_URL_VARIANTS {
             entry.1.push(row.url.clone());
         }
     }
     grouped
 }
 
-fn entry_is_fresh(entry: &IssueEntry, at: u64) -> bool {
+fn entry_is_fresh(entry: &MetadataEntry, at: u64) -> bool {
     let ttl = if entry.ok {
         SUCCESS_TTL_SECS
     } else if entry.kind.as_deref() == Some("rateLimited") {
@@ -399,12 +739,25 @@ fn entry_is_fresh(entry: &IssueEntry, at: u64) -> bool {
 
 fn api_access(install: &Path) -> Option<(String, String, u16)> {
     let data = crate::load_settings_data(install).ok()?;
-    if data.pointer("/apiConnection/enabled").and_then(Value::as_bool) == Some(false) { return None; }
-    if !crate::api_credential_path(install).ok()?.is_file() { return None; }
+    if data
+        .pointer("/apiConnection/enabled")
+        .and_then(Value::as_bool)
+        == Some(false)
+    {
+        return None;
+    }
+    if !crate::api_credential_path(install).ok()?.is_file() {
+        return None;
+    }
     let key = crate::read_saved_api_key_at(install).ok()?;
-    let ip = crate::normalize_api_ip(data.pointer("/apiConnection/ip").and_then(Value::as_str)).ok()?;
-    let port = data.pointer("/apiConnection/port").and_then(Value::as_u64)
-        .and_then(|port| u16::try_from(port).ok()).filter(|port| *port > 0).unwrap_or(31009);
+    let ip =
+        crate::normalize_api_ip(data.pointer("/apiConnection/ip").and_then(Value::as_str)).ok()?;
+    let port = data
+        .pointer("/apiConnection/port")
+        .and_then(Value::as_u64)
+        .and_then(|port| u16::try_from(port).ok())
+        .filter(|port| *port > 0)
+        .unwrap_or(31009);
     Some((key, ip, port))
 }
 
@@ -419,205 +772,388 @@ pub struct RefreshSummary {
 
 /// Refreshes discovery and metadata and publishes one complete cache snapshot.
 /// CSS is rebuilt separately by callers; this function never touches custom.css.
-pub(crate) fn refresh_cache_at(settings_root: &Path, install: &Path, fetcher: &(dyn Fetcher + Sync)) -> Result<RefreshSummary, String> {
-    let _serialization = REFRESH_LOCK.lock().map_err(|_| "The Web Embeds refresh lock is unavailable.")?;
+pub(crate) fn refresh_cache_at(
+    settings_root: &Path,
+    install: &Path,
+    fetcher: &(dyn Fetcher + Sync),
+) -> Result<RefreshSummary, String> {
+    let _serialization = REFRESH_LOCK
+        .lock()
+        .map_err(|_| "The Web Embeds refresh lock is unavailable.")?;
     let settings = read_settings_at(settings_root)?;
-    let provider = provider_settings(&settings, PROVIDER_GITHUB_ISSUES);
+    let access = api_access(install);
+    let allow_custom = access.is_some() && provider_enabled(&settings, PROVIDER_CUSTOM);
     let mut cache = load_cache(settings_root);
     let at = now();
-    let mut summary = RefreshSummary { discovered: 0, matched: 0, fetched: 0, reused: 0, failed: 0, discovery_error: None };
+    let mut summary = RefreshSummary {
+        discovered: 0,
+        matched: 0,
+        fetched: 0,
+        reused: 0,
+        failed: 0,
+        discovery_error: None,
+    };
 
-    if !provider.enabled {
+    if !PROVIDER_IDS
+        .iter()
+        .any(|id| provider_enabled(&settings, id) && (*id != PROVIDER_CUSTOM || allow_custom))
+    {
         save_cache(settings_root, &cache)?;
         return Ok(summary);
     }
 
     // Discovery requires the enabled saved Anytype key. Without it the previous
     // discovery keeps rendering and refreshing, exactly as the brief allows.
-    match api_access(install) {
-        Some((key, ip, port)) => {
-            match discover_bookmark_urls(&key, &ip, port) {
-                Ok(urls) => {
-                    summary.discovered = urls.len();
-                    cache.discovery = DiscoveryCache { at, urls };
-                }
-                Err(error) => {
-                    summary.discovery_error = Some(error.clone());
-                    push_log(&mut cache, "warning", format!("Web Embeds bookmark discovery failed; keeping the previous URL list. {error}"));
-                }
+    match access {
+        Some((key, ip, port)) => match discover_bookmark_urls(&key, &ip, port) {
+            Ok(urls) => {
+                summary.discovered = urls.len();
+                cache.discovery = DiscoveryCache { at, urls };
             }
-        }
+            Err(error) => {
+                summary.discovery_error = Some(error.clone());
+                push_log(&mut cache, "warning", format!("Web Embeds bookmark discovery failed; keeping the previous URL list. {error}"));
+            }
+        },
         None => {
             summary.discovery_error = None;
         }
     }
 
-    let grouped = matched_variants(&cache.discovery.urls);
-    summary.matched = grouped.len();
-    let stale: Vec<(String, IssueMatch)> = grouped.iter()
-        .filter(|(canonical, _)| cache.issues.get(*canonical).is_none_or(|entry| {
-            // Entries validated without the hover layout cannot serve a
-            // hover-enabled configuration; fetch them again with full data.
-            !entry_is_fresh(entry, at) || (provider.hover_popup && !entry.hover)
-        }))
-        .map(|(canonical, (matched, _))| (canonical.clone(), matched.clone()))
-        .collect();
-    summary.reused = grouped.len() - stale.len();
-
-    // Fetch stale issues in bounded parallel chunks. Once GitHub rate-limits one
-    // request the rest of the batch is skipped instead of burning the quota.
-    let rate_limited = AtomicBool::new(false);
-    for chunk in stale.chunks(FETCH_CONCURRENCY) {
-        if rate_limited.load(Ordering::Acquire) { break; }
-        let results: Vec<(String, Result<Value, FetchFailure>)> = std::thread::scope(|scope| {
-            let mut handles = Vec::new();
-            for (canonical, matched) in chunk {
-                if rate_limited.load(Ordering::Acquire) { break; }
-                let limited = &rate_limited;
-                handles.push((canonical, scope.spawn(move || {
-                    if limited.load(Ordering::Acquire) {
-                        return Err(FetchFailure::RateLimited);
-                    }
-                    let result = fetcher.issue(&matched.owner, &matched.repo, matched.number);
-                    if matches!(result, Err(FetchFailure::RateLimited)) {
-                        limited.store(true, Ordering::Release);
-                    }
-                    result
-                })));
-            }
-            handles.into_iter().map(|(canonical, handle)| {
-                let result = handle.join().unwrap_or_else(|_| Err(FetchFailure::Transient("the metadata task stopped unexpectedly".into())));
-                (canonical.clone(), result)
-            }).collect()
-        });
-        for (canonical, result) in results {
-            let previous = cache.issues.get(&canonical);
-            let previous_reason = previous.filter(|entry| !entry.ok).and_then(|entry| entry.reason.clone());
-            match result {
-                Ok(value) => {
-                    let matched = &grouped[&canonical].0;
-                    match github::validate_issue(&value, matched, provider.hover_popup) {
-                        Ok(issue) => {
-                            summary.fetched += 1;
-                            cache.issues.insert(canonical.clone(), IssueEntry { at, ok: true, hover: provider.hover_popup, issue: Some(issue), reason: None, kind: None });
-                        }
-                        Err(reason) => {
-                            summary.failed += 1;
-                            let message = format!("the issue metadata is incomplete: {reason}");
-                            if previous_reason.as_deref() != Some(message.as_str()) {
-                                push_log(&mut cache, "warning", format!("Web Embeds keeps the standard bookmark for {canonical}: {message}"));
-                            }
-                            cache.issues.insert(canonical.clone(), IssueEntry { at, ok: false, hover: provider.hover_popup, issue: None, reason: Some(message), kind: Some("transient".into()) });
-                        }
-                    }
-                }
-                Err(failure) => {
-                    summary.failed += 1;
-                    let kind = match &failure {
-                        FetchFailure::RateLimited => "rateLimited",
-                        FetchFailure::NotFound => "notFound",
-                        FetchFailure::Transient(_) => "transient",
-                    };
-                    let message = failure.describe();
-                    if previous_reason.as_deref() != Some(message.as_str()) {
-                        push_log(&mut cache, "warning", format!("Web Embeds keeps the standard bookmark for {canonical}: {message}"));
-                    }
-                    cache.issues.insert(canonical.clone(), IssueEntry { at, ok: false, hover: provider.hover_popup, issue: None, reason: Some(message), kind: Some(kind.into()) });
-                }
-            }
-        }
-    }
-
-    // Avatars are required by the hover layout when assignees exist. They are
-    // cached for a day and do not count against the API rate limit.
-    if provider.hover_popup {
-        let mut wanted: Vec<String> = cache.issues.values()
-            .filter(|entry| entry.ok)
-            .flat_map(|entry| entry.issue.iter().flat_map(|issue| issue.assignees.iter().map(|assignee| assignee.avatar_url.clone())))
-            .collect();
-        wanted.sort();
-        wanted.dedup();
-        for url in wanted {
-            if cache.avatars.len() >= MAX_AVATAR_CACHE && !cache.avatars.contains_key(&url) { break; }
-            let fresh = cache.avatars.get(&url).is_some_and(|entry| {
-                !entry.failed && entry.data.is_some() && at >= entry.at && at - entry.at < AVATAR_TTL_SECS
-            });
-            if fresh { continue; }
-            match fetcher.avatar(&url) {
-                Ok((mime, bytes)) => {
-                    use base64::Engine;
-                    cache.avatars.insert(url, AvatarEntry {
-                        at,
-                        mime: Some(mime),
-                        data: Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
-                        failed: false,
-                    });
-                }
-                Err(error) => {
-                    cache.avatars.insert(url.clone(), AvatarEntry { at, mime: None, data: None, failed: true });
-                    push_log(&mut cache, "warning", format!("Web Embeds could not load an assignee avatar: {error}"));
-                }
-            }
-        }
-        // Evict unreferenced avatars beyond the cache bound.
-        let referenced: std::collections::BTreeSet<String> = cache.issues.values()
-            .filter(|entry| entry.ok)
-            .flat_map(|entry| entry.issue.iter().flat_map(|issue| issue.assignees.iter().map(|assignee| assignee.avatar_url.clone())))
-            .collect();
-        cache.avatars.retain(|url, _| referenced.contains(url));
-    }
-
-    // Entries outside the active discovery can never render — grouped derives
-    // from the cached URL list, which survives key loss and failed discovery —
-    // so pruning them only bounds cache growth without losing reusable data.
-    cache.issues.retain(|canonical, _| grouped.contains_key(canonical));
-
+    let grouped = matched_variants(&cache.discovery.urls, &settings, allow_custom);
+    refresh_groups(&mut cache, &grouped, &settings, fetcher, at, &mut summary);
     save_cache(settings_root, &cache)?;
     Ok(summary)
 }
 
-// ---------- CSS rendering for compiles ----------
-
-fn avatar_data_uris(cache: &Cache, issue: &NormalizedIssue) -> BTreeMap<String, String> {
-    let mut map = BTreeMap::new();
-    for assignee in &issue.assignees {
-        if let Some(entry) = cache.avatars.get(&assignee.avatar_url) {
-            if !entry.failed {
-                if let (Some(mime), Some(data)) = (&entry.mime, &entry.data) {
-                    map.insert(assignee.avatar_url.clone(), format!("data:{mime};base64,{data}"));
-                }
-            }
-        }
-    }
-    map
+fn options<'a>(settings: &'a Value, id: &str) -> &'a Value {
+    &provider_row(settings, id).unwrap_or(&Value::Null)["options"]
 }
 
-/// Pure rendering input assembled from the published cache. Missing or corrupt
-/// caches produce no embeds rather than failing the whole stylesheet.
-pub(crate) fn render_cached_css(settings_directory: &Path) -> String {
-    let Some(settings_root) = settings_directory.parent() else { return String::new() };
-    let Ok(settings) = read_settings_at(settings_root) else { return String::new() };
-    let provider = provider_settings(&settings, PROVIDER_GITHUB_ISSUES);
-    if !provider.enabled { return String::new(); }
-    let cache = load_cache(settings_root);
-    let grouped = matched_variants(&cache.discovery.urls);
-    let mut entries = Vec::new();
-    for (canonical, (_, variants)) in &grouped {
-        let Some(entry) = cache.issues.get(canonical) else { continue };
-        if !entry.ok { continue; }
-        // A hover-enabled layout must never render from data validated without
-        // the hover requirements; the next refresh restores the embed.
-        if provider.hover_popup && !entry.hover { continue; }
-        let Some(issue) = &entry.issue else { continue };
-        if entries.len() >= crate::web_embeds_css::MAX_EMBEDS { break; }
-        entries.push(crate::web_embeds_css::EmbedEntry {
-            urls: variants.clone(),
-            issue: issue.clone(),
-            avatars: if provider.hover_popup { avatar_data_uris(&cache, issue) } else { BTreeMap::new() },
-            hover: provider.hover_popup,
-        });
+fn refresh_groups(
+    cache: &mut Cache,
+    grouped: &Groups,
+    settings: &Value,
+    fetcher: &dyn Fetcher,
+    at: u64,
+    summary: &mut RefreshSummary,
+) {
+    summary.matched = grouped.len();
+    cache.entries.retain(|key, _| grouped.contains_key(key));
+    cache
+        .backoff
+        .retain(|_, until| *until > at && *until <= at + RATE_LIMIT_TTL_SECS);
+    let mut stale = Vec::new();
+    for (key, (target, _)) in grouped {
+        let id = target.identity().0;
+        if cache.entries.get(key).is_some_and(|entry| {
+            entry.provider == id
+                && entry.config == options(settings, id).to_string()
+                && entry_is_fresh(entry, at)
+        }) {
+            summary.reused += 1;
+        } else {
+            stale.push((key, target));
+        }
     }
-    crate::web_embeds_css::render(&entries).unwrap_or_default()
+    // A site may throttle all its URLs. Share that deadline across refreshes
+    // and GitHub endpoints, without blocking requests for unrelated sites.
+    stale.sort_by_key(|(_, target)| matches!(target, Target::Custom(_)));
+    // Bound a single refresh even when thousands of sites are slow or offline.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
+    for chunk in stale.chunks(FETCH_CONCURRENCY) {
+        if std::time::Instant::now() >= deadline {
+            push_log(cache,"warning","Web Embeds reached the refresh time limit. Remaining bookmarks will retry on the next refresh.".into());
+            break;
+        }
+        let results = std::thread::scope(|scope| {
+            let mut workers = Vec::new();
+            for &(key, target) in chunk {
+                if cache.backoff.contains_key(&target.quota()) {
+                    continue;
+                }
+                let opts = options(settings, target.identity().0);
+                workers.push((
+                    key,
+                    target,
+                    opts,
+                    scope.spawn(move || target.fetch(fetcher, opts)),
+                ));
+            }
+            workers
+                .into_iter()
+                .map(|(key, target, opts, worker)| {
+                    let result = worker.join().unwrap_or_else(|_| {
+                        Err(FetchFailure::Transient("metadata task failed".into()))
+                    });
+                    (key, target, opts, result)
+                })
+                .collect::<Vec<_>>()
+        });
+        for (key, target, opts, result) in results {
+            let id = target.identity().0;
+            let mut entry = MetadataEntry {
+                at,
+                ok: result.is_ok(),
+                provider: id.into(),
+                config: opts.to_string(),
+                payload: None,
+                reason: None,
+                kind: None,
+            };
+            match result {
+                Ok(payload) => {
+                    summary.fetched += 1;
+                    entry.payload = Some(payload);
+                }
+                Err(failure) => {
+                    summary.failed += 1;
+                    let kind = match &failure {
+                        FetchFailure::RateLimited => {
+                            cache
+                                .backoff
+                                .insert(target.quota(), at + RATE_LIMIT_TTL_SECS);
+                            "rateLimited"
+                        }
+                        FetchFailure::NotFound => "notFound",
+                        FetchFailure::Transient(_) => "transient",
+                    };
+                    let reason = failure.describe();
+                    if cache.entries.get(key).and_then(|e| e.reason.as_ref()) != Some(&reason) {
+                        let label = if id == PROVIDER_CUSTOM {
+                            target.quota()
+                        } else {
+                            key.clone()
+                        };
+                        push_log(
+                            cache,
+                            "warning",
+                            format!("Web Embeds keeps the standard bookmark for {label}: {reason}"),
+                        );
+                    }
+                    entry.reason = Some(reason);
+                    entry.kind = Some(kind.into());
+                }
+            }
+            cache.entries.insert(key.clone(), entry);
+        }
+    }
+    let wanted: std::collections::BTreeSet<String> = cache
+        .entries
+        .values()
+        .filter_map(|e| e.payload.as_ref())
+        .flat_map(EmbedPayload::images)
+        .map(String::from)
+        .collect();
+    cache.avatars.retain(|url, _| wanted.contains(url));
+    let mut bytes = cache
+        .avatars
+        .values()
+        .filter_map(|e| e.data.as_ref())
+        .map(String::len)
+        .sum::<usize>();
+    // Reserve time for images even when metadata discovery exhausted its budget.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    for url in wanted {
+        if std::time::Instant::now() >= deadline {
+            push_log(
+                cache,
+                "warning",
+                "Web Embeds deferred remaining images until the next refresh.".into(),
+            );
+            break;
+        }
+        if cache.avatars.get(&url).is_some_and(|e| {
+            at >= e.at
+                && at - e.at
+                    < if e.failed {
+                        FAILURE_TTL_SECS
+                    } else {
+                        AVATAR_TTL_SECS
+                    }
+        }) {
+            continue;
+        }
+        let previous_bytes = cache
+            .avatars
+            .get(&url)
+            .and_then(|image| image.data.as_ref())
+            .map_or(0, String::len);
+        if cache.avatars.len() >= MAX_AVATAR_CACHE && !cache.avatars.contains_key(&url)
+            || bytes.saturating_sub(previous_bytes) >= 12 * 1024 * 1024
+        {
+            push_log(cache,"warning","Web Embeds reached the image cache limit. Remaining cards keep their standard bookmarks.".into());
+            continue;
+        }
+        bytes = bytes.saturating_sub(previous_bytes);
+        let mut entry = AvatarEntry {
+            at,
+            mime: None,
+            data: None,
+            failed: true,
+        };
+        match fetcher.image(&url) {
+            Ok((mime, body)) => {
+                use base64::Engine;
+                let data = base64::engine::general_purpose::STANDARD.encode(body);
+                bytes += data.len();
+                entry = AvatarEntry {
+                    at,
+                    mime: Some(mime),
+                    data: Some(data),
+                    failed: false,
+                };
+            }
+            Err(reason) => push_log(
+                cache,
+                "warning",
+                format!("Web Embeds keeps the standard bookmark because an image failed: {reason}"),
+            ),
+        }
+        cache.avatars.insert(url, entry);
+    }
+}
+
+impl EmbedPayload {
+    fn images(&self) -> Vec<&str> {
+        match self {
+            Self::Issue(v) => v.assignees.iter().map(|a| a.avatar_url.as_str()).collect(),
+            Self::PullRequest(v) => v.assignees.iter().map(|a| a.avatar_url.as_str()).collect(),
+            Self::Commit(_) => vec![],
+            Self::Repository(v) => vec![&v.owner_avatar_url],
+            Self::YouTube(v) => vec![&v.thumbnail_url],
+            Self::SocialPost(v) => std::iter::once(&v.avatar_url)
+                .chain(&v.attachments)
+                .map(String::as_str)
+                .collect(),
+            Self::Custom(v) => v
+                .author_avatar_url
+                .iter()
+                .chain(&v.attachments)
+                .map(String::as_str)
+                .collect(),
+        }
+    }
+
+    fn render(
+        &self,
+        cache: &Cache,
+        urls: Vec<String>,
+        opts: &Value,
+        data: &Value,
+    ) -> Option<String> {
+        let mut images = BTreeMap::new();
+        for url in self.images() {
+            let image = cache.avatars.get(url)?;
+            let uri = format!(
+                "data:{};base64,{}",
+                image.mime.as_ref()?,
+                image.data.as_ref()?
+            );
+            crate::css::validate_banner_image(&uri).ok()?;
+            images.insert(url.to_string(), uri);
+        }
+        let mut batch = css::EmbedBatch {
+            font_family: data
+                .pointer("/settings/fontFamily")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .into(),
+            reduced_motion: data.pointer("/settings/reducedMotion") == Some(&Value::Bool(true)),
+            ..Default::default()
+        };
+        let hover = opts["hoverPopup"] == true;
+        match self {
+            Self::Issue(issue) => batch.issues.push(css::EmbedEntry {
+                urls,
+                issue: issue.clone(),
+                avatars: images,
+                hover,
+            }),
+            Self::Commit(commit) => batch.commits.push(css::CommitEmbedEntry {
+                urls,
+                commit: commit.clone(),
+            }),
+            Self::PullRequest(pull) => batch.pulls.push(css::PullEmbedEntry {
+                urls,
+                pull: pull.clone(),
+                avatars: images,
+                hover,
+            }),
+            Self::Repository(repository) => batch.repositories.push(css::RepositoryEmbedEntry {
+                urls,
+                repository: repository.clone(),
+                owner_avatar: images.remove(&repository.owner_avatar_url),
+            }),
+            Self::YouTube(video) => batch.videos.push(css::YouTubeEmbedEntry {
+                urls,
+                video: video.clone(),
+                thumbnail: images.remove(&video.thumbnail_url),
+                simplified: opts["showCounts"] != true,
+            }),
+            Self::SocialPost(post) => batch.posts.push(css::SocialEmbedEntry {
+                urls,
+                post: post.clone(),
+                avatar: images.get(&post.avatar_url).cloned(),
+                attachments: images,
+            }),
+            Self::Custom(embed) => batch.customs.push(css::CustomEmbedEntry {
+                urls,
+                embed: embed.clone(),
+                author_avatar: embed
+                    .author_avatar_url
+                    .as_ref()
+                    .and_then(|u| images.get(u).cloned()),
+                attachments: images,
+            }),
+        }
+        css::render_batch(&batch).ok()
+    }
+}
+
+pub(crate) fn render_cached_css(settings_directory: &Path, install: &Path, data: &Value) -> String {
+    let Some(root) = settings_directory.parent() else {
+        return String::new();
+    };
+    let Ok(settings) = read_settings_at(root) else {
+        return String::new();
+    };
+    let cache = load_cache(root);
+    let allow_custom = provider_enabled(&settings, PROVIDER_CUSTOM)
+        && data.pointer("/apiConnection/enabled") != Some(&Value::Bool(false))
+        && cache
+            .entries
+            .values()
+            .any(|e| e.provider == PROVIDER_CUSTOM)
+        && api_access(install).is_some();
+    let mut output = String::new();
+    let mut count = 0;
+    for (key, (target, urls)) in matched_variants(&cache.discovery.urls, &settings, allow_custom) {
+        let Some(entry) = cache.entries.get(&key) else {
+            continue;
+        };
+        let id = target.identity().0;
+        let opts = options(&settings, id);
+        if !entry.ok || entry.provider != id || entry.config != opts.to_string() {
+            continue;
+        }
+        let Some(card) = entry
+            .payload
+            .as_ref()
+            .and_then(|payload| payload.render(&cache, urls, opts, data))
+        else {
+            continue;
+        };
+        if output.len() + card.len() > 16 * 1024 * 1024 {
+            continue;
+        }
+        output.push_str(&card);
+        count += 1;
+        if count >= css::MAX_EMBEDS {
+            break;
+        }
+    }
+    output
 }
 
 // ---------- CSS rebuild ----------
@@ -632,29 +1168,39 @@ pub(crate) fn rebuild_custom_css(install: &Path) -> Result<(), String> {
 
 // ---------- Tauri commands ----------
 
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(work).await.map_err(|_| "The Web Embeds task stopped unexpectedly.")?
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|_| "The Web Embeds task stopped unexpectedly.")?
 }
 
 #[tauri::command]
 pub async fn web_embeds_status() -> Result<Value, String> {
     blocking(|| {
         let install = crate::resolve_install_directory(&crate::app_data_directory())?;
-        read_settings_at(&crate::settings_root_for_install(&install)?)
-    }).await
+        let mut settings = read_settings_at(&crate::settings_root_for_install(&install)?)?;
+        settings["apiAvailable"] = json!(api_access(&install).is_some());
+        Ok(settings)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn configure_web_embeds(settings: Value) -> Result<Value, String> {
     blocking(move || {
-        let _guard = crate::wait_save_guard("Wait for the current save before changing Web Embeds.")?;
+        let _guard =
+            crate::wait_save_guard("Wait for the current save before changing Web Embeds.")?;
         let install = crate::resolve_install_directory(&crate::app_data_directory())?;
         let root = crate::settings_root_for_install(&install)?;
         // Validate every known provider before anything is written.
         let Some(providers) = settings.get("providers").and_then(Value::as_array) else {
             return Err("The Web Embeds settings draft is invalid.".into());
         };
-        if providers.len() > 64 { return Err("The Web Embeds settings draft is unsupported.".into()); }
+        if providers.len() > 64 {
+            return Err("The Web Embeds settings draft is unsupported.".into());
+        }
         for provider in providers {
             if normalize_provider(provider).is_none() {
                 return Err("The Web Embeds settings draft contains an invalid provider.".into());
@@ -663,10 +1209,15 @@ pub async fn configure_web_embeds(settings: Value) -> Result<Value, String> {
         let normalized = read_settings_after_merge(&root, providers)?;
         write_settings_at(&root, &normalized)?;
         if let Err(error) = rebuild_custom_css(&install) {
-            return Err(format!("Web Embeds settings were saved, but custom.css could not be rebuilt: {error}"));
+            return Err(format!(
+                "Web Embeds settings were saved, but custom.css could not be rebuilt: {error}"
+            ));
         }
-        Ok(normalized)
-    }).await
+        let mut status = normalized;
+        status["apiAvailable"] = json!(api_access(&install).is_some());
+        Ok(status)
+    })
+    .await
 }
 
 fn read_settings_after_merge(settings_root: &Path, providers: &[Value]) -> Result<Value, String> {
@@ -676,7 +1227,9 @@ fn read_settings_after_merge(settings_root: &Path, providers: &[Value]) -> Resul
     for provider in providers {
         if let Some(normalized) = normalize_provider(provider) {
             let id = normalized["id"].as_str().unwrap_or_default().to_string();
-            if seen.insert(id) { merged.push(normalized); }
+            if seen.insert(id) {
+                merged.push(normalized);
+            }
         }
     }
     // Preserve providers the running version does not know yet.
@@ -689,7 +1242,13 @@ fn read_settings_after_merge(settings_root: &Path, providers: &[Value]) -> Resul
             }
         }
     }
-    merged.sort_by_key(|provider| if provider["id"] == PROVIDER_GITHUB_ISSUES { 0 } else { 1 });
+    merged.sort_by_key(|provider| {
+        if provider["id"] == PROVIDER_GITHUB_ISSUES {
+            0
+        } else {
+            1
+        }
+    });
     Ok(json!({"formatVersion": FORMAT_VERSION, "providers": merged}))
 }
 
@@ -698,14 +1257,15 @@ pub async fn refresh_web_embeds() -> Result<Value, String> {
     blocking(|| {
         let install = crate::resolve_install_directory(&crate::app_data_directory())?;
         let root = crate::settings_root_for_install(&install)?;
-        let fetcher = GithubFetcher;
+        let fetcher = PublicFetcher;
         // Network fetching must not hold the save lock: it can take minutes
         // and settings saves have to stay responsive. Only the final CSS
         // rebuild, which is local and fast, serializes with saves.
         let summary = refresh_cache_at(&root, &install, &fetcher)?;
-        let css_error = crate::wait_save_guard("Wait for the current save before refreshing Web Embeds.")
-            .and_then(|_guard| rebuild_custom_css(&install))
-            .err();
+        let css_error =
+            crate::wait_save_guard("Wait for the current save before refreshing Web Embeds.")
+                .and_then(|_guard| rebuild_custom_css(&install))
+                .err();
         Ok(json!({
             "discovered": summary.discovered,
             "matched": summary.matched,
@@ -715,7 +1275,8 @@ pub async fn refresh_web_embeds() -> Result<Value, String> {
             "discoveryError": summary.discovery_error,
             "cssError": css_error,
         }))
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -724,13 +1285,18 @@ pub async fn web_embeds_log() -> Result<Value, String> {
         let install = crate::resolve_install_directory(&crate::app_data_directory())?;
         let root = crate::settings_root_for_install(&install)?;
         let cache = load_cache(&root);
-        Ok(json!(cache.log.iter().map(|row| json!({
-            "id": row.id,
-            "at": row.at,
-            "level": row.level,
-            "message": row.message,
-        })).collect::<Vec<_>>()))
-    }).await
+        Ok(json!(cache
+            .log
+            .iter()
+            .map(|row| json!({
+                "id": row.id,
+                "at": row.at,
+                "level": row.level,
+                "message": row.message,
+            }))
+            .collect::<Vec<_>>()))
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -739,8 +1305,11 @@ mod tests {
     use serde_json::json;
 
     fn fixture(name: &str) -> PathBuf {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
-            .join(".test-run").join(format!("web-embeds-{name}-{}", std::process::id()));
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join(".test-run")
+            .join(format!("web-embeds-{name}-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         root
     }
@@ -774,11 +1343,27 @@ mod tests {
     }
 
     impl Fetcher for FakeFetcher {
-        fn issue(&self, _owner: &str, _repo: &str, number: u64) -> Result<Value, FetchFailure> {
+        fn get(
+            &self,
+            url: &str,
+            _accept: &str,
+            _cap: usize,
+        ) -> Result<PublicHttpResponse, FetchFailure> {
+            let number = url.rsplit('/').next().unwrap().parse().unwrap();
             self.calls.lock().unwrap().push(number);
-            self.issues.get(&number).cloned().unwrap_or(Err(FetchFailure::NotFound))
+            let value = self
+                .issues
+                .get(&number)
+                .cloned()
+                .unwrap_or(Err(FetchFailure::NotFound))?;
+            Ok(PublicHttpResponse {
+                status: 200,
+                body: serde_json::to_vec(&value).unwrap(),
+                headers: Default::default(),
+                effective_url: url.into(),
+            })
         }
-        fn avatar(&self, _url: &str) -> Result<(String, Vec<u8>), String> {
+        fn image(&self, _url: &str) -> Result<(String, Vec<u8>), String> {
             Err("no avatars in fixtures".into())
         }
     }
@@ -788,7 +1373,11 @@ mod tests {
         fs::create_dir_all(install.join("blob")).unwrap();
         let mut data = json!({"installDirectory": install});
         crate::apply_settings(&mut data, &install, &crate::SettingsDraft::default());
-        fs::write(install.join("blob/data.json"), serde_json::to_vec(&data).unwrap()).unwrap();
+        fs::write(
+            install.join("blob/data.json"),
+            serde_json::to_vec(&data).unwrap(),
+        )
+        .unwrap();
         install
     }
 
@@ -796,16 +1385,25 @@ mod tests {
     fn settings_normalize_defaults_and_merge_unknown_providers() {
         let root = fixture("settings");
         let settings = read_settings_at(&root).unwrap();
-        let provider = provider_settings(&settings, PROVIDER_GITHUB_ISSUES);
-        assert!(provider.enabled && provider.hover_popup);
-        write_settings_at(&root, &json!({"formatVersion":1,"providers":[
-            {"id":"github-issues","enabled":false,"options":{"hoverPopup":false}},
-            {"id":"future-provider","enabled":true,"options":{"future":true}}
-        ]})).unwrap();
+        let provider = provider_row(&settings, PROVIDER_GITHUB_ISSUES).unwrap();
+        assert!(provider["enabled"] == true && provider["options"]["hoverPopup"] == true);
+        write_settings_at(
+            &root,
+            &json!({"formatVersion":1,"providers":[
+                {"id":"github-issues","enabled":false,"options":{"hoverPopup":false}},
+                {"id":"future-provider","enabled":true,"options":{"future":true}}
+            ]}),
+        )
+        .unwrap();
         let settings = read_settings_at(&root).unwrap();
-        let provider = provider_settings(&settings, PROVIDER_GITHUB_ISSUES);
-        assert!(!provider.enabled && !provider.hover_popup);
-        let future = settings["providers"].as_array().unwrap().iter().find(|row| row["id"] == "future-provider").unwrap();
+        let provider = provider_row(&settings, PROVIDER_GITHUB_ISSUES).unwrap();
+        assert!(provider["enabled"] == false && provider["options"]["hoverPopup"] == false);
+        let future = settings["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == "future-provider")
+            .unwrap();
         assert_eq!(future["options"]["future"], json!(true));
     }
 
@@ -820,10 +1418,27 @@ mod tests {
             discovery: DiscoveryCache {
                 at: 1,
                 urls: vec![
-                    DiscoveredUrl { url: "https://github.com/anyproto/anytype-ts/issues/123".into(), object_id: "a".into(), space_id: "s".into() },
-                    DiscoveredUrl { url: "https://github.com/anyproto/anytype-ts/issues/123#issuecomment-1".into(), object_id: "b".into(), space_id: "s".into() },
-                    DiscoveredUrl { url: "https://github.com/anyproto/anytype-ts/issues/404".into(), object_id: "c".into(), space_id: "s".into() },
-                    DiscoveredUrl { url: "https://example.com/not-github".into(), object_id: "d".into(), space_id: "s".into() },
+                    DiscoveredUrl {
+                        url: "https://github.com/anyproto/anytype-ts/issues/123".into(),
+                        object_id: "a".into(),
+                        space_id: "s".into(),
+                    },
+                    DiscoveredUrl {
+                        url: "https://github.com/anyproto/anytype-ts/issues/123#issuecomment-1"
+                            .into(),
+                        object_id: "b".into(),
+                        space_id: "s".into(),
+                    },
+                    DiscoveredUrl {
+                        url: "https://github.com/anyproto/anytype-ts/issues/404".into(),
+                        object_id: "c".into(),
+                        space_id: "s".into(),
+                    },
+                    DiscoveredUrl {
+                        url: "https://example.com/not-github".into(),
+                        object_id: "d".into(),
+                        space_id: "s".into(),
+                    },
                 ],
             },
             ..Cache::default()
@@ -838,9 +1453,12 @@ mod tests {
         assert_eq!(summary.fetched, 1);
         assert_eq!(summary.failed, 1);
         let cache = load_cache(&root);
-        assert!(cache.issues["https://github.com/anyproto/anytype-ts/issues/123"].ok);
-        assert!(!cache.issues["https://github.com/anyproto/anytype-ts/issues/404"].ok);
-        assert!(cache.log.iter().any(|row| row.message.contains("issues/404")));
+        assert!(cache.entries["https://github.com/anyproto/anytype-ts/issues/123"].ok);
+        assert!(!cache.entries["https://github.com/anyproto/anytype-ts/issues/404"].ok);
+        assert!(cache
+            .log
+            .iter()
+            .any(|row| row.message.contains("issues/404")));
         // A second refresh within the TTL reuses the cache without new fetches.
         let calls = fetcher.calls.lock().unwrap().len();
         let summary = refresh_cache_at(&root, &install, &fetcher).unwrap();
@@ -856,37 +1474,226 @@ mod tests {
             discovery: DiscoveryCache {
                 at: 1,
                 urls: vec![
-                    DiscoveredUrl { url: "https://github.com/anyproto/anytype-ts/issues/123".into(), object_id: "a".into(), space_id: "s".into() },
-                    DiscoveredUrl { url: "https://github.com/anyproto/anytype-ts/issues/123#issuecomment-1".into(), object_id: "b".into(), space_id: "s".into() },
+                    DiscoveredUrl {
+                        url: "https://github.com/anyproto/anytype-ts/issues/123".into(),
+                        object_id: "a".into(),
+                        space_id: "s".into(),
+                    },
+                    DiscoveredUrl {
+                        url: "https://github.com/anyproto/anytype-ts/issues/123#issuecomment-1"
+                            .into(),
+                        object_id: "b".into(),
+                        space_id: "s".into(),
+                    },
                 ],
             },
             ..Cache::default()
         };
         save_cache(&root, &discovery).unwrap();
         let mut cache = load_cache(&root);
-        let issue = github::validate_issue(&complete_issue_json(123), &github::match_issue_url("https://github.com/anyproto/anytype-ts/issues/123").unwrap(), true).unwrap();
-        cache.issues.insert("https://github.com/anyproto/anytype-ts/issues/123".into(), IssueEntry {
-            at: 1, ok: true, hover: true, issue: Some(issue), reason: None, kind: None,
-        });
+        let issue = github::validate_issue(
+            &complete_issue_json(123),
+            &github::match_issue_url("https://github.com/anyproto/anytype-ts/issues/123").unwrap(),
+            true,
+        )
+        .unwrap();
+        cache.entries.insert(
+            "https://github.com/anyproto/anytype-ts/issues/123".into(),
+            MetadataEntry {
+                at: 1,
+                ok: true,
+                provider: PROVIDER_GITHUB_ISSUES.into(),
+                config: json!({"hoverPopup":true}).to_string(),
+                payload: Some(EmbedPayload::Issue(issue)),
+                reason: None,
+                kind: None,
+            },
+        );
         save_cache(&root, &cache).unwrap();
         let settings_dir = root.join("Settings");
         fs::create_dir_all(&settings_dir).unwrap();
-        let css = render_cached_css(&settings_dir);
+        let css = render_cached_css(&settings_dir, &root, &json!({}));
         assert!(css.contains("GitHub"));
         assert!(css.contains("data:image/svg+xml;base64,"));
         // The comment variant must appear in an attribute selector.
-        assert!(css.contains("#issuecomment-1"), "the comment URL variant must be targeted too");
+        assert!(
+            css.contains("#issuecomment-1"),
+            "the comment URL variant must be targeted too"
+        );
         // Disabling the provider removes all generated CSS.
         write_settings_at(&root, &json!({"formatVersion":1,"providers":[{"id":"github-issues","enabled":false,"options":{"hoverPopup":true}}]})).unwrap();
-        assert!(render_cached_css(&settings_dir).is_empty());
+        assert!(render_cached_css(&settings_dir, &root, &json!({})).is_empty());
+    }
+
+    #[test]
+    #[ignore = "optional public network check, never contacts Anytype"]
+    fn public_provider_smoke() {
+        for url in [
+            "https://github.com/anyproto/anytype-ts",
+            "https://github.com/anyproto/anytype-ts/issues/2449",
+            "https://github.com/anyproto/anytype-ts/pull/2453",
+            "https://github.com/octocat/Hello-World/commit/7fd1a60b01f91b314f59955a4e4d4e80d8edf11d",
+            "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+            "https://bsky.app/profile/bsky.app/post/3jy32vyofqb2s",
+            "https://x.com/AnytypeLabs/status/1932826480825815068",
+        ] {
+            let target = Target::parse(url, false).unwrap();
+            let id = target.identity().0;
+            let provider = normalize_provider(&json!({"id":id})).unwrap();
+            let opts = &provider["options"];
+            match target.fetch(&PublicFetcher, opts) {
+                Ok(payload) => {
+                    for image in payload.images() {
+                        if let Err(error) = PublicFetcher.image(image) {
+                            println!("{id} image failed: {error}");
+                        }
+                    }
+                    println!("{id} metadata validated");
+                }
+                Err(error) => println!("{id} native fallback: {}",error.describe()),
+            }
+        }
+    }
+
+    struct PublicFixtures;
+    const SHA: &str = "1234567890abcdef1234567890abcdef12345678";
+    impl Fetcher for PublicFixtures {
+        fn get(
+            &self,
+            url: &str,
+            _accept: &str,
+            _cap: usize,
+        ) -> Result<PublicHttpResponse, FetchFailure> {
+            let mut headers = BTreeMap::new();
+            let body = if url.contains("contributors?") {
+                headers.insert("link".into(),vec!["<https://api.github.com/repositories/1/contributors?per_page=1&page=17>; rel=\"last\"".into()]);
+                json!([{"login":"ada"}])
+            } else if url.ends_with("/repos/team/project") {
+                json!({"full_name":"team/project","name":"project","owner":{"login":"team","avatar_url":"https://avatars.githubusercontent.com/u/42"},"description":"Demo","stargazers_count":70,"watchers_count":70,"subscribers_count":4})
+            } else if url.ends_with("/pulls/7") {
+                json!({"number":7,"html_url":"https://github.com/team/project/pull/7","title":"Ship it","state":"open","merged":false,"draft":false,"user":{"login":"ada"},"created_at":"2026-01-04T10:30:00Z","head":{"sha":SHA,"ref":"topic"},"base":{"ref":"main"},"additions":20,"deletions":3,"review_comments":0,"body":"Details"})
+            } else if url.contains("/check-runs?") {
+                json!({"total_count":1,"check_runs":[{"status":"completed","conclusion":"success"}]})
+            } else if url.contains("/status?") {
+                json!({"total_count":1,"statuses":[{"state":"pending"}]})
+            } else if url.ends_with("/branches-where-head") {
+                json!([{"name":"main"},{"name":"dev"}])
+            } else if url.ends_with(SHA) {
+                json!({"sha":SHA,"html_url":format!("https://github.com/team/project/commit/{SHA}"),"commit":{"message":"Subject\n\nBody","author":{"name":"Ada","date":"2026-01-04T10:30:00Z"}}})
+            } else if url.starts_with("https://example.com/") {
+                headers.insert("content-type".into(), vec!["text/html".into()]);
+                return Ok(PublicHttpResponse{status:200,body:br#"<script type="application/json" data-blobui-embed>{"version":1,"siteName":"Sample","title":"Field notes"}</script>"#.to_vec(),headers,effective_url:url.into()});
+            } else {
+                return Err(FetchFailure::RateLimited);
+            };
+            Ok(PublicHttpResponse {
+                status: 200,
+                body: serde_json::to_vec(&body).unwrap(),
+                headers,
+                effective_url: url.into(),
+            })
+        }
+        fn image(&self, _url: &str) -> Result<(String, Vec<u8>), String> {
+            Ok(("image/png".into(), b"\x89PNG\r\n\x1a\n".to_vec()))
+        }
+    }
+
+    #[test]
+    fn refresh_mixed_bookmarks_and_change_layout_without_leaking_old_cards() {
+        let root = fixture("mixed");
+        let install = write_install(&root);
+        let mut settings = read_settings_at(&root).unwrap();
+        settings["providers"][2]["options"]["hoverPopup"] = json!(false);
+        write_settings_at(&root, &settings).unwrap();
+        let urls = [
+            "https://github.com/team/project".into(),
+            format!("https://github.com/team/project/commit/{SHA}"),
+            "https://github.com/team/project/pull/7".into(),
+            "https://example.com/private?query=secret".into(),
+            "https://github.com/team/project/issues/42".into(),
+        ]
+        .into_iter()
+        .map(|url| DiscoveredUrl {
+            url,
+            ..Default::default()
+        })
+        .collect();
+        let cache = Cache {
+            version: CACHE_VERSION,
+            discovery: DiscoveryCache { at: 1, urls },
+            ..Default::default()
+        };
+        save_cache(&root, &cache).unwrap();
+        let result = refresh_cache_at(&root, &install, &PublicFixtures).unwrap();
+        assert_eq!((result.matched, result.fetched, result.failed), (4, 3, 1));
+        let cache = load_cache(&root);
+        assert!(cache.backoff.contains_key(github::API_HOST));
+        let payload = |url: &str| cache.entries[url].payload.as_ref().unwrap();
+        let EmbedPayload::Repository(repo) = payload("https://github.com/team/project") else {
+            panic!()
+        };
+        assert_eq!((repo.stars, repo.watchers, repo.contributors), (70, 4, 17));
+        let EmbedPayload::Commit(commit) =
+            payload(&format!("https://github.com/team/project/commit/{SHA}"))
+        else {
+            panic!()
+        };
+        assert_eq!(commit.branch, None);
+        let EmbedPayload::PullRequest(pull) = payload("https://github.com/team/project/pull/7")
+        else {
+            panic!()
+        };
+        assert_eq!((pull.checks.completed, pull.checks.total), (1, 2));
+        let render = || render_cached_css(&root.join("Settings"), &install, &json!({}));
+        let css = render();
+        assert!(css.contains("Ship it") && css.contains("Subject") && css.contains("Demo"));
+        assert!(!css.contains("secret"));
+        settings["providers"][2]["options"]["hoverPopup"] = json!(true);
+        write_settings_at(&root, &settings).unwrap();
+        assert!(!render().contains("Ship it"));
+        let custom = Target::parse("https://example.com/post", true).unwrap();
+        let opts = options(&settings, PROVIDER_CUSTOM);
+        let embed = custom.fetch(&PublicFixtures, opts).unwrap();
+        assert!(embed
+            .render(
+                &cache,
+                vec!["https://example.com/post".into()],
+                opts,
+                &json!({})
+            )
+            .unwrap()
+            .contains("Field notes"));
+    }
+
+    #[test]
+    fn unknown_or_partial_checks_never_appear_successful() {
+        for value in [
+            json!({"total_count":2,"check_runs":[]}),
+            json!({"total_count":1,"check_runs":[{"status":"completed"}]}),
+            json!({"total_count":1,"check_runs":[{"status":"invalid"}]}),
+        ] {
+            assert!(github::validate_check_runs(&value).is_err());
+        }
     }
 
     #[test]
     fn grouped_variants_keep_original_spellings() {
-        let grouped = matched_variants(&[
-            DiscoveredUrl { url: "https://github.com/Owner/Repo/issues/5".into(), object_id: "a".into(), space_id: "s".into() },
-            DiscoveredUrl { url: "https://github.com/owner/repo/issues/5/".into(), object_id: "b".into(), space_id: "s".into() },
-        ]);
+        let grouped = matched_variants(
+            &[
+                DiscoveredUrl {
+                    url: "https://github.com/Owner/Repo/issues/5".into(),
+                    object_id: "a".into(),
+                    space_id: "s".into(),
+                },
+                DiscoveredUrl {
+                    url: "https://github.com/owner/repo/issues/5/".into(),
+                    object_id: "b".into(),
+                    space_id: "s".into(),
+                },
+            ],
+            &json!({}),
+            false,
+        );
         assert_eq!(grouped.len(), 1);
         let (_, variants) = grouped.values().next().unwrap();
         assert_eq!(variants.len(), 2);

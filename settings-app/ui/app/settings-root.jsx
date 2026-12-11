@@ -26,7 +26,7 @@ import { Credits } from "../screens/credits.jsx";
 import { SettingsNavigation } from "../screens/settings-navigation.jsx";
 import { CodexPage } from "../screens/codex-page.jsx";
 import { BlobPagesIntegration } from "../screens/blob-pages.jsx";
-import { WebEmbedsIntegration } from "../screens/web-embeds.jsx";
+import { WebEmbedsGuide, WebEmbedsIntegration } from "../screens/web-embeds.jsx";
 import { createCalendarController } from "../calendar-controller.js";
 import { createSettingsView, pageTitles } from "../state/settings-view.js";
 import { startSettingsApp } from "../app.js";
@@ -128,7 +128,10 @@ function SettingsScreens() {
     <main className="main-content">
       <section className="page-content" aria-labelledby="page-title">
         <div className="settings-content">
-          <header className="page-heading"><h1 id="page-title" tabIndex="-1">{pageTitles[page]}</h1></header>
+          <header className="page-heading">
+            <h1 id="page-title" tabIndex="-1">{pageTitles[page]}</h1>
+            {page === "web-embeds" && <WebEmbedsGuide />}
+          </header>
           <div id="preferences-page" className="settings-page" hidden={page !== "preferences"}>
             <Preferences {...settingsProps} customThemes={customThemes} themeDirectory={themeDirectory} customThemeDisabled={customThemeDisabled}
               bannerControls={{ chooseLabel: bannerChooseLabel, disabled: bannerControlsDisabled, resetVisible: bannerResetVisible }}

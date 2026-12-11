@@ -1085,6 +1085,14 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   assert.equal(calls.filter(name => name === 'refresh_kanban_results').length, refreshCallsBeforeFailedRefresh + 1);
   assert.equal(status(), 'custom.css was rebuilt, but Kanban calculations could not be refreshed. Anytype API unavailable.');
   kanbanRefreshError = null;
+  const formulaPage = context.window.BlobUI.FormulaPage;
+  const beforeFormulaRebuild = calls.filter(name => name === 'refresh_web_embeds').length;
+  const originalRead = formulaPage.read;
+  formulaPage.read = () => ({ ...originalRead(), display: 'spacious' });
+  formulaPage.save = async () => {};
+  await rebuildListener();
+  assert.equal(calls.filter(name => name === 'refresh_web_embeds').length, beforeFormulaRebuild + 1,
+    'Rebuilding with a pending formula must also refresh Web Embeds.');
 
   context.testApp.toggleLogs();
   assert.equal(element('log-popup').hidden, false);

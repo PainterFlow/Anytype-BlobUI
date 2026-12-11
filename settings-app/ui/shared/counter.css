@@ -1,0 +1,4 @@
+.settings-counter { display: inline-flex; align-items: center; gap: 4px; }
+.settings-counter output { min-width: 24px; text-align: center; font-variant-numeric: tabular-nums; }
+.settings-counter .neutral-icon-button svg { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.settings-counter .neutral-icon-button:disabled { background: transparent; opacity: .4; cursor: default; }

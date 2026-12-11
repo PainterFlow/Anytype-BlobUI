@@ -25,6 +25,29 @@ pub struct IssueMatch {
     pub canonical: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CommitMatch {
+    pub owner: String,
+    pub repo: String,
+    pub sha: String,
+    pub canonical: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct PullMatch {
+    pub owner: String,
+    pub repo: String,
+    pub number: u64,
+    pub canonical: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RepositoryMatch {
+    pub owner: String,
+    pub repo: String,
+    pub canonical: String,
+}
+
 fn valid_owner(value: &str) -> bool {
     !value.is_empty() && value.len() <= 39
         && value.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
@@ -42,22 +65,9 @@ fn valid_repo(value: &str) -> bool {
 /// the query, fragment, and trailing slash so differently spelled bookmarks
 /// share one metadata fetch.
 pub fn match_issue_url(value: &str) -> Option<IssueMatch> {
-    let value = value.trim();
-    if value.len() > 2048 || value.is_empty() { return None; }
-    let parsed = url::Url::parse(value).ok()?;
-    if parsed.scheme() != "https" && parsed.scheme() != "http" { return None; }
-    if parsed.scheme() == "http" { return None; }
-    if !parsed.username().is_empty() || parsed.password().is_some() { return None; }
-    let host = parsed.host_str()?.to_ascii_lowercase();
-    if host != "github.com" && host != "www.github.com" { return None; }
-    if parsed.port_or_known_default() != Some(443) { return None; }
-    let segments: Vec<&str> = parsed.path_segments()?.filter(|segment| !segment.is_empty()).collect();
-    if segments.len() != 4 || segments[2] != "issues" { return None; }
-    let owner = segments[0];
-    let repo = segments[1];
-    if !valid_owner(owner) || !valid_repo(repo) { return None; }
-    let number: u64 = segments[3].parse().ok()?;
-    if number == 0 || segments[3].len() > 12 || !segments[3].bytes().all(|byte| byte.is_ascii_digit()) { return None; }
+    let (owner, repo, segments) = github_path(value)?;
+    if segments.len() != 2 || segments[0] != "issues" { return None; }
+    let number = positive_number(&segments[1])?;
     let owner_lower = owner.to_ascii_lowercase();
     let repo_lower = repo.to_ascii_lowercase();
     Some(IssueMatch {
@@ -65,6 +75,75 @@ pub fn match_issue_url(value: &str) -> Option<IssueMatch> {
         owner: owner.into(),
         repo: repo.into(),
         number,
+    })
+}
+
+fn positive_number(segment: &str) -> Option<u64> {
+    if segment.len() > 12 || !segment.bytes().all(|byte| byte.is_ascii_digit()) { return None; }
+    let number: u64 = segment.parse().ok()?;
+    (number > 0).then_some(number)
+}
+
+fn github_path(value: &str) -> Option<(String, String, Vec<String>)> {
+    let value = value.trim();
+    if value.len() > 2048 || value.is_empty() { return None; }
+    let parsed = url::Url::parse(value).ok()?;
+    if parsed.scheme() != "https" { return None; }
+    if !parsed.username().is_empty() || parsed.password().is_some() { return None; }
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    if host != "github.com" && host != "www.github.com" { return None; }
+    if parsed.port_or_known_default() != Some(443) { return None; }
+    let segments: Vec<String> = parsed.path_segments()?.filter(|segment| !segment.is_empty()).map(str::to_string).collect();
+    if segments.len() < 2 { return None; }
+    let owner = segments[0].clone();
+    let repo = segments[1].clone();
+    if !valid_owner(&owner) || !valid_repo(&repo) { return None; }
+    Some((owner, repo, segments.into_iter().skip(2).collect()))
+}
+
+/// Matches the canonical full-SHA commit permalink. Short hashes are not
+/// accepted because they can become ambiguous and cannot be deduplicated
+/// safely without contacting the API first.
+pub fn match_commit_url(value: &str) -> Option<CommitMatch> {
+    let (owner, repo, segments) = github_path(value)?;
+    if segments.len() != 2 || segments[0] != "commit" { return None; }
+    let sha = segments[1].as_str();
+    if sha.len() != 40 || !sha.bytes().all(|byte| byte.is_ascii_hexdigit()) { return None; }
+    let sha = sha.to_ascii_lowercase();
+    let owner_lower = owner.to_ascii_lowercase();
+    let repo_lower = repo.to_ascii_lowercase();
+    Some(CommitMatch {
+        canonical: format!("https://github.com/{owner_lower}/{repo_lower}/commit/{sha}"),
+        owner: owner.into(),
+        repo: repo.into(),
+        sha,
+    })
+}
+
+pub fn match_pull_url(value: &str) -> Option<PullMatch> {
+    let (owner, repo, segments) = github_path(value)?;
+    if segments.len() != 2 || segments[0] != "pull" { return None; }
+    let number = positive_number(&segments[1])?;
+    let owner_lower = owner.to_ascii_lowercase();
+    let repo_lower = repo.to_ascii_lowercase();
+    Some(PullMatch {
+        canonical: format!("https://github.com/{owner_lower}/{repo_lower}/pull/{number}"),
+        owner: owner.into(),
+        repo: repo.into(),
+        number,
+    })
+}
+
+/// Matches only the repository root, not nested tabs or file paths.
+pub fn match_repository_url(value: &str) -> Option<RepositoryMatch> {
+    let (owner, repo, segments) = github_path(value)?;
+    if !segments.is_empty() { return None; }
+    let owner_lower = owner.to_ascii_lowercase();
+    let repo_lower = repo.to_ascii_lowercase();
+    Some(RepositoryMatch {
+        canonical: format!("https://github.com/{owner_lower}/{repo_lower}"),
+        owner: owner.into(),
+        repo: repo.into(),
     })
 }
 
@@ -81,8 +160,8 @@ pub enum FetchFailure {
 impl FetchFailure {
     pub fn describe(&self) -> String {
         match self {
-            FetchFailure::RateLimited => "GitHub rate-limited the unauthenticated metadata request".into(),
-            FetchFailure::NotFound => "the issue could not be found or is not public".into(),
+            FetchFailure::RateLimited => "the unauthenticated metadata request was rate-limited".into(),
+            FetchFailure::NotFound => "the bookmarked content could not be found or is not public".into(),
             FetchFailure::Transient(reason) => reason.clone(),
         }
     }
@@ -487,8 +566,348 @@ pub fn validate_issue(value: &Value, expected: &IssueMatch, hover: bool) -> Resu
     })
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NormalizedCommit {
+    pub repo_full: String,
+    pub sha: String,
+    pub short_sha: String,
+    pub title: String,
+    pub body: String,
+    pub author: String,
+    pub created_display: String,
+    /// Present only when GitHub proves the commit is the head of exactly one branch.
+    pub branch: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CheckState {
+    None,
+    Pending,
+    Failure,
+    Success,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CheckSummary {
+    pub completed: u64,
+    pub total: u64,
+    pub state: CheckState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NormalizedPullRequest {
+    pub repo_full: String,
+    pub number: u64,
+    pub title: String,
+    /// `open`, `closed`, `merged`, or `draft`.
+    pub state: String,
+    pub author: String,
+    pub created_display: String,
+    pub body: String,
+    pub source_branch: String,
+    pub target_branch: String,
+    pub additions: u64,
+    pub deletions: u64,
+    pub checks: CheckSummary,
+    pub labels: Vec<NormalizedLabel>,
+    pub assignees: Vec<NormalizedAssignee>,
+    pub milestone: Option<NormalizedMilestone>,
+    pub comments: u64,
+    pub updated_display: String,
+    pub closed_display: Option<String>,
+    pub locked: bool,
+    pub lock_reason: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NormalizedRepository {
+    pub owner: String,
+    pub owner_avatar_url: String,
+    pub name: String,
+    pub description: String,
+    pub stars: u64,
+    pub watchers: u64,
+    pub contributors: u64,
+}
+
+fn valid_branch_name(value: &str) -> Option<String> {
+    let value = bounded(value, 256);
+    if value.trim().is_empty() || value.contains("..") || value.starts_with('/') || value.ends_with('/')
+        || value.bytes().any(|byte| byte.is_ascii_control() || matches!(byte, b' ' | b'~' | b'^' | b':' | b'?' | b'*' | b'[' | b'\\')) {
+        return None;
+    }
+    Some(value)
+}
+
+/// The branches-where-head endpoint proves containment only for branch heads.
+/// Exactly one result is therefore a reliable branch label; zero and multiple
+/// results are both left empty instead of guessing the author's source branch.
+pub fn validate_branch_heads(value: &Value) -> Result<Option<String>, String> {
+    let rows = value.as_array().ok_or_else(|| "the branch response was not an array".to_string())?;
+    if rows.len() != 1 { return Ok(None); }
+    let name = rows[0].get("name").and_then(Value::as_str)
+        .and_then(valid_branch_name)
+        .ok_or_else(|| "the branch response has no usable branch name".to_string())?;
+    Ok(Some(name))
+}
+
+pub fn validate_commit(value: &Value, expected: &CommitMatch, branch: Option<String>) -> Result<NormalizedCommit, String> {
+    let sha = required_string(value, "sha", "commit SHA")?.to_ascii_lowercase();
+    if sha != expected.sha { return Err("the GitHub commit response was for a different commit".into()); }
+    let html_url = required_string(value, "html_url", "commit URL")?;
+    if match_commit_url(html_url).is_none_or(|m| m.canonical != expected.canonical) { return Err("the commit response has an invalid html_url".into()); }
+    let commit = value.get("commit").ok_or_else(|| "the commit response has no commit object".to_string())?;
+    let message = required_string(commit, "message", "commit message")?;
+    let normalized = message.replace("\r\n", "\n").replace('\r', "\n");
+    let mut lines = normalized.splitn(2, '\n');
+    let title = bounded(lines.next().unwrap_or_default(), MAX_TITLE_CHARS);
+    if title.trim().is_empty() { return Err("the commit has an empty title".into()); }
+    let body = normalize_body(lines.next());
+    let author = commit.get("author").ok_or_else(|| "the commit response has no author object".to_string())?;
+    let author_name = bounded(required_string(author, "name", "commit author")?, MAX_NAME_CHARS);
+    if author_name.trim().is_empty() { return Err("the commit author is empty".into()); }
+    let created = parse_timestamp(required_string(author, "date", "commit date")?, "commit date")?;
+    Ok(NormalizedCommit {
+        repo_full: format!("{}/{}", expected.owner, expected.repo),
+        short_sha: sha.chars().take(7).collect(),
+        sha,
+        title,
+        body,
+        author: author_name,
+        created_display: format_date(created),
+        branch,
+    })
+}
+
+fn check_parts(total: u64, pending: u64, failed: u64) -> CheckSummary {
+    let completed = total.saturating_sub(pending);
+    let state = if total == 0 { CheckState::None } else if failed > 0 { CheckState::Failure } else if pending > 0 { CheckState::Pending } else { CheckState::Success };
+    CheckSummary { completed, total, state }
+}
+
+/// Validates the documented check-runs response. The whole first page must be
+/// complete; silently extrapolating a larger total would invent check results.
+pub fn validate_check_runs(value: &Value) -> Result<CheckSummary, String> {
+    let total = value.get("total_count").and_then(Value::as_u64)
+        .ok_or_else(|| "the check-runs response has no usable total count".to_string())?;
+    let rows = value.get("check_runs").and_then(Value::as_array)
+        .ok_or_else(|| "the check-runs response has no usable check list".to_string())?;
+    if rows.len() as u64 != total {
+        return Err("the repository has more checks than can be verified in one public response".into());
+    }
+    let mut pending = 0u64;
+    let mut failed = 0u64;
+    for row in rows {
+        let status = row.get("status").and_then(Value::as_str)
+            .ok_or_else(|| "a check run has no usable status".to_string())?;
+        if status != "completed" {
+            if !matches!(status, "queued" | "in_progress" | "requested" | "waiting" | "pending") {
+                return Err("a check run has an unsupported status".into());
+            }
+            pending += 1;
+            continue;
+        }
+        let conclusion = row.get("conclusion").and_then(Value::as_str).unwrap_or("");
+        if matches!(conclusion, "failure" | "cancelled" | "timed_out" | "action_required" | "startup_failure") {
+            failed += 1;
+        } else if !matches!(conclusion, "success" | "neutral" | "skipped") {
+            return Err("a check run has an unsupported conclusion".into());
+        }
+    }
+    Ok(check_parts(total, pending, failed))
+}
+
+/// Validates legacy commit statuses, which are separate from check runs but
+/// still appear in GitHub's public pull-request check summary.
+pub fn validate_commit_statuses(value: &Value) -> Result<CheckSummary, String> {
+    let total = value.get("total_count").and_then(Value::as_u64)
+        .ok_or_else(|| "the commit status response has no usable total count".to_string())?;
+    let rows = value.get("statuses").and_then(Value::as_array)
+        .ok_or_else(|| "the commit status response has no usable status list".to_string())?;
+    if rows.len() as u64 != total {
+        return Err("the repository has more commit statuses than can be verified in one public response".into());
+    }
+    let mut pending = 0u64;
+    let mut failed = 0u64;
+    for row in rows {
+        match row.get("state").and_then(Value::as_str) {
+            Some("pending") => pending += 1,
+            Some("failure" | "error") => failed += 1,
+            Some("success") => {}
+            _ => return Err("a commit status has an unsupported state".into()),
+        }
+    }
+    Ok(check_parts(total, pending, failed))
+}
+
+pub fn combine_checks(check_runs: CheckSummary, statuses: CheckSummary) -> CheckSummary {
+    let total = check_runs.total.saturating_add(statuses.total);
+    let completed = check_runs.completed.saturating_add(statuses.completed);
+    let state = if total == 0 { CheckState::None }
+        else if matches!(check_runs.state, CheckState::Failure) || matches!(statuses.state, CheckState::Failure) { CheckState::Failure }
+        else if completed < total { CheckState::Pending }
+        else { CheckState::Success };
+    CheckSummary { completed, total, state }
+}
+
+fn normalize_pull_body(value: &Value) -> Result<String, String> {
+    match value.get("body") {
+        None | Some(Value::Null) => Ok(String::new()),
+        Some(Value::String(text)) => Ok(normalize_body(Some(text))),
+        _ => Err("the pull request body is not text".into()),
+    }
+}
+
+pub fn validate_pull_request(value: &Value, expected: &PullMatch, checks: CheckSummary, hover: bool) -> Result<NormalizedPullRequest, String> {
+    let number = value.get("number").and_then(Value::as_u64)
+        .ok_or_else(|| "the pull request response has no usable number".to_string())?;
+    if number != expected.number { return Err("the GitHub pull request response was for a different pull request".into()); }
+    let html_url = required_string(value, "html_url", "pull request URL")?;
+    if match_pull_url(html_url).is_none_or(|m| m.canonical != expected.canonical) { return Err("the pull request response has an invalid html_url".into()); }
+    let title = bounded(required_string(value, "title", "pull request title")?, MAX_TITLE_CHARS);
+    if title.trim().is_empty() { return Err("the pull request has an empty title".into()); }
+    let state_raw = required_string(value, "state", "pull request state")?;
+    if state_raw != "open" && state_raw != "closed" { return Err("the pull request state is unsupported".into()); }
+    let merged = value.get("merged").and_then(Value::as_bool)
+        .ok_or_else(|| "the pull request response has no usable merged state".to_string())?;
+    let draft = value.get("draft").and_then(Value::as_bool)
+        .ok_or_else(|| "the pull request response has no usable draft state".to_string())?;
+    if merged && state_raw != "closed" { return Err("an open pull request is marked merged".into()); }
+    let state = if merged { "merged" } else if draft && state_raw == "open" { "draft" } else { state_raw }.to_string();
+    let author = value.get("user").and_then(|user| user.get("login")).and_then(Value::as_str)
+        .ok_or_else(|| "the pull request response has no usable author".to_string())?;
+    let author = bounded(author, 39);
+    if author.trim().is_empty() { return Err("the pull request author is empty".into()); }
+    let created = parse_timestamp(required_string(value, "created_at", "creation date")?, "creation date")?;
+    let head_ref = value.pointer("/head/ref").and_then(Value::as_str).and_then(valid_branch_name)
+        .ok_or_else(|| "the pull request response has no usable source branch".to_string())?;
+    let base_ref = value.pointer("/base/ref").and_then(Value::as_str).and_then(valid_branch_name)
+        .ok_or_else(|| "the pull request response has no usable target branch".to_string())?;
+    let additions = value.get("additions").and_then(Value::as_u64)
+        .ok_or_else(|| "the pull request response has no usable added-line count".to_string())?;
+    let deletions = value.get("deletions").and_then(Value::as_u64)
+        .ok_or_else(|| "the pull request response has no usable removed-line count".to_string())?;
+    let review_comments = value.get("review_comments").and_then(Value::as_u64)
+        .ok_or_else(|| "the pull request response has no usable review comment count".to_string())?;
+    // GitHub exposes review comment counts, not resolved/unresolved review-issue
+    // counts, through the unauthenticated REST API. When any exist, the brief's
+    // completed/total row cannot be verified and the native bookmark must stay.
+    if review_comments > 0 {
+        return Err("GitHub does not expose resolved and total review issue counts for this pull request publicly".into());
+    }
+    let body = normalize_pull_body(value)?;
+
+    let mut updated_display = String::new();
+    let mut closed_display = None;
+    let mut comments = 0;
+    let mut locked = false;
+    let mut lock_reason = String::new();
+    let mut labels = Vec::new();
+    let mut assignees = Vec::new();
+    let mut milestone = None;
+    if hover {
+        updated_display = format_date(parse_timestamp(required_string(value, "updated_at", "update date")?, "update date")?);
+        closed_display = match required_key(value, "closed_at", "closing date")? {
+            Value::Null => {
+                if state_raw == "closed" { return Err("a closed pull request has no closing date".into()); }
+                None
+            }
+            Value::String(text) => Some(format_date(parse_timestamp(text, "closing date")?)),
+            _ => return Err("the pull request closing date is invalid".into()),
+        };
+        comments = value.get("comments").and_then(Value::as_u64)
+            .ok_or_else(|| "the pull request response has no usable comment count".to_string())?;
+        locked = value.get("locked").and_then(Value::as_bool)
+            .ok_or_else(|| "the pull request response has no usable locked state".to_string())?;
+        lock_reason = match required_key(value, "active_lock_reason", "lock reason")? {
+            Value::Null => String::new(),
+            Value::String(reason) => bounded(reason, MAX_NAME_CHARS),
+            _ => return Err("the pull request lock reason is invalid".into()),
+        };
+        labels = normalize_labels(value)?;
+        assignees = normalize_assignees(value)?;
+        milestone = normalize_milestone(value)?;
+    }
+    Ok(NormalizedPullRequest {
+        repo_full: format!("{}/{}", expected.owner, expected.repo),
+        number,
+        title,
+        state,
+        author,
+        created_display: format_date(created),
+        body,
+        source_branch: head_ref,
+        target_branch: base_ref,
+        additions,
+        deletions,
+        checks,
+        labels,
+        assignees,
+        milestone,
+        comments,
+        updated_display,
+        closed_display,
+        locked,
+        lock_reason,
+    })
+}
+
+pub fn validate_repository(value: &Value, expected: &RepositoryMatch, contributors: u64) -> Result<NormalizedRepository, String> {
+    let full_name = required_string(value, "full_name", "repository name")?;
+    let expected_full = format!("{}/{}", expected.owner, expected.repo);
+    if !full_name.eq_ignore_ascii_case(&expected_full) { return Err("the GitHub repository response was for a different repository".into()); }
+    let name = bounded(required_string(value, "name", "repository title")?, MAX_NAME_CHARS);
+    if name.trim().is_empty() { return Err("the repository title is empty".into()); }
+    let owner_value = value.get("owner").ok_or_else(|| "the repository response has no owner".to_string())?;
+    let owner = bounded(required_string(owner_value, "login", "repository owner")?, 39);
+    if owner.trim().is_empty() { return Err("the repository owner is empty".into()); }
+    let owner_avatar_url = owner_value.get("avatar_url").and_then(Value::as_str).and_then(valid_avatar_url)
+        .ok_or_else(|| "the repository owner has no usable avatar".to_string())?;
+    let description = match value.get("description") {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(text)) => bounded(text, MAX_BODY_CHARS),
+        _ => return Err("the repository description is not text".into()),
+    };
+    let stars = value.get("stargazers_count").and_then(Value::as_u64)
+        .ok_or_else(|| "the repository response has no usable star count".to_string())?;
+    // watchers_count is a legacy alias for stars in current GitHub responses;
+    // subscribers_count is the distinct watcher count shown by the eye icon.
+    let watchers = value.get("subscribers_count").and_then(Value::as_u64)
+        .ok_or_else(|| "the repository response has no verified watcher count".to_string())?;
+    Ok(NormalizedRepository { owner, owner_avatar_url, name, description, stars, watchers, contributors })
+}
+
 pub fn issue_api_path(owner: &str, repo: &str, number: u64) -> String {
     format!("/repos/{owner}/{repo}/issues/{number}")
+}
+
+pub fn commit_api_path(owner: &str, repo: &str, sha: &str) -> String {
+    format!("/repos/{owner}/{repo}/commits/{sha}")
+}
+
+pub fn commit_branch_heads_api_path(owner: &str, repo: &str, sha: &str) -> String {
+    format!("/repos/{owner}/{repo}/commits/{sha}/branches-where-head")
+}
+
+pub fn pull_api_path(owner: &str, repo: &str, number: u64) -> String {
+    format!("/repos/{owner}/{repo}/pulls/{number}")
+}
+
+pub fn check_runs_api_path(owner: &str, repo: &str, sha: &str) -> String {
+    format!("/repos/{owner}/{repo}/commits/{sha}/check-runs?per_page=100")
+}
+
+pub fn commit_status_api_path(owner: &str, repo: &str, sha: &str) -> String {
+    format!("/repos/{owner}/{repo}/commits/{sha}/status?per_page=100")
+}
+
+pub fn repository_api_path(owner: &str, repo: &str) -> String {
+    format!("/repos/{owner}/{repo}")
+}
+
+pub fn contributors_api_path(owner: &str, repo: &str) -> String {
+    format!("/repos/{owner}/{repo}/contributors?per_page=1&anon=true")
 }
 
 #[cfg(test)]

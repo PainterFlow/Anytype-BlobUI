@@ -2079,6 +2079,17 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     resetAdvancedVisibility();
   }
 
+  async function refreshWebEmbeds() {
+    const result = await invoke("refresh_web_embeds");
+    if (disposed) return;
+    if (result?.discoveryError) addLog("Web Embeds bookmark discovery failed. " + String(result.discoveryError), "warning", result);
+    if (result?.cssError) throw new Error(String(result.cssError));
+  }
+
+  function logEmbedRefreshError(error) {
+    addLog("Web Embeds could not be refreshed. " + (error?.message || String(error)), "warning", error);
+  }
+
   async function save(options = {}) {
     if (!draft || saveBusy || isInstallingUpdate() || blobFolderBusy || blobRestoreReloadFailed) return;
     // Let the formula page report missing connection/setup requirements inline.
@@ -2231,7 +2242,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       let result = null;
       await featureControllers.anyblobDraft.save();
       await featureControllers.blobPagesDraft.save();
-      await featureControllers.webEmbedsDraft.save();
+      // Rebuilds and connection changes refresh after the other saves have finished.
+      await featureControllers.webEmbedsDraft.save({ refresh: !options.forceRebuild && !submittedConnection });
       if (submittedConnection) {
         result = await invoke("configure_connection", { connection: submittedConnection });
         connectionSaved = true;
@@ -2282,11 +2294,9 @@ export function startSettingsApp({ view, createNativeService, controllers = null
         } catch (error) {
           kanbanRefreshError = error;
         }
-        try {
-          await invoke("refresh_web_embeds");
-        } catch (error) {
-          addLog("Web Embeds could not be refreshed. " + (error.message || String(error)), "warning", error);
-        }
+      }
+      if (options.forceRebuild && !submittedConnection) {
+        await refreshWebEmbeds().catch(logEmbedRefreshError);
       }
       if (kanbanRefreshError) {
         const reason = kanbanRefreshError.message || String(kanbanRefreshError);
@@ -3322,6 +3332,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
         acceptOnboardingConnection(connection);
         featureControllers.formula.reload();
         featureControllers.calendar?.reload();
+        void featureControllers.webEmbedsDraft.load().catch(logEmbedRefreshError);
       }
       if (settingsChanged) result = await invoke("save_settings", { settings: savedSettings });
       if (onboardingSelections.codex) {
@@ -3575,16 +3586,11 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (disposed || availability !== "available") return;
     await featureControllers.formula?.refreshResults?.(invoke);
   });
-  appReload.register(async () => {
-    const result = await invoke("refresh_web_embeds");
-    if (disposed) return;
-    if (result?.cssError) throw new Error(String(result.cssError));
-    if (result?.discoveryError) addLog("Web Embeds bookmark discovery failed. " + String(result.discoveryError), "warning", result);
-  });
+  appReload.register(refreshWebEmbeds);
   appReload.register(() => featureControllers.webEmbedsDraft?.load?.().then(() => undefined));
   featureControllers.anyblobDraft.init({ invoke, onChange: updateSaveButton });
   featureControllers.blobPagesDraft.init({ invoke, onChange: updateSaveButton });
-  featureControllers.webEmbedsDraft.init({ invoke, onChange: updateSaveButton });
+  featureControllers.webEmbedsDraft.init({ invoke, onChange: updateSaveButton, refreshWebEmbeds, onRefreshError: logEmbedRefreshError });
   featureControllers.codex.init({ invoke, listen: nativeService.listen, navigate: showSettingsPage, read: () => draft?.codexIntegration, readSaved: () => editSession.getBaseline()?.settings?.codexIntegration, onChange(value) { if (!draft) return; draft.codexIntegration = value; markDirty(); } });
   featureControllers.calendar?.init({ registerReload: appReload.register,
     onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error) });
