@@ -27,7 +27,7 @@ BlobUI is intended to finish it's main development phase before christmas.
 
 *Developers Note: BlobUI is currently unavailable in the chrome extension store.*
 
-## Anyblob (v1.4.5)
+## Anyblob (v1.4.3)
 
 - Guides now have to be re-read every 24h for each chat.
 
