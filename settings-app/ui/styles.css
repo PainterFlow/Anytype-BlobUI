@@ -241,10 +241,10 @@ button:focus-visible, input:focus-visible { outline: none; }
 
 .space-banner-controls { display: grid; justify-items: start; gap: 12px; }
 .space-banner-actions { display: flex; align-items: center; gap: 12px; min-height: 40px; }
-.banner-image-button, .release-notes-nav-button { min-height: 48px; padding: 0 18px; border: 0; border-radius: 24px; background: var(--active); color: var(--text); font-size: 16px; line-height: 24px; cursor: pointer; }
-.banner-image-button:hover:not(:disabled), .release-notes-nav-button:hover:not(:disabled) { background: var(--hover); }
+.banner-image-button { min-height: 48px; padding: 0 18px; border: 0; border-radius: 24px; background: var(--active); color: var(--text); font-size: 16px; line-height: 24px; cursor: pointer; }
+.banner-image-button:hover:not(:disabled) { background: var(--hover); }
 .banner-reset-button:hover:not(:disabled) { background: var(--active); }
-.banner-image-button:disabled, .banner-reset-button:disabled, .release-notes-nav-button:disabled { opacity: .48; cursor: default; }
+.banner-image-button:disabled, .banner-reset-button:disabled { opacity: .48; cursor: default; }
 .banner-reset-button { min-height: 36px; padding: 0 8px; border-radius: 18px; background: transparent; color: var(--text-secondary); font-size: 13px; cursor: pointer; }
 .space-banner-controls .field-error { margin: -4px 0 0; }
 .space-sidebar-preview { position: relative; isolation: isolate; width: min(100%, 384px); height: auto; padding: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; corner-shape: squircle; background: var(--sidebar); color: var(--text-secondary); font-family: var(--font-interface); line-height: 24px; letter-spacing: -.12px; user-select: none; pointer-events: none; }
@@ -486,10 +486,8 @@ button.keybind-button:hover .keybind-keycap { background: #442544; }
 .markdown-content li > p:has(> input[type="checkbox"]:first-child) { padding-left: 0; }
 .markdown-content p:has(> input[type="checkbox"]:first-child):has(+ p > input[type="checkbox"]:first-child) { margin-bottom: 5px; }
 .markdown-content img { display: block; max-width: 100%; max-height: 440px; margin: 12px 0 18px; border-radius: 10px; corner-shape: squircle; object-fit: contain; }
-.release-notes-navigation { display: flex; justify-content: space-between; gap: 10px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
-.release-notes-nav-button { min-width: 92px; }
-.release-notes-nav-button svg { display: inline-block; width: 20px; height: 20px; vertical-align: middle; }
-.release-notes-nav-button:focus-visible, .release-notes-content:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.release-notes-navigation { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--line); }
+.release-notes-content:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .confirm-backdrop.is-closing { animation: confirm-backdrop-out .14s ease-in both; pointer-events: none; }
 .confirm-backdrop.is-closing .confirm-dialog { animation: confirm-dialog-out .14s ease-in both; }
 @keyframes confirm-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
@@ -1115,13 +1113,12 @@ corner-shape: squircle;
 .checkbox-input:disabled { opacity: .45; cursor: default; }
 
 .onboarding-skip { position: absolute; z-index: 5; top: 12px; right: 18px; font-size: 14px; }
+.step-navigation { display: flex; justify-content: center; gap: 12px; }
 .onboarding-navigation {
   position: absolute;
   z-index: 5;
   bottom: 14px;
   left: 50%;
-  display: flex;
-  gap: 12px;
   transform: translateX(-50%);
 }
 .onboarding-scroll { padding-bottom: 72px; }

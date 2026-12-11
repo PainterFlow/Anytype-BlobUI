@@ -611,7 +611,7 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
       assert.equal(element('release-notes-version').textContent, 'Version 1.1.0', 'The heading follows the historical release.');
       assert.equal(element('release-notes-current-tag').hidden, true, 'Historical releases are not marked Current.');
       assert.equal(element('release-notes-latest-tag').hidden, true, 'Historical releases are not marked Latest.');
-      assert.equal(element('release-notes-after').hidden, false, 'Older notes expose the After navigation button.');
+      assert.equal(element('release-notes-after').disabled, false, 'Older notes enable the forward navigation button.');
       context.navigator.onLine = false;
       context.window.handlers.offline();
       assert.equal(element('release-notes-previous').disabled, true, 'Going offline disables cached Previous navigation.');

@@ -1023,36 +1023,6 @@
 
 /* The liquid keybind editor rows use legacy styling again; nothing to override here. */
 
-/* What's New navigation: centered arrow pair with breathing room above the dialog edge. */
-:root[data-liquid-glass="enabled"] .release-notes-dialog .release-notes-navigation {
-  justify-content: center;
-  gap: 12px;
-  padding: 14px 0 4px;
-}
-:root[data-liquid-glass="enabled"] .release-notes-dialog .release-notes-navigation::before,
-:root[data-liquid-glass="enabled"] .release-notes-dialog .release-notes-navigation::after {
-  display: none;
-}
-:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  padding: 0;
-  border-radius: 50%;
-  font-size: 0;
-}
-:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button svg {
-  width: 18px;
-  height: 18px;
-}
-:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button[hidden] {
-  display: inline-flex;
-}
-
 /* Dev guide: never scroll horizontally inside the liquid modal. */
 :root[data-liquid-glass="enabled"] .documentation-dialog .documentation-content,
 :root[data-liquid-glass="enabled"] .documentation-dialog .lg-modal-body,
@@ -1276,18 +1246,6 @@
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-item::after,
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-menu > .lg-button::after {
   display: none;
-}
-
-/* What's New arrows: round glisse-style icon buttons, not plain ovals. */
-:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  max-width: 34px;
-  padding: 0;
-  flex: none;
-  border-radius: 50%;
-  font-size: 0;
 }
 
 /* Logs header buttons: only the icon tint is red, never the whole button.
@@ -1627,19 +1585,6 @@
   right: 12px;
 }
 
-/* --- What's New arrows: truly circular, never stretched --- */
-:root[data-liquid-glass="enabled"] .release-notes-nav-button.lg-button {
-  box-sizing: border-box;
-  width: 34px;
-  min-width: 34px;
-  max-width: 34px;
-  height: 34px;
-  padding: 0;
-  flex: none;
-  border-radius: 50%;
-  font-size: 0;
-}
-
 /* --- Toolbar: flush to the window top, no overlapping center title --- */
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar {
   top: 0;
@@ -1760,29 +1705,6 @@
 /* Window close: only the glyph is red; hover is glisse's own. */
 :root[data-liquid-glass="enabled"] .liquid-settings-toolbar .lg-toolbar-group:last-child .lg-toolbar-item {
   color: var(--color-red);
-}
-
-/* Changelog navigation arrows: fixed circular size, never stretched. */
-:root[data-liquid-glass="enabled"] .release-notes-navigation {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-  padding-block-start: 8px;
-}
-:root[data-liquid-glass="enabled"] .release-notes-navigation .release-notes-nav-button,
-:root[data-liquid-glass="enabled"] .release-notes-navigation .lg-button {
-  flex: none !important;
-  width: 34px !important;
-  min-width: 34px !important;
-  max-width: 34px !important;
-  height: 34px !important;
-  min-height: 34px !important;
-  padding: 0 !important;
-  border-radius: 999px !important;
-}
-:root[data-liquid-glass="enabled"] .release-notes-navigation svg {
-  width: 16px;
-  height: 16px;
 }
 
 /* Compact Glisse search field shares the toolbar buttons' height and retains its glass fill. */

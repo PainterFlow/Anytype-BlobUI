@@ -78,7 +78,7 @@ test('React release notes render sanitized Markdown and stop video media when th
   }
 });
 
-test('What’s New keeps Glisse and standard arrows circular', {
+test('Changelogs reuse the centered onboarding navigation in both UI modes', {
   skip: (!chromium || !chromePath) && 'Playwright and Chrome are required',
   timeout: 60000,
 }, async () => {
@@ -119,41 +119,40 @@ test('What’s New keeps Glisse and standard arrows circular', {
       }
       const earlier = page.getByRole('button', { name: 'Earlier release notes' });
       const newer = page.getByRole('button', { name: 'Newer release notes' });
+      assert.ok(await newer.isVisible(), 'Both arrow buttons stay in place at the latest version.');
+      assert.ok(await newer.isDisabled(), 'The forward button is disabled at the latest version.');
       await earlier.click();
+      await page.waitForFunction(() => document.getElementById('release-notes-version').textContent.includes('v1.6.1'));
       await newer.waitFor({ state: 'visible' });
-      for (const arrow of [earlier, newer]) {
-        const style = await arrow.evaluate(button => {
-          const computed = getComputedStyle(button);
-          const icon = button.querySelector('svg').getBoundingClientRect();
-          return {
-            glisse: button.classList.contains('lg-button'),
-            radius: computed.borderTopLeftRadius,
-            shape: computed.getPropertyValue('corner-shape'),
-            supportsShape: CSS.supports('corner-shape', 'squircle'),
-            iconWidth: icon.width,
-            iconHeight: icon.height,
-            width: computed.width,
-            height: computed.height,
+      assert.ok(await newer.isEnabled());
+      for (const [arrow, onboardingId] of [[earlier, 'onboarding-back'], [newer, 'onboarding-forward']]) {
+        const { actual, expected, icon } = await arrow.evaluate((button, onboardingId) => {
+          const metrics = element => {
+            const style = getComputedStyle(element);
+            return {
+              width: style.width, height: style.height, radius: style.borderTopLeftRadius,
+              classes: element.className, path: element.querySelector('path').getAttribute('d'),
+            };
           };
-        });
-        assert.equal(style.glisse, glass);
-        assert.equal(style.iconWidth, glass ? 18 : 20);
-        assert.equal(style.iconHeight, style.iconWidth);
-        if (style.supportsShape) {
-          assert.match(style.shape, /^(round|superellipse\(1\))$/);
-        }
-        if (glass) {
-          assert.equal(style.width, '34px');
-          assert.equal(style.height, style.width);
-          assert.ok(parseFloat(style.radius) >= 17, 'Glisse arrows have a full circular radius.');
-        }
+          const icon = button.querySelector('svg').getBoundingClientRect();
+          return { actual: metrics(button), expected: metrics(document.getElementById(onboardingId)), icon: [icon.width, icon.height] };
+        }, onboardingId);
+        assert.deepEqual(actual, expected);
+        assert.deepEqual([actual.width, actual.height], ['32px', '32px']);
+        assert.deepEqual(icon, [20, 20]);
       }
+      const left = await earlier.boundingBox();
+      const right = await newer.boundingBox();
+      const footer = await page.locator('.release-notes-navigation').boundingBox();
+      assert.equal(right.x - left.x - left.width, 12, 'Buttons use the onboarding gap.');
+      assert.ok(Math.abs((left.x + right.x + right.width) / 2 - (footer.x + footer.width / 2)) < 1, 'The pair is centered.');
       if (glass && process.env.GLISSE_ARROWS_SCREENSHOT) {
         await page.mouse.move(3, 3);
         await page.locator('#release-notes-dialog').screenshot({ path: process.env.GLISSE_ARROWS_SCREENSHOT });
       }
       await newer.click();
       await page.waitForFunction(() => document.getElementById('release-notes-version').textContent.includes('v1.7.0'));
+      assert.ok(await newer.isDisabled(), 'Returning to latest disables the forward button again.');
       await page.close();
     }
   } finally { await browser.close(); }
