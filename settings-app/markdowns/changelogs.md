@@ -25,6 +25,8 @@ BlobUI is intended to finish it's main development phase before christmas.
     - Switch between light and dark mode.
     - Fixed some random UI bugs.
 
+*Developers Note: BlobUI is currently unavailable in the chrome extension store.*
+
 ## Anyblob (v1.4.5)
 
 - Guides now have to be re-read every 24h for each chat.
