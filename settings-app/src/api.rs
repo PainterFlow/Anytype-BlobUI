@@ -367,6 +367,25 @@ mod tests {
         assert!(parse_json_status(400, &body, "secret").unwrap_err().len() < 1200);
     }
     #[test]
+    fn web_embeds_discovers_only_active_bookmarks_across_v2_search_pages() {
+        let pages = vec![
+            json!({"data":[{"id":"space-1"}],"has_more":false}),
+            json!({"data":[{"key":"bookmark","name":"Bookmark"}],"has_more":false}),
+            json!({"data":[
+                {"id":"a","properties":{"source":"https://github.com/team/project"}},
+                {"id":"b","archived":true,"properties":{"source":"https://example.com/archived"}}
+            ],"has_more":true}),
+            json!({"data":[{"id":"c","properties":[{"key":"source","format":"url","url":"https://youtu.be/jNQXAC9IVRw?t=5"}]}],"has_more":false}),
+        ];
+        let (port, server) = serve(pages, 4);
+        let rows = crate::web_embeds::discover_bookmark_urls("test-key", "127.0.0.1", port).unwrap();
+        server.join().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].object_id, "a");
+        assert_eq!(rows[1].url, "https://youtu.be/jNQXAC9IVRw?t=5");
+    }
+
+    #[test]
     fn authenticates_and_reads_calendar_colors_without_a_shell() {
         let pages = vec![
             json!({"data": [{"id":"space-1"}], "has_more": false}),

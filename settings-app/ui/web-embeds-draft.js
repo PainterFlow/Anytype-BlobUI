@@ -7,6 +7,7 @@ export function createWebEmbedsDraft() {
   let snapshot = {
     loaded: false,
     locked: true,
+    apiAvailable: false,
     providers: [],
   };
   const listeners = new Set();
@@ -60,24 +61,29 @@ export function createWebEmbedsDraft() {
       pending = (async () => {
         await ready;
         const integration = await api.invoke("web_embeds_status");
+        const apiAvailable = integration?.apiAvailable === true;
         if (!baseline || !dirty()) {
           baseline = readSettings(integration);
-          publish({ providers: baseline.providers.map(provider => ({ ...provider, options: { ...(provider.options || {}) } })), loaded: true });
-        }
+          publish({ providers: baseline.providers.map(provider => ({ ...provider, options: { ...(provider.options || {}) } })), loaded: true, apiAvailable });
+        } else publish({ apiAvailable });
         return integration;
       })();
       try { return await pending; } finally { pending = null; }
     },
-    async save() {
+    async save({ refresh = true } = {}) {
       if (!baseline) return;
       const next = values();
       if (!dirty()) return;
       const saved = await api.invoke("configure_web_embeds", { settings: { providers: next.providers } });
       commitValues(readSettings(saved));
+      if (typeof saved.apiAvailable === "boolean") publish({ apiAvailable: saved.apiAvailable });
       // Enabling a provider or the hover layout needs metadata the cache may
       // not have yet; refresh in the background so embeds appear without a
       // manual reload. Failures surface through the Web Embeds log.
-      api.invoke("refresh_web_embeds").catch(() => {});
+      if (refresh) {
+        const request = api.refreshWebEmbeds ? api.refreshWebEmbeds() : api.invoke("refresh_web_embeds");
+        request.catch(error => api.onRefreshError?.(error));
+      }
     },
   };
 }

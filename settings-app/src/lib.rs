@@ -42,7 +42,11 @@ mod themes;
 mod updater;
 mod web_embeds;
 mod web_embeds_css;
+mod web_embeds_custom;
 mod web_embeds_github;
+mod web_embeds_html;
+mod web_embeds_http;
+mod web_embeds_social;
 
 static SAVE_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 static UPDATER_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
@@ -370,13 +374,14 @@ fn reload_custom_themes_blocking() -> Result<ThemeReloadResult, String> {
                 &data,
                 include_selections,
             )?;
-            let css = css::compile_with_theme_css(
+            let mut css = css::compile_with_theme_css(
                 &runtime,
                 &install,
                 &data,
                 &theme_css,
                 include_selections,
             )?;
+            css.push_str(&web_embeds::render_cached_css(&settings_directory, &install, &data));
             storage::transaction::commit_update(vec![
                 storage::transaction::FileChange {
                     path: css_path,
