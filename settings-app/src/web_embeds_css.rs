@@ -799,15 +799,17 @@ fn render_social(entry: &SocialEmbedEntry, font_family: &str) -> Result<String, 
     let valid_attachments: Vec<String> = post.attachments.iter()
         .filter_map(|url| entry.attachments.get(url).filter(|value| valid_embed_image_data(value)).cloned())
         .collect();
-    if valid_attachments.len() != post.attachments.len() && !post.attachments.is_empty() {
+    if post.provider != "X" && valid_attachments.len() != post.attachments.len() {
         return Err("missing validated social attachment image".into());
     }
-    let avatar = entry.avatar.as_deref().filter(|value| valid_embed_image_data(value))
-        .ok_or_else(|| "missing validated social author avatar".to_string())?;
+    let avatar = entry.avatar.as_deref().filter(|value| valid_embed_image_data(value));
+    if post.provider != "X" && avatar.is_none() {
+        return Err("missing validated social author avatar".into());
+    }
     let right = if valid_attachments.is_empty() { RightVisual::None } else { RightVisual::Media };
     let provider = format!("{} post", post.provider);
     let mut card = Card::new(&entry.urls, &provider, right)?;
-    card.author(&format!("{} ({})", post.display_name, post.username), Some(avatar));
+    card.author(&format!("{} ({})", post.display_name, post.username), avatar);
     card.rule(" .name", "display: none;");
     let plain = crate::web_embeds_social::rich_plain_text(&post.text);
     card.body(&plain);

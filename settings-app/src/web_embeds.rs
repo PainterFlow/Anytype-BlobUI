@@ -1024,8 +1024,12 @@ fn refresh_groups(
             Err(reason) => {
                 let custom = !built_in_images.contains(&url);
                 if !custom || advanced_logs {
-                    let image = if custom { "a custom website image" } else { "an image" };
-                    push_log(cache, "warning", format!("Web Embeds keeps the standard bookmark because {image} failed: {reason}"));
+                    let message = if custom {
+                        format!("Web Embeds keeps the standard bookmark because a custom website image failed: {reason}")
+                    } else {
+                        format!("Web Embeds skipped an image: {reason}")
+                    };
+                    push_log(cache, "warning", message);
                 }
             }
         }
@@ -1062,7 +1066,7 @@ impl EmbedPayload {
         data: &Value,
     ) -> Option<String> {
         let mut images = BTreeMap::new();
-        for url in self.images() {
+        let validated_image = |url: &str| {
             let image = cache.avatars.get(url)?;
             let uri = format!(
                 "data:{};base64,{}",
@@ -1070,7 +1074,14 @@ impl EmbedPayload {
                 image.data.as_ref()?
             );
             crate::css::validate_banner_image(&uri).ok()?;
-            images.insert(url.to_string(), uri);
+            Some(uri)
+        };
+        for url in self.images() {
+            match validated_image(url) {
+                Some(uri) => { images.insert(url.to_string(), uri); }
+                None if matches!(self, Self::SocialPost(post) if post.provider == "X") => continue,
+                None => return None,
+            }
         }
         let mut batch = css::EmbedBatch {
             font_family: data
@@ -1324,6 +1335,26 @@ pub async fn web_embeds_log() -> Result<Value, String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn x_reply_renders_without_cached_avatar_or_photo() {
+        let url = "https://x.com/OpenAI/status/1932826480825815068";
+        let reply = json!({
+            "__typename":"Tweet", "id_str":"1932826480825815068",
+            "in_reply_to_status_id_str":"1932826480825815067",
+            "text":"Reply text", "possibly_sensitive":false,
+            "user":{"name":"OpenAI","screen_name":"OpenAI",
+                    "profile_image_url_https":"https://pbs.twimg.com/profile_images/1/a.jpg"},
+            "mediaDetails":[{"type":"photo","media_url_https":"https://pbs.twimg.com/media/b.jpg"}]
+        });
+        let matched = social::match_x_url(url).unwrap();
+        let post = social::validate_x_post(&reply, &matched, 1, NsfwFilter::DontRender).unwrap();
+        let css = EmbedPayload::SocialPost(post)
+            .render(&Cache::default(), vec![url.into()], &json!({}), &json!({}))
+            .unwrap();
+        assert!(css.contains("Reply text") && css.contains("@OpenAI"));
+        assert!(!css.contains("pbs.twimg.com"));
+    }
 
     fn fixture(name: &str) -> PathBuf {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
