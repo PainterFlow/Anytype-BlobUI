@@ -36,7 +36,13 @@ foreach ($packageTarget in @('chromium', 'firefox')) {
 $targets = if ($Target -eq 'all') { @('chromium', 'firefox') } else { @($Target) }
 foreach ($target in $targets) {
     $targetDirectory = Join-Path $outputRoot "extension\$target"
-    foreach ($required in @('manifest.json', 'background.js', 'content.js', 'content.css', 'icons\icon.png')) {
+    $manifestPath = Join-Path $targetDirectory 'manifest.json'
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $manifestIcons = @($manifest.icons.PSObject.Properties | ForEach-Object { [string]$_.Value })
+    if ($manifestIcons.Count -eq 0) { throw "The $target Blob-Pages manifest does not declare any icons." }
+    $requiredFiles = @('manifest.json', 'background.js', 'content.js', 'content.css') + $manifestIcons
+    $requiredFiles = @($requiredFiles | Select-Object -Unique)
+    foreach ($required in $requiredFiles) {
         if (-not (Test-Path -LiteralPath (Join-Path $targetDirectory $required) -PathType Leaf)) {
             throw "The $target Blob-Pages build is missing $required."
         }
@@ -49,7 +55,8 @@ foreach ($target in $targets) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::OpenRead($archivePath)
     try {
-        foreach ($entryName in @('manifest.json', 'background.js', 'content.js', 'content.css', 'icons/icon.png')) {
+        foreach ($required in $requiredFiles) {
+            $entryName = $required.Replace('\', '/')
             if (@($archive.Entries | Where-Object { $_.FullName -ceq $entryName }).Count -ne 1) {
                 throw "The $target Blob-Pages ZIP is missing $entryName."
             }
