@@ -198,6 +198,20 @@ try {
     }
     Copy-Item -LiteralPath $bundledHeadlessGuide -Destination $distributionHeadlessGuide -Force
 
+    $blobPagesGuide = Join-Path $markdownDirectory 'blob-pages-guide.md'
+    $bundledBlobPagesGuide = Join-Path $frontendOutputDirectory 'blob-pages-guide.md'
+    if (-not (Test-Path -LiteralPath $blobPagesGuide -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $bundledBlobPagesGuide -PathType Leaf)) {
+        throw 'The Settings frontend did not bundle settings-app/markdowns/blob-pages-guide.md.'
+    }
+    $distributionBlobPagesGuide = Join-Path $distributionDirectory 'blob-pages-guide.md'
+    $existingBlobPagesGuide = Get-Item -LiteralPath $distributionBlobPagesGuide -Force -ErrorAction SilentlyContinue
+    if ($null -ne $existingBlobPagesGuide -and
+        (($existingBlobPagesGuide.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)) {
+        throw "The Settings app Blob-Pages guide path is a reparse point: $distributionBlobPagesGuide"
+    }
+    Copy-Item -LiteralPath $bundledBlobPagesGuide -Destination $distributionBlobPagesGuide -Force
+
     $kanbanGuide = Join-Path $markdownDirectory 'kanban-calc-guide.md'
     $bundledKanbanGuide = Join-Path $frontendOutputDirectory 'kanban-calc-guide.md'
     if (-not (Test-Path -LiteralPath $kanbanGuide -PathType Leaf) -or
