@@ -391,13 +391,48 @@ fn context() -> Result<(PathBuf, PathBuf), String> {
     Ok((root, install))
 }
 
+const PERMISSION_WARNINGS_FILE: &str = "permission-warnings.json";
+
+fn permission_warnings_at(root: &Path) -> Result<Vec<Value>, String> {
+    let previous = read_optional_json(&blob_pages_directory(root).join(PERMISSION_WARNINGS_FILE))?;
+    Ok(previous.as_array().cloned().unwrap_or_default())
+}
+
+fn record_permission_warnings_at(root: &Path, request: &Value) -> Result<Value, String> {
+    let settings = read_settings(root)?;
+    if settings["enabled"] != true { return Ok(json!({"ok":true,"enabled":false})); }
+    let settings_missing = request["settingsSharingMissing"] == true;
+    let bookmarks_missing = request["bookmarkSharingMissing"] == true
+        && settings.pointer("/bookmarks/enabled") == Some(&Value::Bool(true));
+    if !settings_missing && !bookmarks_missing { return Ok(json!({"ok":true,"enabled":true})); }
+
+    let at = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0);
+    let batch = revision();
+    let mut entries = permission_warnings_at(root)?;
+    for (missing, key, message) in [
+        (settings_missing, "settings", "Blob-Pages settings sharing is off in Firefox or Zen. Changes stay in the browser until sharing is enabled."),
+        (bookmarks_missing, "bookmarks", "Blob-Pages bookmark sync is enabled, but bookmark sharing is off in Firefox or Zen."),
+    ] {
+        if missing {
+            entries.push(json!({"id":format!("blob-pages-permission-{batch}-{key}"),"at":at,"level":"warning","message":message}));
+        }
+    }
+    if entries.len() > 40 { entries.drain(..entries.len() - 40); }
+    write_json(&blob_pages_directory(root).join(PERMISSION_WARNINGS_FILE), &json!(entries))?;
+    Ok(json!({"ok":true,"enabled":true}))
+}
+
 fn handle(request: &Value) -> Value {
     let result = (|| {
         let command = request.get("command").and_then(Value::as_str).ok_or("The Blob-Pages host command is missing.")?;
         let (root, install) = context()?;
         match command {
-            "ping" => Ok(json!({"ok":true,"hostVersion":env!("BLOBUI_BUILD_VERSION")})),
+            "ping" => {
+                client_state(&root, request);
+                Ok(json!({"ok":true,"hostVersion":env!("BLOBUI_BUILD_VERSION")}))
+            }
             "get_settings" => response(&root, &install, request),
+            "permission_warnings" => record_permission_warnings_at(&root, request),
             "save_preferences" => {
                 save_preferences_at(&root, request.get("preferences").unwrap_or(&Value::Null))?;
                 response(&root, &install, request)
@@ -524,7 +559,7 @@ fn runtime_metadata() -> Value {
     Value::Null
 }
 
-// The extension heartbeats through the bookmark sync alarm every five minutes
+// The extension reports its status through the browser alarm every five minutes
 // while a browser has it installed. Native messaging is browser-initiated, so a
 // freshly checked timestamp is the only liveness signal: treat clients that
 // have not been seen for three heartbeat periods as disconnected instead of
@@ -537,10 +572,17 @@ fn connection_status(installed: bool, enabled: bool, client: &Value, now: u64) -
     if !installed { "notInstalled" } else if !enabled { "disabled" } else if connected { "connected" } else { "disconnected" }
 }
 
-pub fn integration_status_at(app: &Path) -> Result<Value, String> {
+fn browser_version_status<'a>(status: &str, client: &'a Value, bundled: Option<&'a str>) -> (Option<&'a str>, Option<&'a str>) {
+    let Some(reported) = client["extensionVersion"].as_str().filter(|_| status == "connected") else { return (None, None); };
+    let Ok(current) = semver::Version::parse(reported) else { return (None, None); };
+    let newer = bundled.filter(|value| semver::Version::parse(value).is_ok_and(|candidate| candidate > current));
+    (Some(reported), newer)
+}
+
+fn integration_status_at(app: &Path, status_only: bool) -> Result<Value, String> {
     let settings = read_settings(app)?;
     let enabled = settings["enabled"] == true;
-    if enabled { let _ = ensure_registered(app); }
+    if enabled && !status_only { let _ = ensure_registered(app); }
     let installed = app.join("blob-pages/extension/chromium/manifest.json").is_file()
         && app.join("blob-pages/extension/firefox/manifest.json").is_file()
         && app.join(HOST_EXECUTABLE).is_file();
@@ -549,11 +591,14 @@ pub fn integration_status_at(app: &Path) -> Result<Value, String> {
     let runtime_metadata = runtime_metadata();
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0);
     let status = connection_status(installed, enabled, &client, now);
-    let space = settings.pointer("/bookmarks/spaceId").and_then(Value::as_str).unwrap_or("");
-    let sync_state = bookmark_sync::profile_id(&client)
-        .map(|profile| bookmark_sync::load_state(app, profile, space)).unwrap_or_default();
-    let bookmark_sync_enabled = enabled && settings.pointer("/bookmarks/enabled").and_then(Value::as_bool) == Some(true);
+    let bundled = metadata.get("version").and_then(Value::as_str)
+        .or_else(|| runtime_metadata.get("version").and_then(Value::as_str));
+    let (version, latest_version) = browser_version_status(status, &client, bundled);
+    let bookmark_sync_enabled = !status_only && enabled && settings.pointer("/bookmarks/enabled").and_then(Value::as_bool) == Some(true);
     let mut errors: Vec<Value> = if bookmark_sync_enabled {
+        let space = settings.pointer("/bookmarks/spaceId").and_then(Value::as_str).unwrap_or("");
+        let sync_state = bookmark_sync::profile_id(&client)
+            .map(|profile| bookmark_sync::load_state(app, profile, space)).unwrap_or_default();
         sync_state.warnings.iter().map(|warning| json!({
             "error": warning.get("message").cloned().unwrap_or(Value::Null),
             "level": "warning",
@@ -570,11 +615,9 @@ pub fn integration_status_at(app: &Path) -> Result<Value, String> {
     Ok(json!({
         "installed": installed,
         "enabled": enabled,
-        "version": runtime_metadata.get("version").and_then(Value::as_str)
-            .or_else(|| metadata.get("version").and_then(Value::as_str))
-            .or_else(|| client.get("extensionVersion").and_then(Value::as_str)),
-        "latestVersion": null,
-        "updateAvailable": false,
+        "version": version,
+        "latestVersion": latest_version,
+        "updateAvailable": latest_version.is_some(),
         "connection": status,
         "everConnected": client.get("lastSeenAt").and_then(Value::as_u64).is_some(),
         "browser": client.get("browser").cloned().unwrap_or(Value::Null),
@@ -621,10 +664,10 @@ pub async fn discover_blob_pages_bookmark_spaces() -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn blob_pages_integration_status() -> Result<Value, String> {
-    blocking(|| {
+pub async fn blob_pages_integration_status(status_only: Option<bool>) -> Result<Value, String> {
+    blocking(move || {
         let install = crate::resolve_install_directory(&crate::app_data_directory())?;
-        integration_status_at(&crate::settings_root_for_install(&install)?)
+        integration_status_at(&crate::settings_root_for_install(&install)?, status_only.unwrap_or(false))
     }).await
 }
 
@@ -660,7 +703,13 @@ fn bookmark_log_at(app: &Path) -> Result<Value, String> {
 pub async fn blob_pages_bookmark_log() -> Result<Value, String> {
     blocking(|| {
         let install = crate::resolve_install_directory(&crate::app_data_directory())?;
-        bookmark_log_at(&crate::settings_root_for_install(&install)?)
+        let root = crate::settings_root_for_install(&install)?;
+        let mut rows = permission_warnings_at(&root)?;
+        if let Some(bookmark_rows) = bookmark_log_at(&root)?.as_array() {
+            rows.extend(bookmark_rows.iter().cloned());
+        }
+        rows.sort_by_key(|row| row["at"].as_u64().unwrap_or(0));
+        Ok(json!(rows))
     }).await
 }
 
@@ -740,6 +789,16 @@ mod tests {
     }
 
     #[test]
+    fn browser_version_never_falls_back_to_bundle_and_only_flags_newer_versions() {
+        let client = json!({"extensionVersion":"1.1.6"});
+        assert_eq!(browser_version_status("connected", &client, Some("1.1.7")), (Some("1.1.6"), Some("1.1.7")));
+        assert_eq!(browser_version_status("connected", &client, Some("1.1.6")), (Some("1.1.6"), None));
+        assert_eq!(browser_version_status("connected", &client, Some("1.1.5")), (Some("1.1.6"), None));
+        assert_eq!(browser_version_status("disconnected", &client, Some("1.1.7")), (None, None));
+        assert_eq!(browser_version_status("connected", &json!({"extensionVersion":"unknown"}), Some("1.1.7")), (None, None));
+    }
+
+    #[test]
     fn bookmark_log_exposes_only_active_profile_counts_and_no_bookmark_details() {
         let root = fixture("bookmark-log");
         write_settings_file(&root, json!({"enabled":true,
@@ -763,6 +822,31 @@ mod tests {
         assert_eq!(rows[0]["id"], "sync-id");
         assert_eq!(rows[0]["message"], "Bookmark sync: 1 unlinked in Edge, 1 in Anytype");
         assert!(!rows.to_string().contains("private-id"));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn permission_warnings_follow_the_integration_and_bookmark_toggles() {
+        let root = fixture("permission-warnings");
+        let denied = json!({"settingsSharingMissing":true,"bookmarkSharingMissing":true,"browser":"private"});
+        write_settings_file(&root, json!({"enabled":false,"bookmarks":{"enabled":true}}));
+        assert_eq!(record_permission_warnings_at(&root, &denied).unwrap()["enabled"], false);
+        assert!(permission_warnings_at(&root).unwrap().is_empty());
+
+        write_settings_file(&root, json!({"enabled":true,"bookmarks":{"enabled":false}}));
+        record_permission_warnings_at(&root, &denied).unwrap();
+        let rows = permission_warnings_at(&root).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["level"], "warning");
+        assert!(rows[0]["message"].as_str().unwrap().contains("settings sharing"));
+
+        write_settings_file(&root, json!({"enabled":true,"bookmarks":{"enabled":true}}));
+        record_permission_warnings_at(&root, &json!({"bookmarkSharingMissing":true})).unwrap();
+        let rows = permission_warnings_at(&root).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1]["level"], "warning");
+        assert!(rows[1]["message"].as_str().unwrap().contains("bookmark sharing"));
+        assert!(!json!(rows).to_string().contains("private"));
         let _ = fs::remove_dir_all(root);
     }
 

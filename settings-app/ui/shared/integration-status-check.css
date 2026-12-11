@@ -55,6 +55,7 @@
   color: var(--color-green);
 }
 
+.integration-status-version-unknown,
 .integration-status-disconnected {
   color: var(--color-red);
 }

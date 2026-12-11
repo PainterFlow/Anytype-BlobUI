@@ -19,6 +19,7 @@ export function BlobPagesIntegration() {
   const [guide, setGuide] = useState(null);
   const [guideError, setGuideError] = useState(false);
   const refreshEpoch = useRef(0);
+  const statusPollInFlight = useRef(false);
 
   useEffect(() => {
     if (!guideOpen || guide) return undefined;
@@ -44,7 +45,7 @@ export function BlobPagesIntegration() {
       }
     } catch (error) {
       if (epoch === refreshEpoch.current) {
-        setIntegrationStatus(current => ({ ...current, connection: "disconnected" }));
+        setIntegrationStatus({ version: null, latestVersion: null, connection: "disconnected" });
         setStatus(String(error.message || error));
       }
     }
@@ -56,6 +57,30 @@ export function BlobPagesIntegration() {
     return () => { refreshEpoch.current++; };
   }, [api]);
   useEffect(() => controllers.appReload?.register(refresh), [api]);
+  useEffect(() => {
+    if (!api || !draft.enabled) return undefined;
+    let active = true;
+    const poll = async () => {
+      if (statusPollInFlight.current || document.hidden) return;
+      const epoch = refreshEpoch.current;
+      statusPollInFlight.current = true;
+      try {
+        const integration = await api.invoke("blob_pages_integration_status", { statusOnly: true });
+        if (active && epoch === refreshEpoch.current) setIntegrationStatus(normalizeIntegrationStatus(integration, { enabled: true }));
+      } catch {
+        // Manual reload reports errors; a transient polling failure must not change the displayed version.
+      } finally {
+        statusPollInFlight.current = false;
+      }
+    };
+    const timer = window.setInterval(poll, 5000);
+    window.addEventListener("focus", poll);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", poll);
+    };
+  }, [api, draft.enabled]);
   useEffect(() => {
     if (!api || !draft.enabled || !draft.bookmarkEnabled) return;
     void draftController.loadSpaces?.();
@@ -75,7 +100,8 @@ export function BlobPagesIntegration() {
       <Switch id="enable-blob-pages" label="Enable Blob-Pages" className="native-accent-control settings-row"
         checked={draft.enabled} disabled={draft.locked} onChange={enabled => draftController.change({ enabled })} />
       <IntegrationStatusCheck label="Blob Pages Status" status={integrationStatus.connection}
-        version={integrationStatus.version} latestVersion={integrationStatus.latestVersion} />
+        version={integrationStatus.version} latestVersion={integrationStatus.latestVersion} showUnknownVersion
+        updateHelpText="A newer extension is bundled with this BlobUI build. Update or reload Blob-Pages in your browser." />
       </SettingsGroup>
     </SettingsSection>
     <SettingsSection aria-labelledby="blob-pages-bookmark-heading">

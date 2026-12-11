@@ -8,6 +8,12 @@
   let syncQueued = false;
   let profilePromise;
   const PROFILE_KEY = "blobPages.bookmarkProfileId.v1";
+  const BROWSER_PREFERENCES_KEY = "blobPages.browserPreferences.v1";
+  const WARNING_SESSION_KEY = "blobPages.permissionWarnings.v1";
+  let preferenceQueue = Promise.resolve();
+  let warningQueue = Promise.resolve();
+  let versionReport = null;
+  let warnedInMemory = {};
 
   function newId() {
     return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -55,14 +61,103 @@
 
   const usesFirefoxConsent = !!api.runtime.getManifest().browser_specific_settings?.gecko?.data_collection_permissions;
 
-  async function consentAllows(category) {
-    if (!usesFirefoxConsent) return true;
+  async function firefoxGrants() {
     try {
-      const grants = await api.permissions.getAll();
-      return Array.isArray(grants.data_collection) && grants.data_collection.includes(category);
+      const grants = (await api.permissions.getAll()).data_collection;
+      return Array.isArray(grants) ? grants : null;
     } catch {
-      return false;
+      return null;
     }
+  }
+
+  async function consentAllows(category) {
+    return !usesFirefoxConsent || (await firefoxGrants())?.includes(category) === true;
+  }
+
+  function checkPermissionWarnings(checkBookmarks = true, resetSettings = false) {
+    if (!usesFirefoxConsent) return;
+    warningQueue = warningQueue.then(async () => {
+      const grants = await firefoxGrants();
+      if (!grants) return;
+      // Gecko may unload its background page while the extension is still running.
+      const session = api.storage.session;
+      const checked = session ? (await session.get(WARNING_SESSION_KEY))?.[WARNING_SESSION_KEY] || {} : warnedInMemory;
+      if (resetSettings) {
+        const next = { ...checked, settings: false };
+        if (session) await session.set({ [WARNING_SESSION_KEY]: next });
+        else warnedInMemory = next;
+        return;
+      }
+      const settingsSharingMissing = !checked.settings && !grants.includes("technicalAndInteraction");
+      const bookmarkSharingMissing = checkBookmarks && !checked.bookmarks && !grants.includes("bookmarksInfo");
+      if (!settingsSharingMissing && !bookmarkSharingMissing) return;
+      // A local operational notice only; do not attach client metadata, settings, or bookmarks.
+      const reply = await sendNativeMessage({ command: "permission_warnings", settingsSharingMissing, bookmarkSharingMissing });
+      if (reply?.ok !== true) return;
+      const next = {
+        settings: checked.settings || (settingsSharingMissing && reply.enabled === true),
+        bookmarks: checked.bookmarks || bookmarkSharingMissing,
+      };
+      if (session) await session.set({ [WARNING_SESSION_KEY]: next });
+      else warnedInMemory = next;
+    }).catch(() => {});
+    return warningQueue;
+  }
+
+  function serializePreferences(action) {
+    const task = preferenceQueue.then(action);
+    preferenceQueue = task.catch(() => {});
+    return task;
+  }
+
+  async function browserPreferences() {
+    const saved = (await localStorageCall("get", BROWSER_PREFERENCES_KEY))?.[BROWSER_PREFERENCES_KEY];
+    return Number.isSafeInteger(saved?.revision) && saved.preferences && typeof saved.preferences === "object"
+      ? saved : { revision: 0, preferences: {} };
+  }
+
+  function canSaveAccent(value) {
+    return /^(default|blob pink|grey|yellow|amber|red|pink|purple|blue|sky|teal|green)$/i.test(value)
+      || (/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value) && !/^#(?:fff|ffffff)$/i.test(value))
+      || /^rgba?\([\d.,%\s/+\-]+\)$/i.test(value)
+      || /^var\(--color-(?:system-accent-100|grey|yellow|amber, var\(--color-orange\)|red|pink|purple|blue|sky, var\(--color-ice\)|teal|green, var\(--color-lime\))\)$/.test(value);
+  }
+
+  function preferencePatch(source) {
+    const patch = {};
+    if (!source || typeof source !== "object") return patch;
+    if (source.themeMode === "light" || source.themeMode === "dark") patch.themeMode = source.themeMode;
+    if (typeof source.hideAnytypeWatermark === "boolean") patch.hideAnytypeWatermark = source.hideAnytypeWatermark;
+    for (const [key, limit] of [["fontFamily", 120], ["accentColor", 128]]) {
+      if (source[key] === null) patch[key] = null;
+      else if (typeof source[key] === "string" && source[key].length <= limit && !/[;{}<>\x00-\x1f]/.test(source[key])) {
+        const text = source[key].trim();
+        if (key !== "accentColor" || !text || canSaveAccent(text)) patch[key] = text || null;
+      }
+    }
+    return patch;
+  }
+
+  function saveBrowserPreferences(source) {
+    return serializePreferences(async () => {
+      const patch = preferencePatch(source);
+      if (!Object.keys(patch).length) return { ok: false, error: "No valid theme preference to save." };
+      const previous = await browserPreferences();
+      const saved = { revision: previous.revision + 1, preferences: { ...previous.preferences, ...patch } };
+      await localStorageCall("set", { [BROWSER_PREFERENCES_KEY]: saved });
+      if (!await consentAllows("technicalAndInteraction")) return { ok: true, localOnly: true, browserPreferences: saved };
+      const result = await sendNativeMessage({ ...extensionBase(), command: "save_preferences", preferences: patch });
+      return result?.ok === true ? { ...result, browserPreferences: saved }
+        : { ok: true, localOnly: true, browserPreferences: saved, desktopError: result?.error };
+    });
+  }
+
+  async function copyExplicitBrowserPreferences() {
+    const { preferences } = await browserPreferences();
+    if (Object.keys(preferences).length && await consentAllows("technicalAndInteraction")) {
+      return sendNativeMessage({ ...extensionBase(), command: "save_preferences", preferences });
+    }
+    return null;
   }
 
   function extensionBase(includeTechnical = true) {
@@ -274,6 +369,15 @@
     return syncPromise;
   }
 
+  function reportBrowserVersion({ clearIfDenied = false } = {}) {
+    if (versionReport) return clearIfDenied ? versionReport.then(() => reportBrowserVersion({ clearIfDenied })) : versionReport;
+    versionReport = (async () => {
+      const allowed = await consentAllows("technicalAndInteraction");
+      if (allowed || clearIfDenied) await sendNativeMessage({ ...extensionBase(allowed), command: "ping" });
+    })().catch(() => {}).finally(() => { versionReport = null; });
+    return versionReport;
+  }
+
   function scheduleSynchronization(trigger) {
     void synchronizeBookmarks(trigger).catch(() => {});
   }
@@ -281,7 +385,10 @@
   if (api.alarms) {
     api.alarms.create(SYNC_ALARM, { periodInMinutes: SYNC_PERIOD_MINUTES });
     api.alarms.onAlarm.addListener(alarm => {
-      if (alarm && alarm.name === SYNC_ALARM) scheduleSynchronization("alarm");
+      if (alarm && alarm.name === SYNC_ALARM) {
+        scheduleSynchronization("alarm");
+        void reportBrowserVersion();
+      }
     });
   }
   if (bookmarkPermissionAvailable()) {
@@ -289,11 +396,35 @@
       api.bookmarks[eventName]?.addListener(() => scheduleSynchronization("browser-bookmarks"));
     }
   }
-  api.runtime.onStartup?.addListener(() => scheduleSynchronization("startup"));
+  api.runtime.onStartup?.addListener(() => {
+    scheduleSynchronization("startup");
+    void reportBrowserVersion({ clearIfDenied: true });
+    void checkPermissionWarnings();
+  });
   scheduleSynchronization("extension-start");
+  void reportBrowserVersion({ clearIfDenied: true });
   if (usesFirefoxConsent) {
+    void checkPermissionWarnings();
+    api.runtime.onInstalled?.addListener(({ reason }) => {
+      if (reason !== "install") return;
+      void (async () => {
+        const grants = await firefoxGrants();
+        if (grants && !grants.includes("technicalAndInteraction")) await api.runtime.openOptionsPage();
+      })().catch(() => {});
+    });
+    api.permissions?.onRemoved?.addListener(permissions => {
+      if (permissions.data_collection?.includes("technicalAndInteraction")) {
+        void reportBrowserVersion({ clearIfDenied: true });
+        void checkPermissionWarnings(false);
+      }
+    });
     api.permissions?.onAdded?.addListener(permissions => {
       if (permissions.data_collection?.includes("bookmarksInfo")) scheduleSynchronization("bookmark-consent-granted");
+      if (permissions.data_collection?.includes("technicalAndInteraction")) {
+        void reportBrowserVersion();
+        void checkPermissionWarnings(false, true);
+        void serializePreferences(copyExplicitBrowserPreferences).catch(() => {});
+      }
     });
   }
 
@@ -306,11 +437,24 @@
 
   async function handleMessage(message) {
     if (message.type === "sync-bookmarks") return synchronizeBookmarks("manual");
+    if (message.type === "save-preferences" || message.type === "save-overrides") {
+      return saveBrowserPreferences(message.preferences || message.overrides);
+    }
+    if (message.type === "sync-settings") {
+      return serializePreferences(async () => {
+        if (!await consentAllows("technicalAndInteraction")) {
+          return { ok: false, error: "Allow settings sharing in Blob-Pages extension settings first." };
+        }
+        const response = await sendNativeMessage({
+          ...extensionBase(), command: "sync_settings", prefersDark: message.prefersDark === true,
+        });
+        if (response?.ok !== true) return response;
+        const restored = await copyExplicitBrowserPreferences();
+        return restored?.ok === true ? restored : response;
+      });
+    }
     const allowTechnical = await consentAllows("technicalAndInteraction");
     const base = extensionBase(allowTechnical);
-    if (!allowTechnical && ["save-preferences", "save-overrides", "sync-settings"].includes(message.type)) {
-      return { ok: false, error: "Allow settings sharing in Blob-Pages extension settings first." };
-    }
     let request = null;
     if (message.type === "get-settings") {
       request = {
@@ -318,27 +462,11 @@
         command: "get_settings",
         ...(allowTechnical ? { prefersDark: message.prefersDark === true } : {}),
       };
-    } else if (message.type === "save-preferences") {
-      request = {
-        ...base,
-        command: "save_preferences",
-        preferences: message.preferences && typeof message.preferences === "object" ? message.preferences : {},
-      };
-    } else if (message.type === "save-overrides") {
-      request = {
-        ...base,
-        command: "save_preferences",
-        preferences: message.overrides && typeof message.overrides === "object" ? message.overrides : {},
-      };
-    } else if (message.type === "sync-settings") {
-      request = {
-        ...base,
-        command: "sync_settings",
-        prefersDark: message.prefersDark === true,
-      };
     } else if (message.type === "ping") {
       request = { ...base, command: "ping" };
     }
-    return sendNativeMessage(request);
+    const result = await sendNativeMessage(request);
+    if (!allowTechnical && result?.enabled === true) void checkPermissionWarnings(false);
+    return result;
   }
 })();

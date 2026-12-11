@@ -105,3 +105,104 @@ test('browser creation still adopts a unique unlinked copy differing only by tra
   assert.equal(updates.length, 1);
   assert.equal(updates[0].id, 'b1');
 });
+
+function firefoxHarness({ grants = [], session = {}, local = {}, requests = [], opens = [], desktopEnabled = true, respond } = {}) {
+  let installed, started, added, removed, receive;
+  const storageArea = data => ({
+    get: async key => ({ [key]: data[key] }),
+    set: async fields => Object.assign(data, fields),
+  });
+  const browser = {
+    permissions: { getAll: async () => ({ data_collection: grants }), onAdded: { addListener: fn => { added = fn; } },
+      onRemoved: { addListener: fn => { removed = fn; } } },
+    storage: { local: storageArea(local), session: storageArea(session) },
+    runtime: {
+      getManifest: () => ({ version: "1.1.7", browser_specific_settings: { gecko: { data_collection_permissions: {} } } }),
+      onInstalled: { addListener: fn => { installed = fn; } },
+      onStartup: { addListener: fn => { started = fn; } },
+      onMessage: { addListener: fn => { receive = fn; } },
+      openOptionsPage: async () => { opens.push("consent"); },
+      async sendNativeMessage(_host, request) {
+        requests.push(JSON.parse(JSON.stringify(request)));
+        return respond?.(request) || { ok: true, enabled: desktopEnabled };
+      },
+    },
+  };
+  vm.runInNewContext(source, { browser, navigator: { userAgent: "Firefox/150" }, crypto: require("node:crypto").webcrypto });
+  return {
+    install: reason => installed({ reason }), start: started, grant: category => { grants.push(category); added({ data_collection: [category] }); },
+    revoke: category => { grants = grants.filter(grant => grant !== category); removed({ data_collection: [category] }); },
+    send: (type, options = {}) => new Promise(resolve => receive({ blobPages: true, type, ...options }, {}, resolve)),
+  };
+}
+
+test("Firefox opens consent setup at fresh install only if settings sharing was declined", async () => {
+  const opens = [];
+  const optedOut = firefoxHarness({ opens });
+  optedOut.start(); optedOut.install("update"); optedOut.install("browser_update");
+  await flush();
+  assert.deepEqual(opens, []);
+  optedOut.install("install");
+  await flush();
+  assert.deepEqual(opens, ["consent"]);
+  firefoxHarness({ grants: ["technicalAndInteraction"], opens }).install("install");
+  firefoxHarness({ grants: null, opens }).install("install");
+  await flush();
+  assert.deepEqual(opens, ["consent"], "missing bookmark permission or an unknown grant state is not a reason to open setup");
+});
+
+test("Firefox permission warnings deduplicate across Gecko background wakes and repeat on actual reload", async () => {
+  const requests = [], session = {};
+  const first = firefoxHarness({ requests, session });
+  first.start();
+  await first.send("get-settings");
+  await flush();
+  firefoxHarness({ requests, session });
+  await flush();
+  const warnings = () => requests.filter(request => request.command === "permission_warnings");
+  assert.deepEqual(warnings(), [{ command: "permission_warnings", settingsSharingMissing: true, bookmarkSharingMissing: true }]);
+  first.grant("technicalAndInteraction");
+  first.revoke("technicalAndInteraction");
+  await flush();
+  assert.deepEqual(warnings().at(-1), { command: "permission_warnings", settingsSharingMissing: true, bookmarkSharingMissing: false });
+  firefoxHarness({ requests, session: {} });
+  await flush();
+  assert.equal(warnings().length, 3);
+  assert.equal(warnings().at(-1).bookmarkSharingMissing, true);
+});
+
+test("reload and browser startup report the manifest version only with settings consent", async () => {
+  const requests = [];
+  const browser = firefoxHarness({ grants: ["technicalAndInteraction"], requests });
+  await flush();
+  browser.start();
+  await flush();
+  assert.deepEqual(requests.filter(request => request.command === "ping").map(request => request.extensionVersion), ["1.1.7", "1.1.7"]);
+  await browser.send("get-settings");
+  assert.equal(requests.find(request => request.command === "get_settings").extensionVersion, "1.1.7");
+  browser.revoke("technicalAndInteraction");
+  await flush();
+  assert.deepEqual(requests.filter(request => request.command === "ping").at(-1), { command: "ping" });
+});
+
+test("browser patch remains authoritative after a desktop error and is reapplied after Sync", async () => {
+  const requests = [], local = {};
+  let fail = true;
+  const options = { requests, local, grants: ["technicalAndInteraction"], respond(request) {
+    if (request.command === "save_preferences") return fail ? { ok: false, error: "Desktop unavailable" } : { ok: true, enabled: true };
+    return { ok: true, enabled: true };
+  } };
+  const first = firefoxHarness(options);
+  const one = await first.send("save-preferences", { preferences: { themeMode: "light" } });
+  assert.equal(one.localOnly, true);
+  assert.equal(one.browserPreferences.preferences.themeMode, "light");
+  const second = firefoxHarness(options);
+  const two = await second.send("save-preferences", { preferences: { fontFamily: null } });
+  assert.deepEqual(JSON.parse(JSON.stringify(two.browserPreferences.preferences)), { themeMode: "light", fontFamily: null });
+  fail = false;
+  await second.send("sync-settings");
+  const writes = requests.filter(request => ["sync_settings", "save_preferences"].includes(request.command));
+  assert.deepEqual(writes.map(request => request.command), ["save_preferences", "save_preferences", "sync_settings", "save_preferences"]);
+  assert.deepEqual(writes[1].preferences, { fontFamily: null }, "normal edits send just the field changed");
+  assert.deepEqual(writes.at(-1).preferences, { themeMode: "light", fontFamily: null });
+});
