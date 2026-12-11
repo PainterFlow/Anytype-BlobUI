@@ -244,51 +244,9 @@ jobs:
             dist/blob-pages-chromium.zip.sha256
             dist/blob-pages-firefox.zip.sha256
 
-  start-firefox-signing:
-    name: Start bounded Mozilla signing
-    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && needs.build.outputs.channel == 'main'
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-      contents: read
-    steps:
-      - name: Dispatch the trusted signing workflow
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
-          COMMIT_SHA: ${{ github.sha }}
-          BUILD_RUN_ID: ${{ github.run_id }}
-          FIREFOX_ZIP_SHA256: ${{ needs.build.outputs.firefox_zip_sha256 }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]
-          [[ "$FIREFOX_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          signing_started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          gh workflow run firefox-signing.yml \
-            --repo "$GH_REPO" \
-            --ref "$RELEASE_TAG" \
-            -f release_tag="$RELEASE_TAG" \
-            -f commit_sha="$COMMIT_SHA" \
-            -f build_run_id="$BUILD_RUN_ID" \
-            -f firefox_zip_sha256="$FIREFOX_ZIP_SHA256" \
-            -f signing_started_at="$signing_started_at" \
-            -f attempt=1
-          {
-            echo '# Windows release build completed'
-            echo
-            echo "- Release tag: \`$RELEASE_TAG\`"
-            echo '- Mozilla signing: bounded attempt 1 dispatched; publishing remains blocked until signing is confirmed'
-            echo '- Chromium: `blob-pages-chromium.zip` artifact built unchanged'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  publish-dev:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'dev-') && needs.build.outputs.channel == 'dev'
+  publish-github:
+    name: Publish GitHub release
+    if: github.event_name == 'push' && github.ref_type == 'tag' && (needs.build.outputs.channel == 'main' || needs.build.outputs.channel == 'dev')
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -334,3 +292,17 @@ jobs:
           elif [[ "$RELEASE_CHANNEL" == dev ]]; then
             gh release edit "$RELEASE_TAG" --prerelease --latest=false
           fi
+          if [[ "$RELEASE_CHANNEL" == main ]]; then
+            [[ "$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease)')" == false ]]
+          fi
+
+
+  publish-firefox-store:
+    name: Submit Blob-Pages to Firefox Add-ons
+    needs: [build, publish-github]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.build.outputs.channel == 'main' && vars.BLOB_PAGES_FIREFOX_PUBLISH == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/firefox-store-publish.yml
+    with:
+      firefox_zip_sha256: ${{ needs.build.outputs.firefox_zip_sha256 }}

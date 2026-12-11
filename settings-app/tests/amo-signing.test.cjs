@@ -395,3 +395,69 @@ test('an existing different output XPI is never overwritten', async () => {
   assert.equal(fs.readFileSync(paths.output, 'utf8'), 'preexisting output');
   assert.equal(error.report.signed, false);
 });
+
+// These publishing tests inject the entire HTTP transport. They never use live credentials or AMO.
+async function listedFixture(overrides = {}) {
+  const { publishListed } = await import(pathToFileURL(path.join(workspace, 'browser-extension', 'publish-amo.mjs')));
+  const bytes = unsignedZipBytes('1.1.6');
+  const uuid = '11111111-2222-4333-8444-555555555555';
+  const existing = { version: '1.1.5', channel: 'listed', file: { status: 'public' } };
+  const upload = { uuid, version: '1.1.6', channel: 'listed', processed: true, valid: true, submitted: false };
+  const replies = overrides.replies ?? [
+    { results: [existing], next: null }, { uuid }, { processed: false }, upload,
+    { version: '1.1.6', channel: 'listed' },
+  ];
+  const calls = [];
+  const run = () => publishListed({
+    bytes, expectedHash: overrides.expectedHash ?? sha256(bytes), version: '1.1.6',
+    apiKey: 'fixture-key', apiSecret: 'fixture-secret', sleep: async () => {},
+    fetchImpl: async (url, options) => {
+      assert.equal(url.origin, 'https://addons.mozilla.org');
+      assert.equal(options.redirect, 'error');
+      assert.match(options.headers.Authorization, /^JWT /);
+      const data = replies[calls.length];
+      assert.ok(data, 'Unexpected Mozilla request');
+      calls.push({ url, options });
+      return { ok: true, json: async () => data };
+    },
+  });
+  return { run, calls, bytes, upload, existing };
+}
+
+test('Firefox store: uploads the verified ZIP as listed and submits only after validation', async () => {
+  const { run, calls, bytes } = await listedFixture();
+  assert.equal(await run(), 'submitted');
+  assert.deepEqual(calls.map(call => call.options.method), ['GET', 'POST', 'GET', 'GET', 'POST']);
+  assert.equal(calls[0].url.searchParams.get('filter'), 'all_with_unlisted');
+  assert.equal(calls[1].options.body.get('channel'), 'listed');
+  assert.deepEqual(Buffer.from(await calls[1].options.body.get('upload').arrayBuffer()), bytes);
+  assert.equal(calls[2].url.searchParams.get('addon'), 'blob-pages@blobui');
+  assert.deepEqual(JSON.parse(calls[4].options.body).compatibility, ['firefox']);
+});
+
+test('Firefox store: skips a listed version and rejects an unlisted collision without uploading', async () => {
+  for (const channel of ['listed', 'unlisted']) {
+    const { run, calls } = await listedFixture({ replies: [{ results: [{ channel, version: '1.1.6' }], next: null }] });
+    if (channel === 'listed') assert.equal(await run(), 'already-listed');
+    else await assert.rejects(run, /already used outside the listed channel/);
+    assert.deepEqual(calls.map(call => call.options.method), ['GET']);
+  }
+});
+
+test('Firefox store: rejects a wrong hash or missing first listing before any upload', async () => {
+  const invalid = await listedFixture({ expectedHash: '0'.repeat(64) });
+  await assert.rejects(invalid.run, /SHA-256/);
+  assert.equal(invalid.calls.length, 0);
+  const missing = await listedFixture({ replies: [{ results: [], next: null }] });
+  await assert.rejects(missing.run, /first public Blob-Pages listing/);
+  assert.deepEqual(missing.calls.map(call => call.options.method), ['GET']);
+});
+
+test('Firefox store: validation failure cannot create a listed version', async () => {
+  const base = await listedFixture();
+  const { run, calls } = await listedFixture({ replies: [
+    { results: [base.existing], next: null }, { uuid: base.upload.uuid }, { ...base.upload, valid: false },
+  ] });
+  await assert.rejects(run, /No version was submitted/);
+  assert.deepEqual(calls.map(call => call.options.method), ['GET', 'POST', 'GET']);
+});

@@ -1,4 +1,4 @@
-name: Sign Blob-Pages for Firefox and Zen
+name: Sign standalone Blob-Pages XPI (unlisted)
 
 on:
   workflow_dispatch:
@@ -327,7 +327,7 @@ jobs:
             dist/signing/blob-pages-firefox-signing.md
 
   handoff:
-    name: Continue signing or hand off to publishing
+    name: Continue standalone signing
     if: always()
     needs: sign
     runs-on: ubuntu-latest
@@ -336,7 +336,7 @@ jobs:
       actions: write
       contents: read
     steps:
-      - name: Continue retries or dispatch the release publisher
+      - name: Continue bounded signing retries
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -346,7 +346,6 @@ jobs:
           FIREFOX_ZIP_SHA256: ${{ inputs.firefox_zip_sha256 }}
           SIGNING_STARTED_AT: ${{ inputs.signing_started_at }}
           ATTEMPT: ${{ inputs.attempt }}
-          SIGNING_RUN_ID: ${{ github.run_id }}
           SIGN_RESULT: ${{ needs.sign.result }}
           OUTCOME: ${{ needs.sign.outputs.outcome }}
           STATE: ${{ needs.sign.outputs.state }}
@@ -369,43 +368,33 @@ jobs:
               echo "- Detail: $detail"
             } >> "$GITHUB_STEP_SUMMARY"
           }
-          fail_without_publish() {
+          fail_signing() {
             local detail=$1
-            write_summary 'failed - publishing blocked' "$detail"
+            write_summary 'failed' "$detail"
             echo "$detail" >&2
             exit 1
           }
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail_without_publish 'The release tag input is untrusted.'
-          [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || fail_without_publish 'The commit handoff is invalid.'
-          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ && "$SIGNING_RUN_ID" =~ ^[0-9]+$ ]] || fail_without_publish 'The workflow run handoff is invalid.'
-          [[ "$ATTEMPT" =~ ^[1-6]$ ]] || fail_without_publish 'The bounded attempt counter is invalid.'
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail_signing 'The release tag input is untrusted.'
+          [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || fail_signing 'The commit handoff is invalid.'
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]] || fail_signing 'The workflow run handoff is invalid.'
+          [[ "$ATTEMPT" =~ ^[1-6]$ ]] || fail_signing 'The bounded attempt counter is invalid.'
           if [[ "$SIGN_RESULT" != success ]]; then
-            fail_without_publish 'The signing job did not complete successfully enough to produce a trusted outcome.'
+            fail_signing 'The signing job did not complete successfully enough to produce a trusted outcome.'
           fi
           case "$OUTCOME" in
             signed)
-              [[ "$XPI_SHA256" =~ ^[0-9a-f]{64}$ ]] || fail_without_publish 'The signed XPI hash handoff is invalid.'
-              if ! gh workflow run windows-release-publish.yml \
-                --repo "$GH_REPO" \
-                --ref "$RELEASE_TAG" \
-                -f release_tag="$RELEASE_TAG" \
-                -f commit_sha="$COMMIT_SHA" \
-                -f build_run_id="$BUILD_RUN_ID" \
-                -f signing_run_id="$SIGNING_RUN_ID" \
-                -f xpi_sha256="$XPI_SHA256"; then
-                fail_without_publish 'Could not dispatch the release publishing workflow.'
-              fi
-              write_summary 'signed - publishing dispatched' 'The signed XPI and its SHA-256 handoff were accepted.'
+              [[ "$XPI_SHA256" =~ ^[0-9a-f]{64}$ ]] || fail_signing 'The signed XPI hash handoff is invalid.'
+              write_summary 'signed' 'The standalone XPI is available as a workflow artifact. No GitHub release was changed.'
               ;;
             pending)
               started_epoch=$(date -u -d "$SIGNING_STARTED_AT" +%s)
               now_epoch=$(date -u +%s)
               deadline_epoch=$((started_epoch + 24 * 60 * 60))
               if (( now_epoch >= deadline_epoch )); then
-                fail_without_publish 'Mozilla signing did not complete within the bounded 24 hour window.'
+                fail_signing 'Mozilla signing did not complete within the bounded 24 hour window.'
               fi
               if (( ATTEMPT >= 6 )); then
-                fail_without_publish 'Mozilla signing remained pending through the bounded six-attempt retry limit.'
+                fail_signing 'Mozilla signing remained pending through the bounded six-attempt retry limit.'
               fi
               next_attempt=$((ATTEMPT + 1))
               if ! gh workflow run firefox-signing.yml \
@@ -417,17 +406,17 @@ jobs:
                 -f firefox_zip_sha256="$FIREFOX_ZIP_SHA256" \
                 -f signing_started_at="$SIGNING_STARTED_AT" \
                 -f attempt="$next_attempt"; then
-                fail_without_publish 'Could not dispatch the bounded Mozilla signing continuation.'
+                fail_signing 'Could not dispatch the bounded Mozilla signing continuation.'
               fi
               write_summary 'pending - continuation dispatched' "Mozilla has not finished signing. Continuation attempt $next_attempt resumes the same unlisted version; no release was published."
               ;;
             expired)
-              fail_without_publish "${ERROR_MESSAGE:-Mozilla signing did not complete within the bounded 24 hour window.}"
+              fail_signing "${ERROR_MESSAGE:-Mozilla signing did not complete within the bounded 24 hour window.}"
               ;;
             failed)
-              fail_without_publish "${ERROR_CODE:-SIGNING_FAILED}: ${ERROR_MESSAGE:-Mozilla signing failed without a publishable XPI.}"
+              fail_signing "${ERROR_CODE:-SIGNING_FAILED}: ${ERROR_MESSAGE:-Mozilla signing failed without a publishable XPI.}"
               ;;
             *)
-              fail_without_publish "The signing job produced unknown outcome '$OUTCOME'."
+              fail_signing "The signing job produced unknown outcome '$OUTCOME'."
               ;;
           esac
