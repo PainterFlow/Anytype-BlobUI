@@ -439,7 +439,8 @@ fn image_mime(content_type: &str, body: &[u8]) -> Result<String, String> {
         .to_ascii_lowercase();
     let valid = match mime.as_str() {
         "image/png" => body.starts_with(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"),
-        "image/jpeg" => body.starts_with(b"\xff\xd8\xff") && body.ends_with(b"\xff\xd9"),
+        // X's image CDN sometimes pads JPEG avatars with spaces after the end marker.
+        "image/jpeg" => body.starts_with(b"\xff\xd8\xff") && body.trim_ascii_end().ends_with(b"\xff\xd9"),
         "image/webp" => body.starts_with(b"RIFF") && body.get(8..15) == Some(b"WEBPVP8"),
         _ => false,
     };
@@ -544,6 +545,8 @@ mod tests {
         assert!(image_mime("image/png", b"<svg></svg>").is_err());
         assert!(image_mime("image/svg+xml", b"<svg></svg>").is_err());
         assert!(image_mime("image/jpeg", b"\xff\xd8\xff").is_err());
+        assert_eq!(image_mime("image/jpeg", b"\xff\xd8\xff\xd9   ").unwrap(), "image/jpeg");
+        assert!(image_mime("image/jpeg", b"\xff\xd8\xff\xd9<script> ").is_err());
         assert_eq!(
             image_mime("image/webp", b"RIFF....WEBPVP8L").unwrap(),
             "image/webp"

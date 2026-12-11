@@ -196,6 +196,10 @@ ${summary}` : text;
             <span className="experiment-label-copy"><span>Enable Developer Mode</span><HelpTooltip label="Enable Developer Mode help" text="Beware of issues, enabling developer mode on it's own shouldn't do anything harmfull." /></span>
             <Switch id="developer-mode" label="Enable Developer Mode" className="native-accent-control settings-row compact-switch-row" inputAttributes={{ "aria-label": "Enable Developer Mode" }} checked={developerMode} disabled={developerModeDisabled} onChange={checked => onDeveloperModeChange?.(checked)} />
           </SettingsRow>
+          <SettingsRow className="native-accent-control settings-row accessibility-row">
+            <span className="experiment-label-copy"><span>Advanced Logs</span><HelpTooltip label="Advanced Logs help" text="Show warnings when Web Embeds cannot load previews for custom websites." /></span>
+            <Switch id="advanced-logs" label="Advanced Logs" className="native-accent-control settings-row compact-switch-row" inputAttributes={{ "aria-label": "Advanced Logs" }} checked={advancedLogs} disabled={developerModeDisabled} onChange={checked => onAdvancedLogsChange?.(checked)} />
+          </SettingsRow>
         </SettingsGroup>
         {liquidGlassEffective === "enable-liquid-glass-ui" && <SettingsGroup className="settings-list liquid-glass-disable-box">
           <SettingsRow className="native-accent-control settings-row accessibility-row">
@@ -203,12 +207,6 @@ ${summary}` : text;
             <Switch id="disable-beta-liquid-glass-ui" label="Disable beta liquid glass UI" className="native-accent-control settings-row compact-switch-row" inputAttributes={{ "aria-label": "Disable beta liquid glass UI" }} checked={disableBetaLiquidGlassUi} disabled={disableBetaLiquidGlassUiDisabled} onChange={checked => onDisableBetaLiquidGlassUiChange?.(checked)} />
           </SettingsRow>
         </SettingsGroup>}
-        <SettingsGroup>
-          <SettingsRow className="native-accent-control settings-row accessibility-row">
-            <span className="experiment-label-copy"><span>Advanced Logs</span><HelpTooltip label="Advanced Logs help" text="Show warnings when Web Embeds cannot load previews for custom websites." /></span>
-            <Switch id="advanced-logs" label="Advanced Logs" className="native-accent-control settings-row compact-switch-row" inputAttributes={{ "aria-label": "Advanced Logs" }} checked={advancedLogs} disabled={developerModeDisabled} onChange={checked => onAdvancedLogsChange?.(checked)} />
-          </SettingsRow>
-        </SettingsGroup>
       </SettingsSection>
     </SettingsSection>;
 
