@@ -16,7 +16,7 @@ BlobUI is intended to finish it's main development phase before christmas.
 - Anyblob now has a integration status label to show the connection status.
 - Remade onboarding experience.
 
-## Introducing BlobUI Pages (Anytype browser extension) (v1.1.7)
+## Introducing BlobUI Pages (Anytype browser extension) (v1.1.8)
 
 - Supports Chromium based browsers and firefox based browsers.
 - Sync bookmarks with Anytype.
