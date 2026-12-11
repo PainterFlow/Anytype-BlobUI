@@ -784,14 +784,8 @@ pub fn validate_bluesky_thread(
     })
 }
 
-fn x_count(value: Option<&Value>, field: &str) -> Result<u64, String> {
-    json_count(value)
-        .or_else(|| {
-            value
-                .and_then(Value::as_object)
-                .and_then(|object| json_count(object.get("count")))
-        })
-        .ok_or_else(|| format!("the X post has no verified {field}"))
+fn x_count(value: Option<&Value>) -> Option<u64> {
+    json_count(value).or_else(|| json_count(value?.get("count")))
 }
 
 fn remove_media_links(text: &str, value: &Value) -> String {
@@ -806,11 +800,8 @@ fn remove_media_links(text: &str, value: &Value) -> String {
     result.trim_end().to_string()
 }
 
-/// Validates X's public embed syndication payload. Current responses often
-/// omit reposts, views, or even the sensitivity flag. Those are hard errors:
-/// the native bookmark stays visible rather than inventing numbers or privacy
-/// state. The provider starts rendering automatically if the public embed
-/// payload exposes complete fields again.
+/// X's public widget can omit individual counters. Only display verified
+/// counts. The sensitivity flag is still required to apply the content filter.
 pub fn validate_x_post(
     value: &Value,
     expected: &XMatch,
@@ -861,10 +852,6 @@ pub fn validate_x_post(
             .ok_or_else(|| "the X post text is unavailable".to_string())?,
     );
     let text = remove_media_links(&bounded(&text, MAX_TEXT_CHARS), value);
-    let favorites = x_count(value.get("favorite_count"), "like count")?;
-    let replies = x_count(value.get("conversation_count"), "reply count")?;
-    let reposts = x_count(value.get("retweet_count"), "repost count")?;
-    let views = x_count(value.get("views"), "view count")?;
     let mut attachments = Vec::new();
     let mut videos = 0u64;
     if let Some(media) = value.get("mediaDetails") {
@@ -903,10 +890,10 @@ pub fn validate_x_post(
         username: format!("@{}", screen_name),
         avatar_url: avatar,
         text: post_text(&text, blur_attachments),
-        like_count: Some(favorites),
-        reply_count: Some(replies),
-        repost_count: Some(reposts),
-        view_count: Some(views),
+        like_count: x_count(value.get("favorite_count")),
+        reply_count: x_count(value.get("conversation_count")),
+        repost_count: x_count(value.get("retweet_count")),
+        view_count: x_count(value.get("views")),
         attachments,
         video_count: videos,
         nsfw: sensitive,
@@ -1016,7 +1003,7 @@ mod tests {
     }
 
     #[test]
-    fn validates_complete_x_fixture_but_not_missing_counts() {
+    fn x_omits_unverified_counts_but_requires_sensitivity() {
         let base = json!({
             "__typename":"Tweet","id_str":"1932826480825815068","text":"hello",
             "favorite_count":1,"conversation_count":2,"retweet_count":3,"views":{"count":"4"},
@@ -1026,9 +1013,20 @@ mod tests {
         let matched = match_x_url("https://x.com/AnytypeLabs/status/1932826480825815068").unwrap();
         let post = validate_x_post(&base, &matched, 1, NsfwFilter::DontRender).unwrap();
         assert_eq!(post.view_count, Some(4));
+        assert_eq!(post.repost_count, Some(3));
         let mut missing = base.clone();
         missing.as_object_mut().unwrap().remove("views");
-        assert!(validate_x_post(&missing, &matched, 1, NsfwFilter::DontRender).is_err());
+        missing.as_object_mut().unwrap().remove("retweet_count");
+        let post = validate_x_post(&missing, &matched, 1, NsfwFilter::DontRender).unwrap();
+        assert_eq!(post.repost_count, None);
+        assert_eq!(post.view_count, None);
+        assert_eq!(post.like_count, Some(1));
+        assert_eq!(post.reply_count, Some(2));
+        missing["retweet_count"] = json!(0);
+        missing["views"] = json!({"count":"unknown"});
+        let post = validate_x_post(&missing, &matched, 1, NsfwFilter::DontRender).unwrap();
+        assert_eq!(post.repost_count, Some(0));
+        assert_eq!(post.view_count, None);
         let mut sensitive = base.clone();
         sensitive["possibly_sensitive"] = Value::Null;
         assert!(validate_x_post(&sensitive, &matched, 0, NsfwFilter::NoFilter).is_err());

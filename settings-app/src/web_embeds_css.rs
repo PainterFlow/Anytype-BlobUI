@@ -221,8 +221,12 @@ const ISSUE_NOT_PLANNED: &str = "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.
 const MILESTONE_ICON: &str = "M7.75 0a.75.75 0 0 1 .75.75V3h3.634c.414 0 .814.147 1.13.414l2.07 1.75a1.75 1.75 0 0 1 0 2.672l-2.07 1.75a1.75 1.75 0 0 1-1.13.414H8.5v5.25a.75.75 0 0 1-1.5 0V10H2.75A1.75 1.75 0 0 1 1 8.25v-3.5C1 3.784 1.784 3 2.75 3H7V.75A.75.75 0 0 1 7.75 0Z";
 
 fn mask_icon(path: &str) -> String {
+    let paint = match path {
+        PR_ICON | PR_MERGED_ICON | PR_CLOSED_ICON => "fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'",
+        _ => "fill='black'",
+    };
     let svg = format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path fill='black' d='{path}'/></svg>"
+        "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'><path {paint} d='{path}'/></svg>"
     );
     format!("url(\"data:image/svg+xml;base64,{}\")", STANDARD.encode(svg))
 }
@@ -444,8 +448,9 @@ fn bookmark_selector(prefix: &str, urls: &[String], suffix: &str) -> String {
 }
 
 const COMMIT_ICON: &str = "M8 4.75A3.25 3.25 0 1 1 4.75 8 3.25 3.25 0 0 1 8 4.75Zm0 1.5A1.75 1.75 0 1 0 9.75 8 1.75 1.75 0 0 0 8 6.25ZM2.5 7.25a.75.75 0 0 0 0 1.5h1.2a3.99 3.99 0 0 1 0-1.5Zm8.6 0a3.99 3.99 0 0 1 0 1.5h2.4a.75.75 0 0 0 0-1.5Z";
-const PR_ICON: &str = "M4.75 1A2.25 2.25 0 0 0 2.5 3.25a2.23 2.23 0 0 0 1.5 2.11v5.28a2.25 2.25 0 1 0 1.5 0V5.36A2.23 2.23 0 0 0 7 3.25 2.25 2.25 0 0 0 4.75 1Zm6.75 7.11a2.25 2.25 0 1 0 1.5 0V6a2.5 2.5 0 0 0-2.5-2.5h-2v1.5h2a1 1 0 0 1 1 1v2.11Z";
-const PR_MERGED_ICON: &str = "M4.75 1A2.25 2.25 0 0 0 2.5 3.25a2.23 2.23 0 0 0 1.5 2.11v5.28a2.25 2.25 0 1 0 1.5 0V8.94l3.19-3.19A2.25 2.25 0 1 1 9.5 4.7L6 8.2v2.44a2.25 2.25 0 1 1-1.5 0V5.36A2.23 2.23 0 0 0 7 3.25 2.25 2.25 0 0 0 4.75 1Z";
+const PR_ICON: &str = "M2 3a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M3.5 4.5v7M2 13a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M11 13a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M12.5 11.5V6Q12.5 3 9.5 3H8M10 1 8 3l2 2";
+const PR_CLOSED_ICON: &str = "M2 3a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M3.5 4.5v7M2 13a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M11 13a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M12.5 11.5V8M10 1.5l4.5 4.5M14.5 1.5 10 6";
+const PR_MERGED_ICON: &str = "M2 3a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M3.5 4.5v7M2 13a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M3.5 4.5Q4 10 10.5 10M10.5 10a1.75 1.75 0 1 0 3.5 0a1.75 1.75 0 1 0-3.5 0";
 const CHECK_ICON: &str = "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm3.78 5.28a.75.75 0 0 0-1.06-1.06L7 7.94 5.78 6.72a.75.75 0 0 0-1.06 1.06l1.75 1.75a.75.75 0 0 0 1.06 0Z";
 const PENDING_ICON: &str = "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm0 2.5a.75.75 0 0 1 .75.75V8h2.75a.75.75 0 0 1 0 1.5H8a.75.75 0 0 1-.75-.75V3.25A.75.75 0 0 1 8 2.5Z";
 const CROSS_ICON: &str = "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm3.53 4.47a.75.75 0 0 0-1.06 0L8 6.94 5.53 4.47a.75.75 0 0 0-1.06 1.06L6.94 8l-2.47 2.47a.75.75 0 1 0 1.06 1.06L8 9.06l2.47 2.47a.75.75 0 0 0 1.06-1.06L9.06 8l2.47-2.47a.75.75 0 0 0 0-1.06Z";
@@ -454,9 +459,9 @@ const EYE_ICON: &str = "M8 2.5c3.22 0 6.2 1.9 7.75 5.1a.75.75 0 0 1 0 .8C14.2 11
 const PERSON_ICON: &str = "M8 1.5a3.25 3.25 0 1 1 0 6.5 3.25 3.25 0 0 1 0-6.5Zm0 7.5c2.9 0 5.5 1.45 5.5 3.5v1.25a.75.75 0 0 1-.75.75H3.25a.75.75 0 0 1-.75-.75V12.5C2.5 10.45 5.1 9 8 9Z";
 const HEART_ICON: &str = "M8 14.7a.75.75 0 0 1-.53-.22L2.1 9.1a4.25 4.25 0 0 1 6-6h-.1a4.25 4.25 0 0 1 6 6l-5.37 5.38a.75.75 0 0 1-.53.22Z";
 const COMMENT_ICON: &str = "M2 2.75A1.75 1.75 0 0 1 3.75 1h8.5A1.75 1.75 0 0 1 14 2.75v6.5A1.75 1.75 0 0 1 12.25 11H8l-3.72 3.1a.75.75 0 0 1-1.28-.56V11h-.25A1.75 1.75 0 0 1 1 9.25Z";
-const REPOST_ICON: &str = "M4.5 1 7 3.5 4.5 6l-.9-.9 1-1H3a1.5 1.5 0 0 0-1.5 1.5v3.9h1.5v-4A3 3 0 0 1 6 3.1H4.6l1 1Zm7 3.4v4a3 3 0 0 1-3 3h1.4l-1 1 .9.9-1-1H13a1.5 1.5 0 0 0 1.5-1.5v-3.9h-1.5v4a1.5 1.5 0 0 1-1.5 1.5h-1.6l1-1Z";
+const REPOST_ICON: &str = "M0 6 3.5 2.5 7 6H4.4v4a1 1 0 0 0 1 1H9v1.8H5.4A2.8 2.8 0 0 1 2.6 10V6ZM16 10l-3.5 3.5L9 10h2.6V6a1 1 0 0 0-1-1H7V3.2h3.6A2.8 2.8 0 0 1 13.4 6v4Z";
 const VIDEO_ICON: &str = "M2.75 2h7.5A2.75 2.75 0 0 1 13 4.75v1.18l2.15-1.43a.5.5 0 0 1 .77.42v6.16a.5.5 0 0 1-.77.42L13 10.07v1.18A2.75 2.75 0 0 1 10.25 14h-7.5A2.75 2.75 0 0 1 0 11.25v-6.5A2.75 2.75 0 0 1 2.75 2Z";
-const PLAY_ICON: &str = "M5.2 2.35a.8.8 0 0 1 1.22-.68l6.8 4.25a1.35 1.35 0 0 1 0 2.26l-6.8 4.25a.8.8 0 0 1-1.22-.68Z";
+const YOUTUBE_LOGO: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 20'><path fill='#ff0033' d='M27.4 3.1A3.5 3.5 0 0 0 25 .6C22.8 0 14 0 14 0S5.2 0 3 .6A3.5 3.5 0 0 0 .6 3.1C0 5.3 0 10 0 10s0 4.7.6 6.9A3.5 3.5 0 0 0 3 19.4c2.2.6 11 .6 11 .6s8.8 0 11-.6a3.5 3.5 0 0 0 2.4-2.5C28 14.7 28 10 28 10s0-4.7-.6-6.9Z'/><path fill='white' d='M11.2 5.7v8.6l7.4-4.3Z'/></svg>";
 const GLOBE_ICON: &str = "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm5.94 6H11.8a12.7 12.7 0 0 1 0 4h2.14a6.51 6.51 0 0 0 0-4ZM8 1.58A6.3 6.3 0 0 0 5.76 6h4.48A6.3 6.3 0 0 0 8 1.58Zm-2.24 8.42A6.3 6.3 0 0 0 8 14.42a6.3 6.3 0 0 0 2.24-4.42Zm-3.7 0h-2A6.5 6.5 0 0 0 4.7 13.1 13.87 13.87 0 0 1 4.2 10Zm2.14 0h7.6a11.2 11.2 0 0 0 0-4H4.2a11.2 11.2 0 0 0 0 4Zm-2.14-4h-2a6.51 6.51 0 0 0 0 4h2.14a12.7 12.7 0 0 1 0-4Zm2.64-3.1A6.5 6.5 0 0 0 2.06 6h2.14a13.87 13.87 0 0 1 1.5-3.1Z";
 
 #[derive(Clone, Copy)]
@@ -495,7 +500,7 @@ fn strip_svg(items: &[StripItem], palette: &Palette, font_family: &str) -> Strin
             x += 19.0;
         }
         let _ = write!(body, "<text x='{x:.1}' y='15' font-size='12' fill='{color}'>{}</text>", xml_escape(&item.text));
-        x += text_width(&item.text, 12.0) + 17.0;
+        x += text_width(&item.text, 12.0) + if item.icon.is_none() { 5.0 } else { 17.0 };
     }
     let font = xml_escape(&svg_font_family(font_family));
     let width = x.ceil() as u32;
@@ -553,8 +558,8 @@ impl<'a> Card<'a> {
         valid_url_list(urls)?;
         let mut card = Self { urls, css: String::new() };
         card.rule("", "position: relative;");
-        card.rule(" > .side.left", "display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; width: 100%; min-width: 0; padding: 12px 16px; box-sizing: border-box;");
-        card.rule(" .link", "display: contents; font-size: 0; line-height: 0;");
+        card.rule(" > .side.left", "display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; font-size: 0; line-height: 0; width: 100%; min-width: 0; padding: 12px 16px; box-sizing: border-box;");
+        card.rule(" .link", "display: contents; font-size: 0 !important; line-height: 0 !important;");
         card.rule(" .link > *", "display: none;");
         card.rule(" .name > *", "display: none;");
         card.rule(" .descr", "display: none;");
@@ -563,8 +568,7 @@ impl<'a> Card<'a> {
         match right {
             RightVisual::None => card.rule(" > .side.right", "display: none;"),
             RightVisual::Info => {
-                // Keep overflow visible during fade-out too. The popup cannot
-                // capture events outside the original info hit area.
+                // Keep overflow visible during fade-out too.
                 card.rule("", "overflow: visible;");
                 card.rule(" > .side.left", "padding-right: 44px;");
                 card.rule(" > .side.right", "position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; min-height: 0; aspect-ratio: auto; padding: 0; border-radius: 6px; display: flex; align-items: center; justify-content: center; overflow: visible; z-index: 3;");
@@ -611,7 +615,7 @@ impl<'a> Card<'a> {
 
     fn body(&mut self, body: &str) {
         if body.trim().is_empty() { return; }
-        self.rule(" .side.left::after", &format!("content: {}; order: 4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; max-height: 88px; overflow: hidden; font-size: 13px; line-height: 22px; font-weight: 400; color: var(--color-text-primary); white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px;", quote(body)));
+        self.rule(" .side.left::after", &format!("content: {}; order: 4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; max-height: 72px; overflow: hidden; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--color-text-primary); white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px;", quote(&compact_lines(body))));
     }
 
     fn stats(&mut self, items: &[StripItem], font: &str, footer: &str) {
@@ -629,9 +633,9 @@ impl<'a> Card<'a> {
     fn popup(&mut self, issue: &NormalizedIssue, avatars: &BTreeMap<String, String>, batch: &EmbedBatch) {
         let (light, height) = popup_svg(issue, avatars, &LIGHT, false, &batch.font_family);
         let (dark, _) = popup_svg(issue, avatars, &DARK, true, &batch.font_family);
-        self.rule(" .side.right::after", &format!("content: ''; display: block; position: absolute; top: 30px; right: -4px; width: min({POPUP_WIDTH}px, 90vw); aspect-ratio: {POPUP_WIDTH} / {height}; background: {} center / contain no-repeat; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.28); z-index: 40; opacity: 0; visibility: hidden; pointer-events: none;", svg_data_uri(&light)));
+        self.rule(" .side.right::after", &format!("content: ''; display: block; position: absolute; top: 100%; right: -4px; width: min({POPUP_WIDTH}px, 90vw); aspect-ratio: {POPUP_WIDTH} / {height}; background: {} center / contain no-repeat; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.28); z-index: 40; opacity: 0; visibility: hidden; pointer-events: none;", svg_data_uri(&light)));
         self.dark(" .side.right::after", &format!("background-image: {};", svg_data_uri(&dark)));
-        self.rule(" .side.right:hover::after", "opacity: 1; visibility: visible;");
+        self.rule(" .side.right:hover::after", "opacity: 1; visibility: visible; pointer-events: auto;");
         self.rule(":has(.side.right:hover)", "z-index: 32;");
         if !batch.reduced_motion {
             self.css.push_str("@media (prefers-reduced-motion: no-preference) {\n");
@@ -640,6 +644,18 @@ impl<'a> Card<'a> {
             self.css.push_str("}\n");
         }
     }
+}
+
+fn compact_lines(text: &str) -> String {
+    compact_run(text, &mut true)
+}
+
+fn compact_run(text: &str, at_line_start: &mut bool) -> String {
+    text.chars().filter(|&ch| {
+        if ch == '\r' || (ch == '\n' && *at_line_start) { return false; }
+        *at_line_start = ch == '\n';
+        true
+    }).collect()
 }
 
 fn render_entry(entry: &EmbedEntry, batch: &EmbedBatch) -> Result<String, String> {
@@ -673,7 +689,7 @@ fn render_commit(entry: &CommitEmbedEntry) -> Result<String, String> {
 fn pull_visual(pull: &NormalizedPullRequest) -> (&'static str, &'static str, &'static str) {
     match pull.state.as_str() {
         "merged" => (PR_MERGED_ICON, "#8250df", "#a371f7"),
-        "closed" => (PR_ICON, "#cf222e", "#f85149"),
+        "closed" => (PR_CLOSED_ICON, "#cf222e", "#f85149"),
         "draft" => (PR_ICON, "#59636e", "#9198a1"),
         _ => (PR_ICON, "#1a7f37", "#3fb950"),
     }
@@ -737,7 +753,8 @@ fn render_youtube(entry: &YouTubeEmbedEntry, font_family: &str) -> Result<String
         .ok_or_else(|| "missing validated YouTube thumbnail".to_string())?;
     let mut card = Card::new(&entry.urls, "YouTube", RightVisual::Media)?;
     card.author(&entry.video.channel, None);
-    card.title(&entry.video.title, Some((PLAY_ICON, "#cf222e", "#f85149")));
+    card.title(&entry.video.title, None);
+    card.rule(" .name::before", &format!("content: ''; flex: 0 0 21px; height: 15px; background: {} center / contain no-repeat;", svg_data_uri(YOUTUBE_LOGO)));
     if !entry.simplified {
         let video = &entry.video;
         let (Some(views), Some(likes), Some(comments), Some(dislikes)) = (video.views, video.likes, video.comments, video.dislikes) else {
@@ -760,6 +777,7 @@ fn render_youtube(entry: &YouTubeEmbedEntry, font_family: &str) -> Result<String
 fn rich_body(segments: &[RichSegment], palette: &Palette, font_family: &str) -> String {
     let font = xml_escape(&quote(font_family));
     let mut spans = String::new();
+    let mut at_line_start = true;
     for run in segments {
         let mut style = String::new();
         if run.bold { style.push_str("font-weight:700;"); }
@@ -770,10 +788,10 @@ fn rich_body(segments: &[RichSegment], palette: &Palette, font_family: &str) -> 
             if run.underline { style.push_str(" underline"); }
             if run.strike { style.push_str(" line-through"); }
         }
-        let text = run.text.split('\n').map(xml_escape).collect::<Vec<_>>().join("<br/>");
+        let text = compact_run(&run.text, &mut at_line_start).split('\n').map(xml_escape).collect::<Vec<_>>().join("<br/>");
         let _ = write!(spans, "<span style='{style}'>{text}</span>");
     }
-    svg_data_uri(&format!("<svg xmlns='http://www.w3.org/2000/svg' width='100%' height='100%'><foreignObject width='100%' height='100%'><div xmlns='http://www.w3.org/1999/xhtml' style='font:13px/22px {font},sans-serif;color:{};white-space:pre-wrap;overflow-wrap:anywhere'>{spans}</div></foreignObject></svg>", palette.text))
+    svg_data_uri(&format!("<svg xmlns='http://www.w3.org/2000/svg' width='100%' height='100%'><foreignObject width='100%' height='100%'><div xmlns='http://www.w3.org/1999/xhtml' style='font:13px/18px {font},sans-serif;color:{};white-space:pre-wrap;overflow-wrap:anywhere'>{spans}</div></foreignObject></svg>", palette.text))
 }
 
 fn render_social(entry: &SocialEmbedEntry, font_family: &str) -> Result<String, String> {
@@ -789,7 +807,7 @@ fn render_social(entry: &SocialEmbedEntry, font_family: &str) -> Result<String, 
     let right = if valid_attachments.is_empty() { RightVisual::None } else { RightVisual::Media };
     let provider = format!("{} post", post.provider);
     let mut card = Card::new(&entry.urls, &provider, right)?;
-    card.author(&format!("{} {}", post.display_name, post.username), Some(avatar));
+    card.author(&format!("{} ({})", post.display_name, post.username), Some(avatar));
     card.rule(" .name", "display: none;");
     let plain = crate::web_embeds_social::rich_plain_text(&post.text);
     card.body(&plain);

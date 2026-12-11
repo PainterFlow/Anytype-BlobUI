@@ -129,12 +129,16 @@ test('dark bookmark keeps link focus, centers wrapped headlines and fades only t
     body { font-family: Georgia; color: #eee; background: #171717; }
     .inner { display: flex; width: 680px; background: #242424; border-radius: 8px; overflow: hidden; text-decoration: none; }
     .inner.isVertical { flex-direction: column; width: 320px; }
+    .blockBookmark .link { font-size: 15px !important; line-height: 24px !important; }
     .inner .side.right { display: none; overflow: hidden; }
     ${fs.readFileSync(fixturePath, 'utf8')}
   ` });
   const anchor = page.locator('a.inner');
   const title = page.locator('.name');
   const info = page.locator('.side.right');
+  // Only the padding, provider, author and title margin precede the headline.
+  const titleOffset = (await title.boundingBox()).y - (await anchor.boundingBox()).y;
+  assert.equal(titleOffset, 12 + 18 + 20 + 4);
   const popup = property => info.evaluate((node, key) => getComputedStyle(node, '::after')[key], property);
   await page.keyboard.press('Tab');
   assert.ok(await page.locator('.focusable').evaluate(node => node.matches(':focus')));
@@ -149,7 +153,12 @@ test('dark bookmark keeps link focus, centers wrapped headlines and fades only t
   assert.match(svg, /font-family='&quot;Georgia&quot;,/);
   await info.hover();
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.side.right'), '::after').opacity === '1');
-  await title.hover();
+  const button = await info.boundingBox();
+  await page.mouse.move(button.x + 10, button.y + button.height + 30, { steps: 50 });
+  await page.mouse.move(button.x - 100, button.y + button.height + 30);
+  assert.equal(await popup('pointerEvents'), 'auto');
+  assert.equal(await popup('opacity'), '1');
+  await page.mouse.move(1, 1);
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.side.right'), '::after').visibility === 'hidden');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal(await popup('transitionDuration'), '0s');
