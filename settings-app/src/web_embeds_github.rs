@@ -582,6 +582,7 @@ pub struct NormalizedCommit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CheckState {
+    Unavailable,
     None,
     Pending,
     Failure,

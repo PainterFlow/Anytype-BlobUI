@@ -703,6 +703,7 @@ fn render_pull(entry: &PullEmbedEntry, batch: &EmbedBatch) -> Result<String, Str
     card.title(&format!("{} • #{}", pull.title, pull.number), Some(pull_visual(pull)));
     card.body(&pull.body);
     let check_item = match pull.checks.state {
+        CheckState::Unavailable => StripItem { icon: None, text: "Checks unavailable".into(), tone: StripTone::Muted },
         CheckState::None => StripItem { icon: Some(PENDING_ICON), text: "No checks".into(), tone: StripTone::Muted },
         CheckState::Success => StripItem { icon: Some(CHECK_ICON), text: format!("Checks {}/{}", pull.checks.completed, pull.checks.total), tone: StripTone::Green },
         CheckState::Pending => StripItem { icon: Some(PENDING_ICON), text: format!("Checks {}/{}", pull.checks.completed, pull.checks.total), tone: StripTone::Yellow },

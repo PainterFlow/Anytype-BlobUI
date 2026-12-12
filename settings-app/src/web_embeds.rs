@@ -650,17 +650,23 @@ impl Target {
             }
             Self::Pull(m) => {
                 let value = gh(github::pull_api_path(&m.owner, &m.repo, m.number))?;
-                let sha = value
+                // A token that can read the PR may lack access to its check runs.
+                // Only report a result when both sources are complete.
+                let checks = value
                     .pointer("/head/sha")
                     .and_then(Value::as_str)
                     .filter(|s| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-                    .ok_or_else(|| Transient("missing pull request head SHA".into()))?;
-                let runs = gh(github::check_runs_api_path(&m.owner, &m.repo, sha))?;
-                let statuses = gh(github::commit_status_api_path(&m.owner, &m.repo, sha))?;
-                let checks = github::combine_checks(
-                    github::validate_check_runs(&runs).map_err(Transient)?,
-                    github::validate_commit_statuses(&statuses).map_err(Transient)?,
-                );
+                    .and_then(|sha| {
+                        let runs = gh(github::check_runs_api_path(&m.owner, &m.repo, sha)).ok()?;
+                        let runs = github::validate_check_runs(&runs).ok()?;
+                        let statuses = gh(github::commit_status_api_path(&m.owner, &m.repo, sha)).ok()?;
+                        Some(github::combine_checks(runs, github::validate_commit_statuses(&statuses).ok()?))
+                    })
+                    .unwrap_or(github::CheckSummary {
+                        completed: 0,
+                        total: 0,
+                        state: github::CheckState::Unavailable,
+                    });
                 github::validate_pull_request(&value, m, checks, hover)
                     .map(EmbedPayload::PullRequest)
             }
@@ -1676,7 +1682,10 @@ mod tests {
             } else if url.ends_with("/repos/team/project") {
                 json!({"full_name":"team/project","name":"project","owner":{"login":"team","avatar_url":"https://avatars.githubusercontent.com/u/42"},"description":"Demo","stargazers_count":70,"watchers_count":70,"subscribers_count":4})
             } else if url.ends_with("/pulls/7") {
-                json!({"number":7,"html_url":"https://github.com/team/project/pull/7","title":"Ship it","state":"open","merged":false,"draft":false,"user":{"login":"ada"},"created_at":"2026-01-04T10:30:00Z","head":{"sha":SHA,"ref":"topic"},"base":{"ref":"main"},"additions":20,"deletions":3,"review_comments":0,"body":"Details"})
+                let repo = if url.contains("/team/private/") { "private" } else { "project" };
+                json!({"number":7,"html_url":format!("https://github.com/team/{repo}/pull/7"),"title":"Ship it","state":"open","merged":false,"draft":false,"user":{"login":"ada"},"created_at":"2026-01-04T10:30:00Z","head":{"sha":SHA,"ref":"topic"},"base":{"ref":"main"},"additions":20,"deletions":3,"review_comments":0,"body":"Details"})
+            } else if url.contains("/team/private/") && url.contains("/check-runs?") {
+                return Err(FetchFailure::NotFound);
             } else if url.contains("/check-runs?") {
                 json!({"total_count":1,"check_runs":[{"status":"completed","conclusion":"success"}]})
             } else if url.contains("/status?") {
@@ -1701,6 +1710,15 @@ mod tests {
         fn image(&self, _url: &str) -> Result<(String, Vec<u8>), String> {
             Ok(("image/png".into(), b"\x89PNG\r\n\x1a\n".to_vec()))
         }
+    }
+
+    #[test]
+    fn private_pull_renders_without_check_runs() {
+        let url = "https://github.com/team/private/pull/7";
+        let target = Target::Pull(github::match_pull_url(url).unwrap());
+        let payload = target.fetch(&PublicFixtures, &Value::Null).unwrap();
+        assert!(matches!(&payload, EmbedPayload::PullRequest(pr) if pr.checks.state == github::CheckState::Unavailable));
+        assert!(payload.render(&Cache::default(), vec![url.into()], &Value::Null, &Value::Null).is_some());
     }
 
     #[test]
