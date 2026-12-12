@@ -28,6 +28,7 @@ mod calendar;
 mod category_identity;
 mod codex;
 mod connection;
+mod github_auth;
 mod css;
 mod folder_dialog;
 mod hotkey;
@@ -304,6 +305,7 @@ struct AppState {
     onboarding_complete: bool,
     api_port: u16,
     api_ip: String,
+    has_github_pat: bool,
     has_saved_api_key: bool,
     startup_mode: autostart::AutostartMode,
 }
@@ -1749,6 +1751,7 @@ fn load_app_state() -> Result<AppState, String> {
         onboarding_complete,
         api_port,
         api_ip,
+        has_github_pat: github_auth::read().is_ok_and(|pat| !pat.is_empty()),
         has_saved_api_key,
         startup_mode: autostart::get_mode().unwrap_or_default(),
     })
@@ -3405,6 +3408,9 @@ pub fn app_main() {
             kanban::save_kanban_formulas,
             kanban::refresh_kanban_results,
             reveal_api_key,
+            github_auth::save_github_pat,
+            github_auth::reveal_github_pat,
+            github_auth::github_warning,
             get_calendar_api_availability,
             configure_connection,
             complete_onboarding,
@@ -4676,6 +4682,7 @@ mod tests {
             onboarding_complete: true,
             api_port: 31009,
             api_ip: String::new(),
+            has_github_pat: false,
             has_saved_api_key: true,
             startup_mode: autostart::AutostartMode::Disabled,
         };

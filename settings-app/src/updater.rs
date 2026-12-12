@@ -1668,6 +1668,10 @@ pub(crate) struct HttpResponse {
 }
 
 pub(crate) fn http_get(host: &str, path: &str, accept: &str, max_bytes: usize) -> Result<HttpResponse, String> {
+    if host == crate::web_embeds_github::API_HOST {
+        let response = crate::github_auth::get(path, accept, max_bytes)?;
+        return Ok(HttpResponse { status: response.status, body: response.body });
+    }
     http_get_with_headers(host, path, accept, &[], max_bytes)
 }
 

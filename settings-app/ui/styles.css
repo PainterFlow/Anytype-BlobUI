@@ -770,6 +770,7 @@ button.keybind-button:hover .keybind-keycap { background: #442544; }
 .onboarding-option:disabled { cursor: wait; }
 
 #connection-key::-ms-reveal, #connection-key::-ms-clear { display: none; }
+#github-pat::-ms-reveal, #github-pat::-ms-clear,
 #advanced-api-key::-ms-reveal, #advanced-api-key::-ms-clear,
 #advanced-api-ip::-ms-reveal, #advanced-api-ip::-ms-clear,
 #advanced-api-port::-ms-reveal, #advanced-api-port::-ms-clear { display: none; }

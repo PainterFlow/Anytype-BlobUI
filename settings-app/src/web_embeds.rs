@@ -519,9 +519,20 @@ pub struct PublicFetcher;
 
 impl Fetcher for PublicFetcher {
     fn get(&self, url: &str, accept: &str, cap: usize) -> Result<PublicHttpResponse, FetchFailure> {
-        let response = http::get(url, accept, cap).map_err(FetchFailure::Transient)?;
+        let github_path = url.strip_prefix("https://api.github.com/")
+            .filter(|_| accept == github::ACCEPT_FULL);
+        let response = if let Some(path) = github_path {
+            crate::github_auth::get(&format!("/{path}"), accept, cap).map_err(|error| {
+                if crate::github_auth::blocked_until().is_some() { FetchFailure::RateLimited }
+                else { FetchFailure::Transient(error) }
+            })?
+        } else {
+            http::get(url, accept, cap).map_err(FetchFailure::Transient)?
+        };
         match response.status {
             200 | 204 => Ok(response),
+            403 if github_path.is_some() && crate::github_auth::blocked_until().is_none() =>
+                Err(FetchFailure::Transient("GitHub denied access to this resource".into())),
             403 | 429 => Err(FetchFailure::RateLimited),
             404 | 410 => Err(FetchFailure::NotFound),
             status => Err(FetchFailure::Transient(format!(
@@ -858,12 +869,18 @@ fn refresh_groups(
     cache
         .backoff
         .retain(|_, until| *until > at && *until <= at + RATE_LIMIT_TTL_SECS);
+    // GitHub reports its own reset time. Changing credentials clears this deadline.
+    cache.backoff.remove(github::API_HOST);
+    if let Some(until) = crate::github_auth::blocked_until() {
+        cache.backoff.insert(github::API_HOST.into(), until);
+    }
     let mut stale = Vec::new();
     for (key, (target, _)) in grouped {
         let id = target.identity().0;
         if cache.entries.get(key).is_some_and(|entry| {
             entry.provider == id
                 && entry.config == options(settings, id).to_string()
+                && !(id.starts_with("github-") && entry.kind.as_deref() == Some("rateLimited"))
                 && entry_is_fresh(entry, at)
         }) {
             summary.reused += 1;
@@ -927,7 +944,9 @@ fn refresh_groups(
                         FetchFailure::RateLimited => {
                             cache
                                 .backoff
-                                .insert(target.quota(), at + RATE_LIMIT_TTL_SECS);
+                                .insert(target.quota(), if target.quota() == github::API_HOST {
+                                    crate::github_auth::blocked_until().unwrap_or(at + RATE_LIMIT_TTL_SECS)
+                                } else { at + RATE_LIMIT_TTL_SECS });
                             "rateLimited"
                         }
                         FetchFailure::NotFound => "notFound",

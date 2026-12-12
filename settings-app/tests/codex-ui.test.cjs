@@ -76,7 +76,7 @@ test('Codex permissions preserve drafts, save and undo in the standard layout', 
     await page.screenshot({path:path.join(root,'narrow.png'),fullPage:true});
     assert.equal(await page.evaluate(()=>document.querySelector('.page-content').scrollWidth<=document.querySelector('.page-content').clientWidth),true);
     await page.evaluate(()=>{window.discoveryError='';window.spaces=[];});await page.locator('#codex-reload').click();await page.getByRole('status').filter({hasText:'No accessible spaces found'}).waitFor();
-    await page.evaluate(()=>window.discoveryError='Add an Anytype API key in Advanced Settings to list spaces.');await page.locator('#codex-reload').click();await page.getByRole('button',{name:'Open Advanced Settings > API key'}).click();assert.equal(await page.locator('#advanced-api-panel').isVisible(),true);
+    await page.evaluate(()=>window.discoveryError='Add an Anytype API key in Advanced Settings to list spaces.');await page.locator('#codex-reload').click();await page.getByRole('button',{name:'Open Advanced Settings > API Keys'}).click();assert.equal(await page.locator('#advanced-api-panel').isVisible(),true);
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 });

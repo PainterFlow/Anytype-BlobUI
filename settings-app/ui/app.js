@@ -81,6 +81,15 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (autoplayVideos) autoplayVideos.checked = value !== false;
     window.BlobUI.VideoPlayer?.setAutoplay(value !== false);
   }
+  const githubPat = el("github-pat");
+  let hasGithubPat = false;
+  let editedGithubPat = null;
+  const githubChanged = () => editedGithubPat !== null;
+  function resetGithubPat() {
+    editedGithubPat = null;
+    githubPat.value = hasGithubPat ? SAVED_KEY_MASK : "";
+    resetVisibilityField("github-pat");
+  }
   const advancedApiKey = el("advanced-api-key");
   const advancedApiIp = el("advanced-api-ip");
   const advancedApiPort = el("advanced-api-port");
@@ -278,6 +287,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   }
 
   function resetAdvancedVisibility() {
+    if (!githubChanged()) resetGithubPat();
+    else resetVisibilityField("github-pat");
     if (hasSavedApiKey && !advancedKeyEdited) advancedApiKey.value = SAVED_KEY_MASK;
     ["advanced-api-key", "advanced-api-ip", "advanced-api-port"].forEach(resetVisibilityField);
   }
@@ -297,6 +308,12 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   bindVisibilityField("connection-key", "connection-key-visibility", "connection-key-field", "Show API key", "Hide API key", false);
   bindVisibilityField("connection-port", "connection-port-visibility", "connection-port-field", "Show port", "Hide port", true);
+  bindVisibilityField("github-pat", "github-pat-visibility", "github-pat-field", "Show GitHub token", "Hide GitHub token", false, {
+    shouldReveal: () => hasGithubPat && !githubChanged() && !advancedPage.hidden,
+    reveal: () => invoke("reveal_github_pat"),
+    onHide: () => { if (hasGithubPat && !githubChanged()) githubPat.value = SAVED_KEY_MASK; },
+    onRevealError: () => setStatus("Could not read the saved GitHub token.", "error"),
+  });
   bindVisibilityField("advanced-api-key", "advanced-api-key-visibility", "advanced-api-key-field", "Show Anytype API key", "Hide Anytype API key", false, {
     shouldReveal: () => hasSavedApiKey && !advancedKeyEdited && advancedPage.hidden === false,
     reveal: () => invoke("reveal_api_key"),
@@ -357,7 +374,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     restore: restoreEditSnapshot,
     equals: editSnapshotsEqual,
   });
-  const hasUnsavedChanges = () => editSession.isDirty() || featureControllers.anyblobDraft.isDirty() || featureControllers.blobPagesDraft.isDirty() || featureControllers.webEmbedsDraft.isDirty();
+  const hasUnsavedChanges = () => githubChanged() || editSession.isDirty() || featureControllers.anyblobDraft.isDirty() || featureControllers.blobPagesDraft.isDirty() || featureControllers.webEmbedsDraft.isDirty();
   let savedRefreshEpoch = 0;
   let appStateLoadGeneration = 0;
   const refreshBlocked = () => saveBusy || blobFolderBusy || blobRestoreReloadFailed || bannerReadPending || isInstallingUpdate();
@@ -423,6 +440,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   window.BlobUI.discardChanges = function discardChanges() {
     if (saveBusy || isInstallingUpdate() || !draft) return;
+    resetGithubPat();
     featureControllers.anyblobDraft.discard();
     featureControllers.blobPagesDraft.discard();
     featureControllers.webEmbedsDraft.discard();
@@ -1527,6 +1545,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     const prototypeDirty = JSON.stringify(featureControllers.formula.read()) !== JSON.stringify(editSession.getBaseline().formulas);
     const settingsLocked = saveBusy || isInstallingUpdate() || blobFolderBusy || blobRestoreReloadFailed;
     const saveVisible = Boolean(draft && dirty && window.appReady);
+    githubPat.disabled = settingsLocked;
     const discardDisabled = settingsLocked || bannerReadPending || !saveVisible;
     const saveDisabled = discardDisabled || (!window.appReady && !prototypeDirty);
     const restartVisible = Boolean(draft && window.appReady && (restartManuallyVisible || restartRequired || experimentSettingsPending()));
@@ -1696,6 +1715,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       applyTheme(state.theme, state.themeCss, state.previewTheme);
       defaultBannerPreview = String(state.defaultBannerPreview || "");
       view.update({ customThemes: Array.isArray(state.customThemes) ? state.customThemes : [], themeDirectory: String(state.themeDirectory || "") });
+      hasGithubPat = state.hasGithubPat === true;
+      resetGithubPat();
       assignAdvancedConnection(state);
       void refreshCalendarApiAvailability();
       assignDraftToForm(state.settings || {});
@@ -1965,10 +1986,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     const isAccessibility = page === "accessibility";
     const isAdvanced = page === "advanced";
     const currentView = view.getSnapshot();
-    if (!isAdvanced && hasSavedApiKey && !advancedKeyEdited) {
-      advancedApiKey.value = SAVED_KEY_MASK;
-      resetVisibilityField("advanced-api-key");
-    }
+    if (!isAdvanced) resetAdvancedVisibility();
     view.update({ page });
     featureControllers.codex?.show(isCodex);
     pageContent.scrollTop = 0;
@@ -2087,6 +2105,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   async function refreshWebEmbeds() {
     const result = await invoke("refresh_web_embeds");
     if (disposed) return;
+    checkGithubWarning();
     if (result?.discoveryError) refreshBookmarkLog();
     if (result?.cssError) throw new Error(String(result.cssError));
   }
@@ -2217,7 +2236,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       return;
     }
 
-    if (!settingsChanged && !updaterSettingsChanged && !connectionChanged && !formulasChanged && !calendarRulesChanged && !featureControllers.anyblobDraft.isDirty() && !featureControllers.blobPagesDraft.isDirty() && !featureControllers.webEmbedsDraft.isDirty() && !options.forceRebuild) return;
+    if (!githubChanged() && !settingsChanged && !updaterSettingsChanged && !connectionChanged && !formulasChanged && !calendarRulesChanged && !featureControllers.anyblobDraft.isDirty() && !featureControllers.blobPagesDraft.isDirty() && !featureControllers.webEmbedsDraft.isDirty() && !options.forceRebuild) return;
 
     const submittedSettings = { ...draft };
     const submittedUpdaterSettings = updaterSettingsChanged ? { ...updaterDraft } : null;
@@ -2237,6 +2256,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       : connectionChanged && !settingsChanged && !updaterSettingsChanged
       ? "Saving your Anytype connection and rebuilding custom.css…"
       : "Saving your settings and rebuilding custom.css…", "working");
+    let githubSaved = false;
     let connectionSaved = false;
     let generalSettingsSaved = false;
     let formulasSaved = false;
@@ -2245,10 +2265,17 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     let kanbanRefreshError = null;
     try {
       let result = null;
+      if (githubChanged()) {
+        const token = editedGithubPat.trim();
+        await invoke("save_github_pat", { token });
+        hasGithubPat = Boolean(token);
+        githubSaved = true;
+        resetGithubPat();
+      }
       await featureControllers.anyblobDraft.save();
       await featureControllers.blobPagesDraft.save();
       // Rebuilds and connection changes refresh after the other saves have finished.
-      await featureControllers.webEmbedsDraft.save({ refresh: !options.forceRebuild && !submittedConnection });
+      await featureControllers.webEmbedsDraft.save({ refresh: !githubSaved && !options.forceRebuild && !submittedConnection });
       if (submittedConnection) {
         result = await invoke("configure_connection", { connection: submittedConnection });
         connectionSaved = true;
@@ -2300,7 +2327,9 @@ export function startSettingsApp({ view, createNativeService, controllers = null
           kanbanRefreshError = error;
         }
       }
-      if (options.forceRebuild && !submittedConnection) {
+      if (githubSaved && !options.forceRebuild && !submittedConnection) {
+        void refreshWebEmbeds().catch(logEmbedRefreshError);
+      } else if (options.forceRebuild && !submittedConnection) {
         await refreshWebEmbeds().catch(logEmbedRefreshError);
       }
       if (kanbanRefreshError) {
@@ -2313,6 +2342,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
           applyTheme(lastHostTheme, result.themeCss, result.previewTheme);
         }
         saveStatus(result || { calendarStatus: "disabled" }, !settingsChanged);
+      } else if (githubSaved) {
+        setStatus(hasGithubPat ? "GitHub token saved." : "GitHub token removed.", "info");
       } else if (updaterSettingsChanged && connectionChanged) {
         setStatus("App Settings and Anytype connection saved.", "info");
       } else if (updaterSettingsChanged) {
@@ -2330,7 +2361,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       const message = error.message || String(error);
       const status = connectionSaved && settingsChanged
         ? "Connection saved. Other settings could not be saved: " + message
-        : connectionSaved || generalSettingsSaved || updaterSettingsSaved || formulasSaved || calendarRulesSaved
+        : githubSaved || connectionSaved || generalSettingsSaved || updaterSettingsSaved || formulasSaved || calendarRulesSaved
           ? "Some settings were saved. Other changes could not be saved: " + message
           : message;
       setStatus(status, "error", true, error);
@@ -2513,6 +2544,13 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     }
     markDirty();
   }
+  listen(githubPat, "input", () => {
+    const value = githubPat.value;
+    editedGithubPat = hasGithubPat || value.trim() ? value : null;
+    // Forward native edits to the Glisse value setter before the sidebar rerenders.
+    githubPat.value = value;
+    markDirty();
+  });
   listen(advancedApiKey, "input", () => {
     if (!draft || saveBusy || isInstallingUpdate()) return;
     editedApiKey = advancedApiKey.value;
@@ -2856,7 +2894,14 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (!hasUnsavedChanges()) void restartNow();
   });
 
+  function checkGithubWarning() {
+    if (!disposed) void invoke("github_warning").then(message => {
+      if (!disposed && typeof message === "string" && message) setStatus(message, "warning");
+    }).catch(() => {});
+  }
+
   function refreshBookmarkLog() {
+    checkGithubWarning();
     // Diagnostic reads must not turn a missing or disabled integration into a log error.
     if (!disposed) void invoke("blob_pages_bookmark_log").catch(() => {});
     if (!disposed) void invoke("web_embeds_log").catch(() => {});

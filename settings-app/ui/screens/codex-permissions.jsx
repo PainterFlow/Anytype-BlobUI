@@ -34,7 +34,7 @@ export function CodexPermissions() {
       reloadLabel="Reload list" onReload={()=>controller.reloadSpaces()} locked={state.locked} busy={state.busy} showFilter={false} />
     <div id="codex-filter-control" hidden />
     <p className="input-hint" role="status">{state.message}</p>
-    {state.message.includes("API key")&&<button type="button" className="formula-button" onClick={openApiKey}>Open Advanced Settings &gt; API key</button>}
+    {state.message.includes("API key")&&<button type="button" className="formula-button" onClick={openApiKey}>Open Advanced Settings &gt; API Keys</button>}
     <div id="codex-space-list"><ListView sections={[{id:"spaces",items:spaces}]} emptyMessage={state.spaces.length>0&&!spaces.length?"No matching results.":""}
       renderItem={space=><SpaceRow key={space.id} space={space} permission={preferences.spaces[space.id]} disabled={state.locked} onChange={value=>controller.changePermission(space.id,value)} />} /></div>
   </>;
