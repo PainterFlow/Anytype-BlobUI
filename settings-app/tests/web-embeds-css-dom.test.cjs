@@ -154,6 +154,8 @@ test('dark bookmark keeps link focus, centers wrapped headlines and fades only t
   await info.hover();
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.side.right'), '::after').opacity === '1');
   const button = await info.boundingBox();
+  await page.mouse.move(button.x - 100, button.y + 1);
+  assert.equal(await popup('pointerEvents'), 'auto');
   await page.mouse.move(button.x + 10, button.y + button.height + 30, { steps: 50 });
   await page.mouse.move(button.x - 100, button.y + button.height + 30);
   assert.equal(await popup('pointerEvents'), 'auto');
