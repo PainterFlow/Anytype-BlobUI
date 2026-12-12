@@ -1235,7 +1235,7 @@ corner-shape: squircle;
 
 /* Web Embeds */
 .page-heading:has(> .help-tooltip) { display: flex; align-items: center; gap: 8px; }
-.web-embeds-provider { padding: 10px 12px; border-radius: 10px; }
+.web-embeds-provider { padding: 10px 12px; border-radius: 10px; corner-shape: squircle; }
 .web-embeds-provider:hover { background: var(--hover); }
 .web-embeds-provider-heading { display: flex; align-items: center; min-height: 32px; gap: 8px; }
 .web-embeds-provider-heading .neutral-icon-button { margin-left: auto; margin-right: 4px; }

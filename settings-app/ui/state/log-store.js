@@ -31,7 +31,7 @@ export function createLogStore({ onEntry, now = Date.now } = {}) {
       return false;
     }
     // Multiple metadata requests can fail together with different context prefixes.
-    if (level !== "info") {
+    if (isConnectionFailure(text)) {
       const key = level + ":" + (isConnectionFailure(text)
         ? text.replace(/^.*?(?=could not reach|the request to anytype)/i, "") : text);
       const timestamp = now();
