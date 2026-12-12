@@ -10,7 +10,7 @@ Object Mentions appears below General with Filtered spaces and Filtered object t
 
 Types use space IDs and full type IDs, and labels include space names. Explicit type selections outside filtered spaces stay saved and appear inactive. Unavailable selections stay visible. Discovery failures preserve saved filters and available options. The existing Save/Undo draft flow applies edits. Unsaved changes never affect searches. Space and type discovery do not load object documents.
 
-Long picker labels truncate on one line with an ellipsis. Filter Incomplete Tasks sits below the type picker and defaults off. Saved `filterIncompleteTasks` excludes checked Done values before the result limit, including custom task types. Search requests only the Done property in addition to its normal metadata when this option is on. Unset or unchecked values remain eligible, and malformed completion values return an error. Completion data is never included in suggestions. Changing this saved option invalidates in-flight searches through the existing filter comparison.
+Long picker labels truncate on one line with an ellipsis. Filter Incomplete Tasks sits below the type picker and defaults off. Saved `filterIncompleteTasks` excludes completed tasks before the result limit. Other selected types remain eligible regardless of Done. Search requests only the Done property in addition to its normal metadata when this option is on. Unset or unchecked values remain eligible, and malformed completion values return an error. Completion data is never included in suggestions. Changing this saved option invalidates in-flight searches through the existing filter comparison.
 
 ## MCP integration
 
