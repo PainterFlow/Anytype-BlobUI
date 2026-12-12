@@ -303,6 +303,8 @@ pub struct LogRow {
 struct Cache {
     version: u32,
     #[serde(default)]
+    github_credentials_modified: Option<std::time::SystemTime>,
+    #[serde(default)]
     discovery: DiscoveryCache,
     #[serde(default)]
     entries: BTreeMap<String, MetadataEntry>,
@@ -324,6 +326,15 @@ fn load_cache(settings_root: &Path) -> Cache {
         // issue records lack a provider key and are revalidated on refresh.
         Some(mut cache) if matches!(cache.version, 1 | CACHE_VERSION) => {
             cache.version = CACHE_VERSION;
+            // A saved or removed PAT changes which repositories are visible.
+            let modified = settings_root.join("Settings")
+                .join(crate::settings_store::GITHUB_CREDENTIAL_FILE)
+                .symlink_metadata()
+                .and_then(|metadata| metadata.modified()).ok();
+            if cache.github_credentials_modified != modified {
+                cache.entries.retain(|_, entry| !entry.provider.starts_with("github-"));
+                cache.github_credentials_modified = modified;
+            }
             // Older versions rejected X posts without a public repost count.
             const OLD_X_FAILURE: &str = "the X post has no verified repost count";
             cache.entries.retain(|_, entry| entry.reason.as_deref() != Some(OLD_X_FAILURE));
@@ -655,8 +666,8 @@ impl Target {
             }
             Self::Repository(m) => {
                 let value = gh(github::repository_api_path(&m.owner, &m.repo))?;
-                let page = api(github::contributors_api_path(&m.owner, &m.repo))?;
-                let count = contributor_count(&page).map_err(Transient)?;
+                let count = api(github::contributors_api_path(&m.owner, &m.repo))
+                    .ok().and_then(|page| contributor_count(&page).ok());
                 github::validate_repository(&value, m, count).map(EmbedPayload::Repository)
             }
             Self::Video(m) => {
@@ -1099,6 +1110,7 @@ impl EmbedPayload {
         for url in self.images() {
             match validated_image(url) {
                 Some(uri) => { images.insert(url.to_string(), uri); }
+                None if matches!(self, Self::Repository(_)) => continue,
                 None if matches!(self, Self::SocialPost(post) if post.provider == "X") => continue,
                 None => return None,
             }
@@ -1545,6 +1557,14 @@ mod tests {
         let summary = refresh_cache_at(&root, &install, &fetcher).unwrap();
         assert_eq!(fetcher.calls.lock().unwrap().len(), calls);
         assert_eq!(summary.reused, 2);
+
+        let credential = root.join("Settings").join(crate::settings_store::GITHUB_CREDENTIAL_FILE);
+        fs::create_dir_all(credential.parent().unwrap()).unwrap();
+        fs::write(&credential, b"fixture").unwrap();
+        assert_eq!(refresh_cache_at(&root, &install, &fetcher).unwrap().reused, 0);
+        assert_eq!(refresh_cache_at(&root, &install, &fetcher).unwrap().reused, 2);
+        fs::remove_file(credential).unwrap();
+        assert!(load_cache(&root).entries.is_empty());
     }
 
     #[test]
@@ -1646,7 +1666,11 @@ mod tests {
             _cap: usize,
         ) -> Result<PublicHttpResponse, FetchFailure> {
             let mut headers = BTreeMap::new();
-            let body = if url.contains("contributors?") {
+            let body = if url.ends_with("/repos/team/private") {
+                json!({"private":true,"full_name":"team/private","name":"private","owner":{"login":"team","avatar_url":"https://avatars.githubusercontent.com/u/42"},"stargazers_count":0,"subscribers_count":1})
+            } else if url.contains("/team/private/contributors?") {
+                return Err(FetchFailure::NotFound);
+            } else if url.contains("contributors?") {
                 headers.insert("link".into(),vec!["<https://api.github.com/repositories/1/contributors?per_page=1&page=17>; rel=\"last\"".into()]);
                 json!([{"login":"ada"}])
             } else if url.ends_with("/repos/team/project") {
@@ -1677,6 +1701,16 @@ mod tests {
         fn image(&self, _url: &str) -> Result<(String, Vec<u8>), String> {
             Ok(("image/png".into(), b"\x89PNG\r\n\x1a\n".to_vec()))
         }
+    }
+
+    #[test]
+    fn private_repository_renders_without_contributors_or_cached_avatar() {
+        let url = "https://github.com/team/private";
+        let target = Target::Repository(github::match_repository_url(url).unwrap());
+        let payload = target.fetch(&PublicFixtures, &Value::Null).unwrap();
+        assert!(matches!(&payload, EmbedPayload::Repository(repo) if repo.contributors.is_none()));
+        let css = payload.render(&Cache::default(), vec![url.into()], &Value::Null, &Value::Null).unwrap();
+        assert!(css.contains("private"));
     }
 
     #[test]
@@ -1713,7 +1747,7 @@ mod tests {
         let EmbedPayload::Repository(repo) = payload("https://github.com/team/project") else {
             panic!()
         };
-        assert_eq!((repo.stars, repo.watchers, repo.contributors), (70, 4, 17));
+        assert_eq!((repo.stars, repo.watchers, repo.contributors), (70, 4, Some(17)));
         let EmbedPayload::Commit(commit) =
             payload(&format!("https://github.com/team/project/commit/{SHA}"))
         else {

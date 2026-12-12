@@ -735,16 +735,18 @@ fn render_pull(entry: &PullEmbedEntry, batch: &EmbedBatch) -> Result<String, Str
 fn render_repository(entry: &RepositoryEmbedEntry, font_family: &str) -> Result<String, String> {
     let repository = &entry.repository;
     let mut card = Card::new(&entry.urls, "GitHub repository", RightVisual::None)?;
-    let avatar = entry.owner_avatar.as_deref().filter(|value| valid_embed_image_data(value))
-        .ok_or_else(|| "missing validated repository owner avatar".to_string())?;
-    card.author(&repository.owner, Some(avatar));
+    let avatar = entry.owner_avatar.as_deref().filter(|value| valid_embed_image_data(value));
+    card.author(&repository.owner, avatar);
     card.title(&repository.name, None);
     card.body(&repository.description);
-    card.stats(&[
+    let mut stats = vec![
         StripItem { icon: Some(STAR_ICON), text: count_text(repository.stars), tone: StripTone::Secondary },
         StripItem { icon: Some(EYE_ICON), text: count_text(repository.watchers), tone: StripTone::Secondary },
-        StripItem { icon: Some(PERSON_ICON), text: count_text(repository.contributors), tone: StripTone::Secondary },
-    ], font_family, "");
+    ];
+    if let Some(count) = repository.contributors {
+        stats.push(StripItem { icon: Some(PERSON_ICON), text: count_text(count), tone: StripTone::Secondary });
+    }
+    card.stats(&stats, font_family, "");
     Ok(card.css)
 }
 

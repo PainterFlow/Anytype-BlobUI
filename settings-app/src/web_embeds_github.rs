@@ -628,7 +628,7 @@ pub struct NormalizedRepository {
     pub description: String,
     pub stars: u64,
     pub watchers: u64,
-    pub contributors: u64,
+    pub contributors: Option<u64>,
 }
 
 fn valid_branch_name(value: &str) -> Option<String> {
@@ -853,7 +853,7 @@ pub fn validate_pull_request(value: &Value, expected: &PullMatch, checks: CheckS
     })
 }
 
-pub fn validate_repository(value: &Value, expected: &RepositoryMatch, contributors: u64) -> Result<NormalizedRepository, String> {
+pub fn validate_repository(value: &Value, expected: &RepositoryMatch, contributors: Option<u64>) -> Result<NormalizedRepository, String> {
     let full_name = required_string(value, "full_name", "repository name")?;
     let expected_full = format!("{}/{}", expected.owner, expected.repo);
     if !full_name.eq_ignore_ascii_case(&expected_full) { return Err("the GitHub repository response was for a different repository".into()); }
