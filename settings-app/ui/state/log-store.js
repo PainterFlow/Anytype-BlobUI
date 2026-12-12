@@ -11,8 +11,9 @@ function normalizeLevel(message, kind) {
   return kind === "error" || kind === "warning" ? kind : "info";
 }
 
-export function createLogStore() {
+export function createLogStore({ onEntry, now = Date.now } = {}) {
   const entries = [];
+  const recent = new Map();
   let reportedErrors = new WeakMap();
 
   function add(message, kind, occurrence, time = new Date().toLocaleTimeString()) {
@@ -24,12 +25,25 @@ export function createLogStore() {
     if (previous) {
       if (severity[level] > severity[previous.level]) {
         previous.level = level;
+        onEntry?.(previous);
         return true;
       }
       return false;
     }
+    // Multiple metadata requests can fail together with different context prefixes.
+    if (level !== "info") {
+      const key = level + ":" + (isConnectionFailure(text)
+        ? text.replace(/^.*?(?=could not reach|the request to anytype)/i, "") : text);
+      const timestamp = now();
+      for (const [message, at] of recent) {
+        if (timestamp - at >= 5000) recent.delete(message);
+      }
+      if (recent.has(key)) return false;
+      recent.set(key, timestamp);
+    }
     const entry = { message: text, level, time };
     entries.push(entry);
+    onEntry?.(entry);
     if (hasOccurrence) reportedErrors.set(occurrence, entry);
     return true;
   }
@@ -42,7 +56,7 @@ export function createLogStore() {
 
   return Object.freeze({
     add,
-    clear() { entries.length = 0; reportedErrors = new WeakMap(); },
+    clear() { entries.length = 0; recent.clear(); reportedErrors = new WeakMap(); },
     entries() { return entries.slice(); },
     severity: getSeverity,
   });

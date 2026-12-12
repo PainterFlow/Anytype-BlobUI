@@ -2,8 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createLogStore, isConnectionFailure } = require('../ui/state/log-store.js');
 
-test('log store reports identical connection failures from separate throws separately', () => {
-  const store = createLogStore();
+test('log store groups a burst of connection failures and reports later retries', () => {
+  let now = 0;
+  const store = createLogStore({ now: () => now });
   const message = "Could not reach Anytype's Local API. Confirm that Anytype is open and Local API is enabled.";
 
   const firstError = new Error(message);
@@ -14,8 +15,11 @@ test('log store reports identical connection failures from separate throws separ
   assert.equal(store.entries()[0].level, 'warning');
   assert.equal(store.severity(), 'warning');
 
-  assert.equal(store.add(message, 'info', secondError, '10:00:02'), true,
-    'A different throw is logged even when its message matches.');
+  assert.equal(store.add(message, 'info', secondError, '10:00:02'), false,
+    'Parallel requests reported the same failure.');
+  assert.equal(store.add('Anyblob is disconnected. ' + message, 'warning'), false);
+  now = 5000;
+  assert.equal(store.add(message, 'warning'), true);
   assert.equal(store.add("The request to Anytype's Local API timed out. Confirm that Anytype is open and Local API is enabled.", 'info', new Error('timeout'), '10:00:03'), true,
     'A different connection error message is also logged.');
   assert.equal(store.entries().length, 3);
