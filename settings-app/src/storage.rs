@@ -188,7 +188,6 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(feature = "headless-cli")]
 pub fn write_atomic_private(path: &Path, contents: &[u8]) -> Result<(), String> {
     reject_reparse_path(path)?;
     let before = snapshot(path, true)?;

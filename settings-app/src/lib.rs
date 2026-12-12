@@ -1751,7 +1751,10 @@ fn load_app_state() -> Result<AppState, String> {
         onboarding_complete,
         api_port,
         api_ip,
-        has_github_pat: github_auth::read().is_ok_and(|pat| !pat.is_empty()),
+        has_github_pat: github_auth::initialize(&settings_directory).unwrap_or_else(|error| {
+            eprintln!("GitHub token migration failed. {error}");
+            settings_directory.join(settings_store::GITHUB_CREDENTIAL_FILE).is_file()
+        }),
         has_saved_api_key,
         startup_mode: autostart::get_mode().unwrap_or_default(),
     })

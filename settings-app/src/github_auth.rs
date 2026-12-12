@@ -1,8 +1,13 @@
+use crate::settings_store::GITHUB_CREDENTIAL_FILE;
 use crate::web_embeds_http::{self as http, PublicHttpResponse};
-use std::sync::Mutex;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 #[cfg(windows)]
-mod store {
+mod legacy {
     use windows_sys::Win32::Security::Credentials::*;
     const TARGET: *const u16 = windows_sys::w!("BlobUI/GitHub");
     pub fn read() -> Result<String, String> {
@@ -26,31 +31,19 @@ mod store {
         }
     }
 
-    pub fn save(token: &str) -> Result<(), String> {
-        let ok = if token.is_empty() {
-            (unsafe { CredDeleteW(TARGET, CRED_TYPE_GENERIC, 0) != 0 })
-                || std::io::Error::last_os_error().raw_os_error() == Some(1168)
-        } else {
-            let cred = CREDENTIALW {
-                Type: CRED_TYPE_GENERIC,
-                TargetName: TARGET.cast_mut(),
-                Persist: CRED_PERSIST_LOCAL_MACHINE,
-                CredentialBlobSize: token.len() as u32,
-                CredentialBlob: token.as_ptr().cast_mut(),
-                ..Default::default()
-            };
-            unsafe { CredWriteW(&cred, 0) != 0 }
-        };
-        if ok {
+    pub fn remove() -> Result<(), String> {
+        if unsafe { CredDeleteW(TARGET, CRED_TYPE_GENERIC, 0) } != 0
+            || std::io::Error::last_os_error().raw_os_error() == Some(1168)
+        {
             Ok(())
         } else {
-            Err("Windows Credential Manager could not update the GitHub token.".into())
+            Err("Could not remove the migrated GitHub token from Credential Manager.".into())
         }
     }
 }
 
 #[cfg(target_os = "macos")]
-mod store {
+mod legacy {
     use security_framework::passwords::*;
     const SERVICE: &str = "io.blobui.settings.github";
     pub fn read() -> Result<String, String> {
@@ -60,27 +53,88 @@ mod store {
             Err(_) => Err("Keychain could not read the GitHub token.".into()),
         }
     }
-    pub fn save(token: &str) -> Result<(), String> {
-        if token.is_empty() {
-            delete_generic_password(SERVICE, "pat")
-        } else {
-            set_generic_password(SERVICE, "pat", token.as_bytes())
-        }
-        .map_err(|_| "Keychain could not update the GitHub token.".into())
+    pub fn remove() -> Result<(), String> {
+        delete_generic_password(SERVICE, "pat")
+            .map_err(|_| "Could not remove the migrated GitHub token from Keychain.".into())
     }
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
-mod store {
+mod legacy {
     pub fn read() -> Result<String, String> {
         Ok(String::new())
     }
-    pub fn save(_: &str) -> Result<(), String> {
-        Err("Secure GitHub token storage requires Windows or macOS.".into())
+    pub fn remove() -> Result<(), String> {
+        Ok(())
     }
 }
 
-pub use store::read;
+fn path() -> Result<PathBuf, String> {
+    let install = crate::resolve_install_directory(&crate::app_data_directory())?;
+    Ok(crate::settings_root_for_install(&install)?
+        .join("Settings")
+        .join(GITHUB_CREDENTIAL_FILE))
+}
+
+fn read_at(path: &Path) -> Result<String, String> {
+    crate::reject_reparse_component(path)?;
+    if fs::metadata(path).is_ok_and(|meta| !meta.is_file() || meta.len() > 64 * 1024) {
+        return Err("Invalid GitHub token file.".into());
+    }
+    let protected = match fs::read_to_string(path) {
+        Ok(value) => value,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(_) => return Err("Could not read the GitHub token file.".into()),
+    };
+    crate::connection::decrypt_saved_key(protected.trim())
+        .ok()
+        .filter(|token| valid(token))
+        .ok_or_else(|| "Could not decrypt the saved GitHub token for this account.".into())
+}
+
+fn save_at(path: &Path, token: &str) -> Result<(), String> {
+    crate::reject_reparse_component(path)?;
+    if token.is_empty() {
+        return match fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err("Could not remove the saved GitHub token.".into()),
+        };
+    }
+    let protected = crate::connection::encrypt_api_key(token)
+        .map_err(|_| "Could not protect the GitHub token for this account.")?;
+    crate::storage::write_atomic_private(path, protected.as_bytes())
+}
+
+// Only desktop Settings may claim the previous account-wide credential.
+// Never migrate a desktop token into a headless home.
+pub fn initialize(directory: &Path) -> Result<bool, String> {
+    let path = directory.join(GITHUB_CREDENTIAL_FILE);
+    let _guard = crate::settings_store::credential_guard()?;
+    crate::reject_reparse_component(&path)?;
+    if path.is_file() {
+        return Ok(true);
+    }
+    if cfg!(test) || crate::HEADLESS_MODE.load(std::sync::atomic::Ordering::Acquire) {
+        return Ok(false);
+    }
+    let old = legacy::read()?;
+    if !valid(&old) {
+        return Ok(false);
+    }
+    save_at(&path, &old)?;
+    if read_at(&path)? != old {
+        return Err("Could not verify the migrated GitHub token.".into());
+    }
+    legacy::remove()?;
+    Ok(true)
+}
+
+fn read() -> Result<String, String> {
+    let path = path()?;
+    let _guard = crate::settings_store::credential_guard()?;
+    read_at(&path)
+}
 
 #[derive(Default)]
 struct Quota {
@@ -147,7 +201,9 @@ pub async fn save_github_pat(token: String) -> Result<(), String> {
         } else {
             None
         };
-        store::save(&token)?;
+        let path = path()?;
+        let _guard = crate::settings_store::credential_guard()?;
+        save_at(&path, &token)?;
         let mut quota = QUOTA.lock().unwrap();
         *quota = Quota::default();
         if let Some(response) = verified {
@@ -198,10 +254,8 @@ fn warning(until: u64, authenticated: bool) -> String {
 }
 
 pub fn get(path: &str, accept: &str, cap: usize) -> Result<PublicHttpResponse, String> {
-    let token = read()?;
-    if !token.is_empty() && !valid(&token) {
-        return Err("Invalid saved GitHub token.".into());
-    }
+    // Release checks can run before a Settings installation exists.
+    let token = read().unwrap_or_default();
     // PATs can grant private access. Only public repositories belong in the embed cache.
     if !token.is_empty() && accept == crate::web_embeds_github::ACCEPT_FULL {
         let segments: Vec<_> = path.splitn(5, '/').collect();
@@ -274,6 +328,26 @@ fn observe(quota: &mut Quota, response: &PublicHttpResponse, authenticated: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
+    #[test]
+    fn github_pat_is_protected_and_survives_settings_saves() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join(".test-run")
+            .join(format!("github-pat-{}-{}", std::process::id(), now()));
+        let path = root.join("Settings").join(GITHUB_CREDENTIAL_FILE);
+        let token = "github_pat_fixture";
+        crate::settings_store::save(&root, &serde_json::json!({})).unwrap();
+        save_at(&path, token).unwrap();
+        assert!(!fs::read_to_string(&path).unwrap().contains(token));
+        crate::settings_store::save(&root, &serde_json::json!({})).unwrap();
+        assert_eq!(read_at(&path).unwrap(), token);
+        save_at(&path, "").unwrap();
+        assert!(!path.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn github_deadlines_respect_final_success_and_secondary_limits() {
         assert_eq!(deadline(200, Some(0), Some(200), None, 100), Some(200));
