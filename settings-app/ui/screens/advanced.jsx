@@ -15,7 +15,7 @@ import { AdaptiveButton } from "../shared/liquid-glass-adaptive.jsx";
 import { experimentRolloutSummary, resolveExperimentVariant } from "../experiment-rollouts.js";
 
 const advancedTabs = [
-  { title: "API Key", tabId: "advanced-api-tab", panelId: "advanced-api-panel" },
+  { title: "API Keys", tabId: "advanced-api-tab", panelId: "advanced-api-panel" },
   { title: "App Settings", tabId: "advanced-app-tab", panelId: "advanced-app-panel" },
   { title: "Experiments", tabId: "advanced-experiments-tab", panelId: "advanced-experiments-panel" },
 ];
@@ -56,7 +56,8 @@ ${summary}` : text;
   };
   const visibleTabs = developerMode ? advancedTabs : advancedTabs.filter(tab => tab.panelId !== "advanced-experiments-panel");
   const apiPanel = <SettingsSection>
-      <SettingsHeading id="advanced-api-heading" title="API Key" description="Configure the local API connection used by BlobUI." />
+    <SettingsSection aria-labelledby="advanced-api-heading">
+      <SettingsHeading id="advanced-api-heading" title="Anytype API key" description="Configure the local API connection used by BlobUI." />
       <SettingsGroup className="settings-list advanced-fields">
         <RevealableTextField label="Anytype API key" inputAttributes={{
           id: "advanced-api-key",
@@ -110,7 +111,21 @@ ${summary}` : text;
       </SettingsGroup>
       <p id="advanced-api-key-hint" className="accessibility-note">Enter a new key to replace the saved key. Clear the masked value to remove it.</p>
       <p id="advanced-api-error" className="field-error" role="alert" aria-live="polite" />
-    </SettingsSection>;
+    </SettingsSection>
+    <SettingsSection aria-labelledby="github-pat-heading">
+      <SettingsHeading id="github-pat-heading" title="GitHub personal PAT token" />
+      <SettingsGroup className="settings-list advanced-fields">
+        <RevealableTextField label="Personal access token" inputAttributes={{
+          id: "github-pat", type: "password", autoComplete: "new-password",
+          spellCheck: false, maxLength: 255, placeholder: "Optional, public repositories only",
+        }} buttonAttributes={{
+          id: "github-pat-visibility", className: "visibility-toggle",
+          "aria-controls": "github-pat", "aria-pressed": "false",
+          "aria-label": "Show GitHub token", title: "Show GitHub token",
+        }} />
+      </SettingsGroup>
+    </SettingsSection>
+  </SettingsSection>;
 
   const appPanel = <SettingsSection>
       <SettingsSection aria-labelledby="updates-heading">

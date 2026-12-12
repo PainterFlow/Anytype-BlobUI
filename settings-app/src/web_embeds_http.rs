@@ -10,7 +10,7 @@
 
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
 use std::process::{Command, Stdio};
 use std::thread;
@@ -209,6 +209,7 @@ fn curl_output(
     accept: &str,
     max_bytes: usize,
     deadline: Instant,
+    token: &str,
 ) -> Result<Vec<u8>, String> {
     let host = url
         .host_str()
@@ -263,9 +264,23 @@ fn curl_output(
         const CREATE_NO_WINDOW: u32 = 0x08000000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
+    // Never put credentials on the process command line.
+    if !token.is_empty() {
+        if host != crate::web_embeds_github::API_HOST || url.port().is_some() {
+            return Err("Invalid GitHub API origin.".into());
+        }
+        command.arg("--header").arg("@-").stdin(Stdio::piped());
+    }
     let mut child = command
         .spawn()
         .map_err(|_| "curl is required to fetch public Web Embed metadata".to_string())?;
+    if let Some(mut input) = child.stdin.take() {
+        if writeln!(input, "Authorization: Bearer {token}").is_err() {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Could not send GitHub credentials.".into());
+        }
+    }
     let stdout = child
         .stdout
         .take()
@@ -354,6 +369,7 @@ fn one_attempt(
     accept: &str,
     max_bytes: usize,
     deadline: Instant,
+    token: &str,
 ) -> Result<(u32, BTreeMap<String, Vec<String>>, Vec<u8>), String> {
     let host = url
         .host_str()
@@ -361,7 +377,7 @@ fn one_attempt(
     let addresses = resolve_before(host, deadline)?;
     let mut last_error = String::new();
     for pinned in addresses {
-        match curl_output(url, pinned, accept, max_bytes, deadline)
+        match curl_output(url, pinned, accept, max_bytes, deadline, token)
             .and_then(|output| parse_curl_response(&output, max_bytes))
         {
             Ok(response) => return Ok(response),
@@ -397,6 +413,17 @@ pub fn get(
     accept: &str,
     max_bytes: usize,
 ) -> Result<PublicHttpResponse, String> {
+    request(initial_url, accept, max_bytes, "")
+}
+
+pub fn github(path: &str, accept: &str, cap: usize, token: &str) -> Result<PublicHttpResponse, String> {
+    if !path.starts_with('/') || token.chars().any(char::is_control) {
+        return Err("Invalid GitHub API request.".into());
+    }
+    request(&format!("https://api.github.com{path}"), accept, cap, token)
+}
+
+fn request(initial_url: &str, accept: &str, max_bytes: usize, token: &str) -> Result<PublicHttpResponse, String> {
     let deadline = Instant::now() + REQUEST_BUDGET;
     let mut current = validate_public_url(initial_url)?;
     current.set_fragment(None);
@@ -405,7 +432,7 @@ pub fn get(
         if !visited.insert(current.as_str().to_string()) {
             return Err("the Web Embed metadata redirect looped".into());
         }
-        let (status, headers, body) = one_attempt(&current, accept, max_bytes, deadline)?;
+        let (status, headers, body) = one_attempt(&current, accept, max_bytes, deadline, token)?;
         if matches!(status, 301 | 302 | 303 | 307 | 308) {
             if redirects == MAX_REDIRECTS {
                 return Err("the Web Embed metadata redirected too many times".into());

@@ -173,7 +173,7 @@ function SettingsScreens() {
     preferences: preferenceLabels,
     "calendar-events": ["Appearance", "Color by property"],
     "kanban-views": ["Appearance", "Kanban Calculations"],
-    advanced: settingsFields["developer-mode"] === true ? ["API Key", "App Settings", "Experiments"] : ["API Key", "App Settings"],
+    advanced: settingsFields["developer-mode"] === true ? ["API Keys", "App Settings", "Experiments"] : ["API Keys", "App Settings"],
     codex: ["Settings", "Permissions"],
     "blob-pages": [],
     "web-embeds": [],
