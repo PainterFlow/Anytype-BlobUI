@@ -13,7 +13,7 @@ const icons = {
   Appearance: <><path d="M3 5h14M3 10h14M3 15h14" /><circle cx="8" cy="5" r="1.5" fill="var(--sidebar)" /><circle cx="13" cy="10" r="1.5" fill="var(--sidebar)" /><circle cx="6" cy="15" r="1.5" fill="var(--sidebar)" /></>,
   "Color by property": <><path d="M10 2a8 8 0 1 0 0 16h1.2a1.8 1.8 0 0 0 1.3-3c-.6-.7-.1-1.9.9-1.9H15a3 3 0 0 0 3-3A8 8 0 0 0 10 2Z" /><circle cx="6.5" cy="8" r="1" fill="currentColor" /><circle cx="10" cy="5.5" r="1" fill="currentColor" /><circle cx="13.5" cy="8" r="1" fill="currentColor" /></>,
   "Kanban Calculations": <><rect x="3" y="2.5" width="14" height="15" rx="2" /><path d="M6 6h8M6 9.5h2m4 0h2M6 13h2m4 0h2" /></>,
-  "API key": <><circle cx="7" cy="7" r="4" /><path d="m10 10 7 7m-3-3 2-2m-4 0 2-2" /></>,
+  "API Keys": <><circle cx="7" cy="7" r="4" /><path d="m10 10 7 7m-3-3 2-2m-4 0 2-2" /></>,
   Experiments: <><path d="M7 2.5h6M8 2.5v5.2l-4.3 7.1A2 2 0 0 0 5.4 18h9.2a2 2 0 0 0 1.7-3.2L12 7.7V2.5M6 13h8" /></>,
   "App Settings": <><path d="M3 5h14M3 10h14M3 15h14" /><circle cx="7" cy="5" r="2" fill="var(--sidebar)" /><circle cx="13" cy="10" r="2" fill="var(--sidebar)" /><circle cx="8" cy="15" r="2" fill="var(--sidebar)" /></>,
   Settings: <><path d="M3 5h14M3 10h14M3 15h14" /><circle cx="7" cy="5" r="2" /><circle cx="13" cy="10" r="2" /></>,
@@ -80,11 +80,12 @@ export function SettingsNavigation({ page, onNavigate, onSection, developerMode 
         { id: "accessibility", label: "Accessibility", icon: accessibilityIcon },
         { id: "calendar-events", label: "Calendar Events", icon: vectorIcon(icons.Calendar), sections: withSections(["Appearance", "Color by property"]) },
         { id: "kanban-views", label: "Kanban Views", icon: vectorIcon(icons.Kanban), sections: withSections(["Appearance", "Kanban Calculations"]) },
-        { id: "advanced", label: "Advanced Settings", icon: advancedIcon, sections: withSections(developerMode ? ["API key", "App Settings", "Experiments"] : ["API key", "App Settings"]) },
+        { id: "advanced", label: "Advanced Settings", icon: advancedIcon, sections: withSections(developerMode ? ["API Keys", "App Settings", "Experiments"] : ["API Keys", "App Settings"]) },
       ],
       integrations: [
         { id: "codex", label: "Anyblob", icon: anyblobIcon, sections: withSections(["Settings", "Permissions"]) },
         { id: "blob-pages", label: "Blob-Pages", icon: browserIcon },
+        { id: "web-embeds", label: "Web Embeds", icon: vectorIcon(<><path d="M8.5 11.5a3.5 3.5 0 0 0 5 .5l2-2a3.54 3.54 0 0 0-5-5l-1.2 1.2" /><path d="M11.5 8.5a3.5 3.5 0 0 0-5-.5l-2 2a3.54 3.54 0 0 0 5 5l1.2-1.2" /></>) },
       ],
     });
   }
@@ -104,7 +105,7 @@ export function SettingsNavigation({ page, onNavigate, onSection, developerMode 
       <svg className="nav-icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor"
         strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">{icons.Kanban}</svg>
     </NavigationGroup>
-    <NavigationGroup {...group("advanced")} label="Advanced Settings" sections={developerMode ? ["API key", "App Settings", "Experiments"] : ["API key", "App Settings"]}>
+    <NavigationGroup {...group("advanced")} label="Advanced Settings" sections={developerMode ? ["API Keys", "App Settings", "Experiments"] : ["API Keys", "App Settings"]}>
       <svg className="nav-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /><circle cx="7" cy="5" r="2" fill="var(--sidebar)" stroke="currentColor" strokeWidth="1.5" /><circle cx="13" cy="10" r="2" fill="var(--sidebar)" stroke="currentColor" strokeWidth="1.5" /><circle cx="8" cy="15" r="2" fill="var(--sidebar)" stroke="currentColor" strokeWidth="1.5" /></svg>
     </NavigationGroup>
     <span className="nav-group-label">Integrations</span>
@@ -115,6 +116,9 @@ export function SettingsNavigation({ page, onNavigate, onSection, developerMode 
     </NavigationGroup>
     <NavigationGroup {...group("blob-pages")} label="Blob-Pages">
       <svg className="nav-icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="2" /><path d="M2.5 7h15M5.5 5.2h.01M7.5 5.2h.01" /></svg>
+    </NavigationGroup>
+    <NavigationGroup {...group("web-embeds")} label="Web Embeds">
+      <svg className="nav-icon" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 11.5a3.5 3.5 0 0 0 5 .5l2-2a3.54 3.54 0 0 0-5-5l-1.2 1.2" /><path d="M11.5 8.5a3.5 3.5 0 0 0-5-.5l-2 2a3.54 3.54 0 0 0 5 5l1.2-1.2" /></svg>
     </NavigationGroup>
   </nav>;
 }

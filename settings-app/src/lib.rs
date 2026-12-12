@@ -28,6 +28,7 @@ mod calendar;
 mod category_identity;
 mod codex;
 mod connection;
+mod github_auth;
 mod css;
 mod folder_dialog;
 mod hotkey;
@@ -37,9 +38,17 @@ mod kanban_css;
 mod kanban_snapshot;
 mod low_level;
 mod settings_store;
+mod session_log;
 mod storage;
 mod themes;
 mod updater;
+mod web_embeds;
+mod web_embeds_css;
+mod web_embeds_custom;
+mod web_embeds_github;
+mod web_embeds_html;
+mod web_embeds_http;
+mod web_embeds_social;
 
 static SAVE_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 static UPDATER_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
@@ -204,6 +213,8 @@ struct SettingsDraft {
     always_start_fullscreen: bool,
     #[serde(default)]
     developer_mode: bool,
+    #[serde(default)]
+    advanced_logs: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -294,6 +305,7 @@ struct AppState {
     onboarding_complete: bool,
     api_port: u16,
     api_ip: String,
+    has_github_pat: bool,
     has_saved_api_key: bool,
     startup_mode: autostart::AutostartMode,
 }
@@ -367,13 +379,14 @@ fn reload_custom_themes_blocking() -> Result<ThemeReloadResult, String> {
                 &data,
                 include_selections,
             )?;
-            let css = css::compile_with_theme_css(
+            let mut css = css::compile_with_theme_css(
                 &runtime,
                 &install,
                 &data,
                 &theme_css,
                 include_selections,
             )?;
+            css.push_str(&web_embeds::render_cached_css(&settings_directory, &install, &data));
             storage::transaction::commit_update(vec![
                 storage::transaction::FileChange {
                     path: css_path,
@@ -1738,6 +1751,10 @@ fn load_app_state() -> Result<AppState, String> {
         onboarding_complete,
         api_port,
         api_ip,
+        has_github_pat: github_auth::initialize(&settings_directory).unwrap_or_else(|error| {
+            eprintln!("GitHub token migration failed. {error}");
+            settings_directory.join(settings_store::GITHUB_CREDENTIAL_FILE).is_file()
+        }),
         has_saved_api_key,
         startup_mode: autostart::get_mode().unwrap_or_default(),
     })
@@ -2317,6 +2334,7 @@ fn apply_settings(data: &mut Value, install: &Path, settings: &SettingsDraft) {
         }
     }
     if let Some(target) = data["settings"].as_object_mut() {
+        target.insert("advancedLogs".into(), json!(settings.advanced_logs));
         target.insert("developerMode".into(), json!(settings.developer_mode));
     }
 }
@@ -2817,6 +2835,7 @@ fn settings_from_data(data: &Value) -> SettingsDraft {
         always_start_fullscreen: read_bool(local, "alwaysStartFullscreen")
             .or_else(|| read_bool(Some(normalized), "alwaysStartFullscreen"))
             .unwrap_or(false),
+        advanced_logs: read_bool(Some(normalized), "advancedLogs").unwrap_or(false),
         developer_mode: read_bool(local, "developerMode")
             .or_else(|| read_bool(Some(normalized), "developerMode"))
             .unwrap_or_else(developer_mode_default),
@@ -3364,6 +3383,7 @@ pub fn app_main() {
             }
         }))
         .invoke_handler(tauri::generate_handler![
+            session_log::append_settings_log,
             codex::discover_codex_spaces,
             codex::discover_anyblob_types,
             anyblob::anyblob_status,
@@ -3377,6 +3397,10 @@ pub fn app_main() {
             blob_pages::blob_pages_bookmark_log,
             blob_pages::blob_pages_install_info,
             blob_pages::reveal_blob_pages_extension,
+            web_embeds::web_embeds_status,
+            web_embeds::configure_web_embeds,
+            web_embeds::refresh_web_embeds,
+            web_embeds::web_embeds_log,
             anyblob::configure_anyblob_agents_guide,
             calendar::load_calendar_rules,
             calendar::discover_calendar_colors,
@@ -3387,6 +3411,9 @@ pub fn app_main() {
             kanban::save_kanban_formulas,
             kanban::refresh_kanban_results,
             reveal_api_key,
+            github_auth::save_github_pat,
+            github_auth::reveal_github_pat,
+            github_auth::github_warning,
             get_calendar_api_availability,
             configure_connection,
             complete_onboarding,
@@ -3449,6 +3476,7 @@ pub fn app_main() {
             }
         })
         .setup(|app| {
+            app.manage(session_log::start());
             let main_window_config = app
                 .config()
                 .app
@@ -3538,7 +3566,11 @@ pub fn app_main() {
         })
         .build(tauri::generate_context!())
         .expect("error while building BlobUI Settings")
-        .run(|_, _| {});
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                session_log::finish(&app.state::<session_log::Logs>());
+            }
+        });
 }
 
 impl Default for SettingsDraft {
@@ -3569,6 +3601,7 @@ impl Default for SettingsDraft {
             liquid_glass_experiment: LiquidGlassExperiment::Rollout,
             disable_beta_liquid_glass_ui: false,
             always_start_fullscreen: false,
+            advanced_logs: false,
             developer_mode: false,
         }
     }
@@ -4652,6 +4685,7 @@ mod tests {
             onboarding_complete: true,
             api_port: 31009,
             api_ip: String::new(),
+            has_github_pat: false,
             has_saved_api_key: true,
             startup_mode: autostart::AutostartMode::Disabled,
         };

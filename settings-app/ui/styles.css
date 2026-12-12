@@ -770,6 +770,7 @@ button.keybind-button:hover .keybind-keycap { background: #442544; }
 .onboarding-option:disabled { cursor: wait; }
 
 #connection-key::-ms-reveal, #connection-key::-ms-clear { display: none; }
+#github-pat::-ms-reveal, #github-pat::-ms-clear,
 #advanced-api-key::-ms-reveal, #advanced-api-key::-ms-clear,
 #advanced-api-ip::-ms-reveal, #advanced-api-ip::-ms-clear,
 #advanced-api-port::-ms-reveal, #advanced-api-port::-ms-clear { display: none; }
@@ -1231,3 +1232,21 @@ corner-shape: squircle;
 .credits-scroll::-webkit-scrollbar-button { display: none; }
 .credits-content { width: min(100%, 640px); margin: 0 auto; text-align: center; }
 .credits-status { display: grid; place-items: center; min-height: 60vh; margin: 0; color: var(--text-secondary); }
+
+/* Web Embeds */
+.page-heading:has(> .help-tooltip) { display: flex; align-items: center; gap: 8px; }
+.web-embeds-provider { padding: 10px 12px; border-radius: 10px; }
+.web-embeds-provider:hover { background: var(--hover); }
+.web-embeds-provider-heading { display: flex; align-items: center; min-height: 32px; gap: 8px; }
+.web-embeds-provider-heading .neutral-icon-button { margin-left: auto; margin-right: 4px; }
+.web-embeds-provider-heading .neutral-icon-button svg { stroke: currentColor; stroke-width: 1.5; }
+.web-embeds-provider .web-embeds-enabled { margin: 4px 0 0 32px; color: var(--text-secondary); font-size: 14px; border: 0; }
+.web-embeds-enabled > input[type="checkbox"] { right: 0; }
+.web-embeds-enabled > input[type="checkbox"]:focus-visible + .switch-track,
+.web-embeds-provider-dialog .native-accent-control > input[type="checkbox"]:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 3px; }
+#web-embeds-key-hint { margin: 6px 0 0 32px; }
+.web-embeds-provider-dialog .kanban-setting-row { padding-inline: 0; flex-wrap: wrap; gap: 8px; }
+.web-embeds-provider-dialog .settings-row { padding-inline: 0; }
+.web-embeds-provider-dialog .settings-row > input[type="checkbox"] { right: 0; }
+.web-embeds-provider-dialog .kanban-select { max-width: 100%; }
+.web-embeds-provider-dialog .kanban-select-trigger { max-width: 100%; }

@@ -30,6 +30,12 @@ const PRIVATE_CREDENTIAL_FILE: &str = "DO-NOT-SHARE/anytype-api-key.dpapi";
 
 static UNIQUE_ID: AtomicU64 = AtomicU64::new(0);
 static STORE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) const GITHUB_CREDENTIAL_FILE: &str = "DO-NOT-SHARE/github-pat.dpapi";
+
+// Credential writes must not race the staged Settings directory swap.
+pub(crate) fn credential_guard() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    STORE_LOCK.lock().map_err(|_| "The Settings store lock is unavailable.".into())
+}
 
 /// Load the split settings files and reconstruct the legacy aggregate value.
 ///
@@ -913,9 +919,11 @@ fn prepare_staged(
     if let Some(credential) = seed.credential {
         write_bytes(&staged.join(PRIVATE_CREDENTIAL_FILE), &credential)?;
     }
-    let private_credential = staged.join(PRIVATE_CREDENTIAL_FILE);
-    if private_credential.is_file() {
-        crate::storage::restrict_credential_acl(&private_credential)?;
+    for relative in [PRIVATE_CREDENTIAL_FILE, GITHUB_CREDENTIAL_FILE] {
+        let private_credential = staged.join(relative);
+        if private_credential.is_file() {
+            crate::storage::restrict_credential_acl(&private_credential)?;
+        }
     }
     if let Some(connection) = connection_value {
         write_json(&staged.join(PRIVATE_CONNECTION_FILE), &connection)?;
@@ -1041,11 +1049,16 @@ fn is_experiment_setting(key: &str) -> bool {
     ) || key.starts_with("experiment")
 }
 
+pub(crate) fn advanced_logs_enabled(root: &Path) -> bool {
+    read_json(&root.join(SETTINGS_DIR).join(ADVANCED_FILE), "advanced settings")
+        .is_ok_and(|data| data["settings"]["advancedLogs"] == true)
+}
+
 fn is_advanced_setting(key: &str) -> bool {
     is_experiment_setting(key)
         || matches!(
             key,
-            "autoUpdate" | "updateChannel" | "developerMode" | "disableBetaLiquidGlassUi"
+            "autoUpdate" | "updateChannel" | "advancedLogs" | "developerMode" | "disableBetaLiquidGlassUi"
         )
 }
 

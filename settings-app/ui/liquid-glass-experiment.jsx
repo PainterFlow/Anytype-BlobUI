@@ -35,6 +35,9 @@ import {
   ToolbarTitle as GlisseToolbarTitle,
 } from "glisse";
 
+export { GlisseSheet };
+export { Stepper as GlisseStepper } from "glisse";
+
 function classes(...values) {
   return values.filter(Boolean).join(" ");
 }

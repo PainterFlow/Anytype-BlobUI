@@ -59,6 +59,7 @@ function element(id) {
   return elements.get(id);
 }
 const calls = [];
+const logLines = [];
 const savedSettings = [];
 const savedUpdaterSettings = [];
 const savedShortcuts = [];
@@ -172,6 +173,7 @@ const context = {
       } },
       core: { async invoke(name, args) {
       calls.push(name);
+      if (name === "append_settings_log") return logLines.push(args.line);
       if (name === 'get_keyboard_shortcuts') {
         if (deferShortcutLoad) return new Promise(resolve => { pendingShortcutLoadResolve = resolve; });
         return [
@@ -1085,6 +1087,14 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   assert.equal(calls.filter(name => name === 'refresh_kanban_results').length, refreshCallsBeforeFailedRefresh + 1);
   assert.equal(status(), 'custom.css was rebuilt, but Kanban calculations could not be refreshed. Anytype API unavailable.');
   kanbanRefreshError = null;
+  const formulaPage = context.window.BlobUI.FormulaPage;
+  const beforeFormulaRebuild = calls.filter(name => name === 'refresh_web_embeds').length;
+  const originalRead = formulaPage.read;
+  formulaPage.read = () => ({ ...originalRead(), display: 'spacious' });
+  formulaPage.save = async () => {};
+  await rebuildListener();
+  assert.equal(calls.filter(name => name === 'refresh_web_embeds').length, beforeFormulaRebuild + 1,
+    'Rebuilding with a pending formula must also refresh Web Embeds.');
 
   context.testApp.toggleLogs();
   assert.equal(element('log-popup').hidden, false);
@@ -1115,6 +1125,8 @@ assert.match(fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8'), /5 \
   assert.match(element('copy-status').textContent, /Could not copy/);
   assert.match(element('log-entries').children.at(-1).textContent, /Clipboard unavailable/);
   element('clear-logs').handlers.click();
+  assert.match(logLines.at(-1), /INFO Logs were cleared\.$/);
+  assert(logLines.some(line => line.includes('Rebuild failed.')));
   assert.equal(element('log-entries').children.length, 0, 'Clear removes every log entry.');
   assert.equal(element('log-control').hidden, true, 'Clear hides the Logs container so the remaining actions close the gap.');
   assert.equal(element('log-button').hidden, true, 'Clear hides the Logs control after resetting it.');

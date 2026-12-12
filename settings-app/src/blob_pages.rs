@@ -414,7 +414,7 @@ fn record_permission_warnings_at(root: &Path, request: &Value) -> Result<Value, 
         (bookmarks_missing, "bookmarks", "Blob-Pages bookmark sync is enabled, but bookmark sharing is off in Firefox or Zen."),
     ] {
         if missing {
-            entries.push(json!({"id":format!("blob-pages-permission-{batch}-{key}"),"at":at,"level":"warning","message":message}));
+            entries.push(json!({"id":format!("blob-pages-permission-{batch}-{key}"),"at":at,"atMicros":chrono::Utc::now().timestamp_micros(),"level":"warning","message":message}));
         }
     }
     if entries.len() > 40 { entries.drain(..entries.len() - 40); }
@@ -689,6 +689,7 @@ fn bookmark_log_at(app: &Path) -> Result<Value, String> {
     };
     let state = bookmark_sync::load_state(app, profile, space);
     Ok(json!(state.unlinked_log.iter().filter_map(|row| {
+        if !crate::session_log::current_row(row) { return None; }
         let id = row["id"].as_str()?;
         let browser_count = row["browser"].as_u64()?;
         let anytype_count = row["anytype"].as_u64()?;
@@ -705,6 +706,7 @@ pub async fn blob_pages_bookmark_log() -> Result<Value, String> {
         let install = crate::resolve_install_directory(&crate::app_data_directory())?;
         let root = crate::settings_root_for_install(&install)?;
         let mut rows = permission_warnings_at(&root)?;
+        rows.retain(crate::session_log::current_row);
         if let Some(bookmark_rows) = bookmark_log_at(&root)?.as_array() {
             rows.extend(bookmark_rows.iter().cloned());
         }
@@ -809,10 +811,12 @@ mod tests {
         fs::write(blob_pages_directory(&root).join("client-state.json"),
             serde_json::to_vec(&json!({"bookmarkProfileId":current,"browser":"edge"})).unwrap()).unwrap();
         let mut state = bookmark_sync::SyncState::default();
+        let start = crate::session_log::started_at();
         bookmark_sync::record_unlinked(&mut state, bookmark_sync::UnlinkedBookmarks {
             browser: ["browser-private-id".into()].into_iter().collect(),
             anytype: ["anytype-private-id".into()].into_iter().collect(),
         }, "sync-id");
+        state.unlinked_log.push(json!({"id":"previous","atMicros":start - 1,"browser":2,"anytype":0}));
         bookmark_sync::save_state(&root, &current, "space", &state).unwrap();
         let mut other_state = bookmark_sync::SyncState::default();
         bookmark_sync::record_unlinked(&mut other_state, Default::default(), "other-sync-id");

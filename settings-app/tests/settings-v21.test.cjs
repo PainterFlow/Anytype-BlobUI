@@ -40,7 +40,7 @@ test('standard settings uses Docs disclosures, section icons and full-width tabs
     assert.equal(await page.locator('#advanced-section-links .v21-section-link').nth(1).innerText(), 'App Settings');
     assert.equal(await page.locator('.v21-section-link svg').count(), 11);
     assert.deepEqual(await page.locator('.sidebar-nav [data-settings-page]').evaluateAll(nodes => nodes.map(node => node.dataset.settingsPage)),
-      ['preferences', 'accessibility', 'calendar-events', 'kanban-views', 'advanced', 'codex', 'blob-pages']);
+      ['preferences', 'accessibility', 'calendar-events', 'kanban-views', 'advanced', 'codex', 'blob-pages', 'web-embeds']);
     assert.equal(await page.locator('.v21-section-links .documentation-chevron').count(), 0);
     await page.locator('#preferences-nav').click();
     assert.equal(await page.locator('#preferences-nav').getAttribute('aria-expanded'), 'true');

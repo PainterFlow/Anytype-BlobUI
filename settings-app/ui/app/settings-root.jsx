@@ -1,5 +1,6 @@
 import { createAnyblobDraft } from "../anyblob-draft.js";
 import { createBlobPagesDraft } from "../blob-pages-draft.js";
+import { createWebEmbedsDraft } from "../web-embeds-draft.js";
 import marked from "../vendor/marked.umd.js";
 import "../saved-state.js";
 import "../video-player.js";
@@ -25,6 +26,7 @@ import { Credits } from "../screens/credits.jsx";
 import { SettingsNavigation } from "../screens/settings-navigation.jsx";
 import { CodexPage } from "../screens/codex-page.jsx";
 import { BlobPagesIntegration } from "../screens/blob-pages.jsx";
+import { WebEmbedsGuide, WebEmbedsIntegration } from "../screens/web-embeds.jsx";
 import { createCalendarController } from "../calendar-controller.js";
 import { createSettingsView, pageTitles } from "../state/settings-view.js";
 import { startSettingsApp } from "../app.js";
@@ -46,6 +48,7 @@ const codexController = createCodexController({ objectMentions: objectMentionsCo
 const controllers = {
   anyblobDraft: createAnyblobDraft(),
   blobPagesDraft: createBlobPagesDraft(),
+  webEmbedsDraft: createWebEmbedsDraft(),
   calendar: null,
   formula: window.BlobUI.FormulaPage,
   codex: codexController,
@@ -56,6 +59,7 @@ window.BlobUI.CodexPage = codexController;
 window.BlobUI.ObjectMentions = objectMentionsController;
 window.BlobUI.AnyblobDraft = controllers.anyblobDraft;
 window.BlobUI.BlobPagesDraft = controllers.blobPagesDraft;
+window.BlobUI.WebEmbedsDraft = controllers.webEmbedsDraft;
 window.marked = marked;
 const calendarController = createCalendarController();
 controllers.calendar = calendarController;
@@ -124,7 +128,10 @@ function SettingsScreens() {
     <main className="main-content">
       <section className="page-content" aria-labelledby="page-title">
         <div className="settings-content">
-          <header className="page-heading"><h1 id="page-title" tabIndex="-1">{pageTitles[page]}</h1></header>
+          <header className="page-heading">
+            <h1 id="page-title" tabIndex="-1">{pageTitles[page]}</h1>
+            {page === "web-embeds" && <WebEmbedsGuide />}
+          </header>
           <div id="preferences-page" className="settings-page" hidden={page !== "preferences"}>
             <Preferences {...settingsProps} customThemes={customThemes} themeDirectory={themeDirectory} customThemeDisabled={customThemeDisabled}
               bannerControls={{ chooseLabel: bannerChooseLabel, disabled: bannerControlsDisabled, resetVisible: bannerResetVisible }}
@@ -141,12 +148,14 @@ function SettingsScreens() {
               onKanbanStyleChange={value => app?.changeKanbanStyle(value)} formulaController={controllers.formula} />
           </div>
           <div id="advanced-page" className="settings-page" hidden={page !== "advanced"}><Advanced startupMode={startupMode} startupModeDisabled={startupModeDisabled} onStartupModeChange={value => app?.changeStartupMode(value)} releaseChannel={releaseChannel} releaseChannelDisabled={releaseChannelDisabled} onReleaseChannelChange={value => app?.changeReleaseChannel(value)} backgroundExperiment={backgroundExperiment} backgroundExperimentDisabled={backgroundExperimentDisabled} backgroundExperimentEffective={backgroundExperimentEffective} onBackgroundExperimentChange={value => app?.changeBackgroundExperiment(value)} fullscreenExperiment={fullscreenExperiment} fullscreenExperimentDisabled={fullscreenExperimentDisabled} fullscreenExperimentEffective={fullscreenExperimentEffective} onFullscreenExperimentChange={value => app?.changeFullscreenExperiment(value)} liquidGlassExperiment={liquidGlassExperiment} liquidGlassExperimentDisabled={liquidGlassExperimentDisabled} liquidGlassExperimentEffective={liquidGlassExperimentEffective} onLiquidGlassExperimentChange={value => app?.changeLiquidGlassExperiment(value)} experimentRollouts={experimentRollouts} onLiquidGlassHelp={() => app?.openLiquidGlassExperimentHelp()} alwaysStartFullscreen={settingsFields["always-start-fullscreen"] === true} alwaysStartFullscreenDisabled={fullscreenExperimentEffective !== "enable-full-screen"} onAlwaysStartFullscreenChange={checked => app?.changeSettingField("always-start-fullscreen", checked)}
+            advancedLogs={settingsFields["advanced-logs"] === true} onAdvancedLogsChange={checked => app?.changeSettingField("advanced-logs", checked)}
             developerMode={settingsFields["developer-mode"] === true} developerModeDisabled={developerModeDisabled} onDeveloperModeChange={checked => app?.changeSettingField("developer-mode", checked)}
             disableBetaLiquidGlassUi={settingsFields["disable-beta-liquid-glass-ui"] === true} disableBetaLiquidGlassUiDisabled={developerModeDisabled} onDisableBetaLiquidGlassUiChange={checked => app?.changeSettingField("disable-beta-liquid-glass-ui", checked)}
             selectedTab={advancedTab} onSelectTab={index => app?.selectAdvancedTab(index)}
             appSettings={appSettings} appSettingsActions={appSettingsActions} /></div>
           <div id="codex-page" className="settings-page" hidden={page !== "codex"}><CodexPage /></div>
           <div id="blob-pages-page" className="settings-page" hidden={page !== "blob-pages"}><BlobPagesIntegration /></div>
+          <div id="web-embeds-page" className="settings-page" hidden={page !== "web-embeds"}><WebEmbedsIntegration /></div>
         </div>
       </section>
       <div className="sr-only" id="save-status" role="status" aria-live="polite">
@@ -164,9 +173,10 @@ function SettingsScreens() {
     preferences: preferenceLabels,
     "calendar-events": ["Appearance", "Color by property"],
     "kanban-views": ["Appearance", "Kanban Calculations"],
-    advanced: settingsFields["developer-mode"] === true ? ["API Key", "App Settings", "Experiments"] : ["API Key", "App Settings"],
+    advanced: settingsFields["developer-mode"] === true ? ["API Keys", "App Settings", "Experiments"] : ["API Keys", "App Settings"],
     codex: ["Settings", "Permissions"],
     "blob-pages": [],
+    "web-embeds": [],
   };
   const locationIndexes = { preferences: preferenceTab, "calendar-events": calendarTab, "kanban-views": kanbanTab, advanced: advancedTab, codex: codexTab };
   const childLocation = locationChildren[page]?.[locationIndexes[page] ?? 0];

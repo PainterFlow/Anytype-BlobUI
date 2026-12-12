@@ -17,6 +17,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const featureControllers = {
     anyblobDraft: controllers?.anyblobDraft || window.BlobUI.AnyblobDraft,
     blobPagesDraft: controllers?.blobPagesDraft || window.BlobUI?.BlobPagesDraft || inertBlobPagesDraft,
+    webEmbedsDraft: controllers?.webEmbedsDraft || window.BlobUI?.WebEmbedsDraft || inertBlobPagesDraft,
     calendar: controllers?.calendar || window.BlobUI.CalendarPage,
     formula: controllers?.formula || window.BlobUI.FormulaPage,
     codex: controllers?.codex || window.BlobUI.CodexPage,
@@ -79,6 +80,15 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   function applyAutoplay(value) {
     if (autoplayVideos) autoplayVideos.checked = value !== false;
     window.BlobUI.VideoPlayer?.setAutoplay(value !== false);
+  }
+  const githubPat = el("github-pat");
+  let hasGithubPat = false;
+  let editedGithubPat = null;
+  const githubChanged = () => editedGithubPat !== null;
+  function resetGithubPat() {
+    editedGithubPat = null;
+    githubPat.value = hasGithubPat ? SAVED_KEY_MASK : "";
+    resetVisibilityField("github-pat");
   }
   const advancedApiKey = el("advanced-api-key");
   const advancedApiIp = el("advanced-api-ip");
@@ -200,7 +210,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const pageTitle = el("page-title");
   const statusMessage = el("status-message");
   const logEntries = el("log-entries");
-  const logStore = createLogStoreController();
+  const logStore = createLogStoreController({ onEntry: writeLog });
   let startupThemeDiagnosticMessages = null;
   let copyConfirmationTimer = null;
   let startupRefreshTimer = null;
@@ -261,6 +271,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     "collapsed-categories": "collapsedCategories",
     "calendar-colors-enabled": "calendarColorsEnabled",
     "always-start-fullscreen": "alwaysStartFullscreen",
+    "advanced-logs": "advancedLogs",
     "developer-mode": "developerMode",
     "disable-beta-liquid-glass-ui": "disableBetaLiquidGlassUi",
   };
@@ -276,6 +287,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   }
 
   function resetAdvancedVisibility() {
+    if (!githubChanged()) resetGithubPat();
+    else resetVisibilityField("github-pat");
     if (hasSavedApiKey && !advancedKeyEdited) advancedApiKey.value = SAVED_KEY_MASK;
     ["advanced-api-key", "advanced-api-ip", "advanced-api-port"].forEach(resetVisibilityField);
   }
@@ -295,6 +308,12 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   bindVisibilityField("connection-key", "connection-key-visibility", "connection-key-field", "Show API key", "Hide API key", false);
   bindVisibilityField("connection-port", "connection-port-visibility", "connection-port-field", "Show port", "Hide port", true);
+  bindVisibilityField("github-pat", "github-pat-visibility", "github-pat-field", "Show GitHub token", "Hide GitHub token", false, {
+    shouldReveal: () => hasGithubPat && !githubChanged() && !advancedPage.hidden,
+    reveal: () => invoke("reveal_github_pat"),
+    onHide: () => { if (hasGithubPat && !githubChanged()) githubPat.value = SAVED_KEY_MASK; },
+    onRevealError: () => setStatus("Could not read the saved GitHub token.", "error"),
+  });
   bindVisibilityField("advanced-api-key", "advanced-api-key-visibility", "advanced-api-key-field", "Show Anytype API key", "Hide Anytype API key", false, {
     shouldReveal: () => hasSavedApiKey && !advancedKeyEdited && advancedPage.hidden === false,
     reveal: () => invoke("reveal_api_key"),
@@ -355,7 +374,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     restore: restoreEditSnapshot,
     equals: editSnapshotsEqual,
   });
-  const hasUnsavedChanges = () => editSession.isDirty() || featureControllers.anyblobDraft.isDirty() || featureControllers.blobPagesDraft.isDirty();
+  const hasUnsavedChanges = () => githubChanged() || editSession.isDirty() || featureControllers.anyblobDraft.isDirty() || featureControllers.blobPagesDraft.isDirty() || featureControllers.webEmbedsDraft.isDirty();
   let savedRefreshEpoch = 0;
   let appStateLoadGeneration = 0;
   const refreshBlocked = () => saveBusy || blobFolderBusy || blobRestoreReloadFailed || bannerReadPending || isInstallingUpdate();
@@ -421,8 +440,10 @@ export function startSettingsApp({ view, createNativeService, controllers = null
 
   window.BlobUI.discardChanges = function discardChanges() {
     if (saveBusy || isInstallingUpdate() || !draft) return;
+    resetGithubPat();
     featureControllers.anyblobDraft.discard();
     featureControllers.blobPagesDraft.discard();
+    featureControllers.webEmbedsDraft.discard();
     editSession.discard();
   };
 
@@ -451,8 +472,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const nativeService = createNativeService({
     tauri,
     onMetadataError: (message, error, level = "error") => addLog(message, level === "warning" ? "warning" : "error", error),
-    onBookmarkLog: entry => addLog(entry.message, entry.level === "warning" ? "warning" : "info", entry,
-      Number.isFinite(entry.at) ? new Date(entry.at * 1000).toLocaleTimeString() : undefined),
+    onBookmarkLog: entry => addLog(entry.message, entry.level === "warning" ? "warning" : "info", entry),
   });
   const invoke = nativeService.invoke;
   const metadataPending = nativeService.metadataPending;
@@ -675,7 +695,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
         ? previewForPreset(preset) : settings.accentColor;
       return toHexColor(value) || String(value).trim().toLowerCase();
     }
-    return !!left && !!right && left.fontFamily === right.fontFamily && left.codeFontFamily === right.codeFontFamily && accentIdentity(left) === accentIdentity(right) && left.enableCustomThemes === right.enableCustomThemes && left.basedTheme === right.basedTheme && left.themePreset === right.themePreset && left.themeColor === right.themeColor && left.includeSelections === right.includeSelections && left.bannerImage === right.bannerImage && left.reducedMotion === right.reducedMotion && left.tabHoverEffect === right.tabHoverEffect && left.linkHoverEffect === right.linkHoverEffect && left.objectMentionHoverEffect === right.objectMentionHoverEffect && left.kanbanViewStyle === right.kanbanViewStyle && left.collapsedCategories === right.collapsedCategories && left.calendarColorsEnabled === right.calendarColorsEnabled && left.sidebarResizeMode === right.sidebarResizeMode && left.backgroundExperiment === right.backgroundExperiment && left.fullscreenExperiment === right.fullscreenExperiment && left.liquidGlassExperiment === right.liquidGlassExperiment && left.disableBetaLiquidGlassUi === right.disableBetaLiquidGlassUi && left.alwaysStartFullscreen === right.alwaysStartFullscreen && left.developerMode === right.developerMode && JSON.stringify(left.codexIntegration) === JSON.stringify(right.codexIntegration);
+    return !!left && !!right && left.fontFamily === right.fontFamily && left.codeFontFamily === right.codeFontFamily && accentIdentity(left) === accentIdentity(right) && left.enableCustomThemes === right.enableCustomThemes && left.basedTheme === right.basedTheme && left.themePreset === right.themePreset && left.themeColor === right.themeColor && left.includeSelections === right.includeSelections && left.bannerImage === right.bannerImage && left.reducedMotion === right.reducedMotion && left.tabHoverEffect === right.tabHoverEffect && left.linkHoverEffect === right.linkHoverEffect && left.objectMentionHoverEffect === right.objectMentionHoverEffect && left.kanbanViewStyle === right.kanbanViewStyle && left.collapsedCategories === right.collapsedCategories && left.calendarColorsEnabled === right.calendarColorsEnabled && left.sidebarResizeMode === right.sidebarResizeMode && left.backgroundExperiment === right.backgroundExperiment && left.fullscreenExperiment === right.fullscreenExperiment && left.liquidGlassExperiment === right.liquidGlassExperiment && left.disableBetaLiquidGlassUi === right.disableBetaLiquidGlassUi && left.alwaysStartFullscreen === right.alwaysStartFullscreen && left.advancedLogs === right.advancedLogs && left.developerMode === right.developerMode && JSON.stringify(left.codexIntegration) === JSON.stringify(right.codexIntegration);
   }
 
   function effectiveIncludeSelections(settings = draft) {
@@ -1195,10 +1215,14 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     logEntries.scrollTop = logEntries.scrollHeight;
   }
 
-  function addLog(message, kind, occurrence, time) {
+  function writeLog(entry) {
+    void invoke("append_settings_log", { line: formatLog(entry) }).catch(error => console.error(error));
+  }
+
+  function addLog(message, kind, occurrence) {
     if (disposed) return;
     if (!hasSavedApiKey && isConnectionFailure(message)) return;
-    if (logStore.add(message, kind, occurrence, time)) updateLogView();
+    if (logStore.add(message, kind, occurrence)) updateLogView();
   }
 
   function reportThemeDiagnostics(diagnostics, suppressedMessages = null) {
@@ -1521,6 +1545,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     const prototypeDirty = JSON.stringify(featureControllers.formula.read()) !== JSON.stringify(editSession.getBaseline().formulas);
     const settingsLocked = saveBusy || isInstallingUpdate() || blobFolderBusy || blobRestoreReloadFailed;
     const saveVisible = Boolean(draft && dirty && window.appReady);
+    githubPat.disabled = settingsLocked;
     const discardDisabled = settingsLocked || bannerReadPending || !saveVisible;
     const saveDisabled = discardDisabled || (!window.appReady && !prototypeDirty);
     const restartVisible = Boolean(draft && window.appReady && (restartManuallyVisible || restartRequired || experimentSettingsPending()));
@@ -1548,6 +1573,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     featureControllers.codex?.setLocked(settingsLocked || !draft);
     featureControllers.anyblobDraft.setLocked(settingsLocked || !draft);
     featureControllers.blobPagesDraft.setLocked(settingsLocked || !draft);
+    featureControllers.webEmbedsDraft.setLocked(settingsLocked || !draft);
     featureControllers.calendar?.setLocked(settingsLocked || !draft);
     appReload?.setLocked(settingsLocked || !draft);
     calendarColorsEnabled.disabled = settingsLocked || !draft || !window.appReady || calendarApiAvailability !== "available";
@@ -1606,6 +1632,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       liquidGlassExperiment: experimentSelection(settings.liquidGlassExperiment, "liquidGlass"),
       disableBetaLiquidGlassUi: settings.disableBetaLiquidGlassUi === true,
       alwaysStartFullscreen: settings.alwaysStartFullscreen === true,
+      advancedLogs: settings.advancedLogs === true,
       developerMode: settings.developerMode === true,
     };
   }
@@ -1688,6 +1715,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       applyTheme(state.theme, state.themeCss, state.previewTheme);
       defaultBannerPreview = String(state.defaultBannerPreview || "");
       view.update({ customThemes: Array.isArray(state.customThemes) ? state.customThemes : [], themeDirectory: String(state.themeDirectory || "") });
+      hasGithubPat = state.hasGithubPat === true;
+      resetGithubPat();
       assignAdvancedConnection(state);
       void refreshCalendarApiAvailability();
       assignDraftToForm(state.settings || {});
@@ -1777,6 +1806,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     reportReloadedThemeDiagnostics(state.themeDiagnostics);
     defaultBannerPreview = String(state.defaultBannerPreview || "");
     view.update({ customThemes: Array.isArray(state.customThemes) ? state.customThemes : [], themeDirectory: String(state.themeDirectory || "") });
+    hasGithubPat = state.hasGithubPat === true;
+    resetGithubPat();
     assignAdvancedConnection(state);
     void refreshCalendarApiAvailability(true);
     assignDraftToForm(state.settings || {});
@@ -1957,10 +1988,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     const isAccessibility = page === "accessibility";
     const isAdvanced = page === "advanced";
     const currentView = view.getSnapshot();
-    if (!isAdvanced && hasSavedApiKey && !advancedKeyEdited) {
-      advancedApiKey.value = SAVED_KEY_MASK;
-      resetVisibilityField("advanced-api-key");
-    }
+    if (!isAdvanced) resetAdvancedVisibility();
     view.update({ page });
     featureControllers.codex?.show(isCodex);
     pageContent.scrollTop = 0;
@@ -2074,6 +2102,18 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       ? "A key is saved. Leave the masked value unchanged to keep it, or clear it to remove it."
       : "Enter a new read-only Anytype API v2 key.";
     resetAdvancedVisibility();
+  }
+
+  async function refreshWebEmbeds() {
+    const result = await invoke("refresh_web_embeds");
+    if (disposed) return;
+    checkGithubWarning();
+    if (result?.discoveryError) refreshBookmarkLog();
+    if (result?.cssError) throw new Error(String(result.cssError));
+  }
+
+  function logEmbedRefreshError(error) {
+    addLog("Web Embeds could not be refreshed. " + (error?.message || String(error)), "warning", error);
   }
 
   async function save(options = {}) {
@@ -2198,7 +2238,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       return;
     }
 
-    if (!settingsChanged && !updaterSettingsChanged && !connectionChanged && !formulasChanged && !calendarRulesChanged && !featureControllers.anyblobDraft.isDirty() && !featureControllers.blobPagesDraft.isDirty() && !options.forceRebuild) return;
+    if (!githubChanged() && !settingsChanged && !updaterSettingsChanged && !connectionChanged && !formulasChanged && !calendarRulesChanged && !featureControllers.anyblobDraft.isDirty() && !featureControllers.blobPagesDraft.isDirty() && !featureControllers.webEmbedsDraft.isDirty() && !options.forceRebuild) return;
 
     const submittedSettings = { ...draft };
     const submittedUpdaterSettings = updaterSettingsChanged ? { ...updaterDraft } : null;
@@ -2218,6 +2258,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       : connectionChanged && !settingsChanged && !updaterSettingsChanged
       ? "Saving your Anytype connection and rebuilding custom.css…"
       : "Saving your settings and rebuilding custom.css…", "working");
+    let githubSaved = false;
     let connectionSaved = false;
     let generalSettingsSaved = false;
     let formulasSaved = false;
@@ -2226,8 +2267,17 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     let kanbanRefreshError = null;
     try {
       let result = null;
+      if (githubChanged()) {
+        const token = editedGithubPat.trim();
+        await invoke("save_github_pat", { token });
+        hasGithubPat = Boolean(token);
+        githubSaved = true;
+        resetGithubPat();
+      }
       await featureControllers.anyblobDraft.save();
       await featureControllers.blobPagesDraft.save();
+      // Rebuilds and connection changes refresh after the other saves have finished.
+      await featureControllers.webEmbedsDraft.save({ refresh: !githubSaved && !options.forceRebuild && !submittedConnection });
       if (submittedConnection) {
         result = await invoke("configure_connection", { connection: submittedConnection });
         connectionSaved = true;
@@ -2279,6 +2329,11 @@ export function startSettingsApp({ view, createNativeService, controllers = null
           kanbanRefreshError = error;
         }
       }
+      if (githubSaved && !options.forceRebuild && !submittedConnection) {
+        void refreshWebEmbeds().catch(logEmbedRefreshError);
+      } else if (options.forceRebuild && !submittedConnection) {
+        await refreshWebEmbeds().catch(logEmbedRefreshError);
+      }
       if (kanbanRefreshError) {
         const reason = kanbanRefreshError.message || String(kanbanRefreshError);
         setStatus(settingsChanged || connectionChanged || formulasChanged || calendarRulesChanged || updaterSettingsChanged
@@ -2289,6 +2344,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
           applyTheme(lastHostTheme, result.themeCss, result.previewTheme);
         }
         saveStatus(result || { calendarStatus: "disabled" }, !settingsChanged);
+      } else if (githubSaved) {
+        setStatus(hasGithubPat ? "GitHub token saved." : "GitHub token removed.", "info");
       } else if (updaterSettingsChanged && connectionChanged) {
         setStatus("App Settings and Anytype connection saved.", "info");
       } else if (updaterSettingsChanged) {
@@ -2306,7 +2363,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
       const message = error.message || String(error);
       const status = connectionSaved && settingsChanged
         ? "Connection saved. Other settings could not be saved: " + message
-        : connectionSaved || generalSettingsSaved || updaterSettingsSaved || formulasSaved || calendarRulesSaved
+        : githubSaved || connectionSaved || generalSettingsSaved || updaterSettingsSaved || formulasSaved || calendarRulesSaved
           ? "Some settings were saved. Other changes could not be saved: " + message
           : message;
       setStatus(status, "error", true, error);
@@ -2489,6 +2546,13 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     }
     markDirty();
   }
+  listen(githubPat, "input", () => {
+    const value = githubPat.value;
+    editedGithubPat = hasGithubPat || value.trim() ? value : null;
+    // Forward native edits to the Glisse value setter before the sidebar rerenders.
+    githubPat.value = value;
+    markDirty();
+  });
   listen(advancedApiKey, "input", () => {
     if (!draft || saveBusy || isInstallingUpdate()) return;
     editedApiKey = advancedApiKey.value;
@@ -2832,9 +2896,17 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (!hasUnsavedChanges()) void restartNow();
   });
 
+  function checkGithubWarning() {
+    if (!disposed) void invoke("github_warning").then(message => {
+      if (!disposed && typeof message === "string" && message) setStatus(message, "warning");
+    }).catch(() => {});
+  }
+
   function refreshBookmarkLog() {
+    checkGithubWarning();
     // Diagnostic reads must not turn a missing or disabled integration into a log error.
     if (!disposed) void invoke("blob_pages_bookmark_log").catch(() => {});
+    if (!disposed) void invoke("web_embeds_log").catch(() => {});
   }
 
   function toggleLogs() {
@@ -2914,6 +2986,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   });
   listen(el("clear-logs"), "click", () => {
     logStore.clear();
+    writeLog({ message: "Logs were cleared.", level: "info", time: new Date().toLocaleTimeString() });
     if (copyConfirmationTimer !== null) window.clearTimeout(copyConfirmationTimer);
     copyConfirmationTimer = null;
     view.update({ copyLogsCopied: false });
@@ -3312,6 +3385,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
         acceptOnboardingConnection(connection);
         featureControllers.formula.reload();
         featureControllers.calendar?.reload();
+        void featureControllers.webEmbedsDraft.load().catch(logEmbedRefreshError);
       }
       if (settingsChanged) result = await invoke("save_settings", { settings: savedSettings });
       if (onboardingSelections.codex) {
@@ -3565,8 +3639,11 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     if (disposed || availability !== "available") return;
     await featureControllers.formula?.refreshResults?.(invoke);
   });
+  appReload.register(refreshWebEmbeds);
+  appReload.register(() => featureControllers.webEmbedsDraft?.load?.().then(() => undefined));
   featureControllers.anyblobDraft.init({ invoke, onChange: updateSaveButton });
   featureControllers.blobPagesDraft.init({ invoke, onChange: updateSaveButton });
+  featureControllers.webEmbedsDraft.init({ invoke, onChange: updateSaveButton, refreshWebEmbeds, onRefreshError: logEmbedRefreshError });
   featureControllers.codex.init({ invoke, listen: nativeService.listen, navigate: showSettingsPage, read: () => draft?.codexIntegration, readSaved: () => editSession.getBaseline()?.settings?.codexIntegration, onChange(value) { if (!draft) return; draft.codexIntegration = value; markDirty(); } });
   featureControllers.calendar?.init({ registerReload: appReload.register,
     onChange: markDirty, onInfo: (message, error) => addLog(message, error ? "error" : "info", error) });

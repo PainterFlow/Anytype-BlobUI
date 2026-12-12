@@ -1667,11 +1667,20 @@ pub(crate) struct HttpResponse {
     pub(crate) body: Vec<u8>,
 }
 
+pub(crate) fn http_get(host: &str, path: &str, accept: &str, max_bytes: usize) -> Result<HttpResponse, String> {
+    if host == crate::web_embeds_github::API_HOST {
+        let response = crate::github_auth::get(path, accept, max_bytes)?;
+        return Ok(HttpResponse { status: response.status, body: response.body });
+    }
+    http_get_with_headers(host, path, accept, &[], max_bytes)
+}
+
 #[cfg(windows)]
-pub(crate) fn http_get(
+pub(crate) fn http_get_with_headers(
     host: &str,
     path: &str,
     accept: &str,
+    extra_headers: &[&str],
     max_bytes: usize,
 ) -> Result<HttpResponse, String> {
     use std::ptr;
@@ -1691,13 +1700,24 @@ pub(crate) fn http_get(
     fn wide(value: &str) -> Vec<u16> {
         value.encode_utf16().chain(Some(0)).collect()
     }
+    if !matches!(host, "api.github.com" | "github.com" | "raw.githubusercontent.com" | "avatars.githubusercontent.com")
+        || !path.starts_with('/') || path.chars().any(char::is_control)
+        || accept.chars().any(char::is_control) {
+        return Err("The update request target is invalid.".into());
+    }
     let user_agent = wide("BlobUI Settings updater");
     let host_wide = wide(host);
     let path_wide = wide(path);
     let get = wide("GET");
-    let headers = wide(&format!(
-        "Accept: {accept}\r\nUser-Agent: BlobUI-Settings\r\n"
-    ));
+    let mut header_text = format!("Accept: {accept}\r\nUser-Agent: BlobUI-Settings\r\n");
+    for header in extra_headers {
+        if header.chars().any(|ch| ch == '\r' || ch == '\n' || ch.is_control() && ch != '\t') || !header.contains(':') {
+            return Err("A BlobUI metadata request header is invalid.".into());
+        }
+        header_text.push_str(header);
+        header_text.push_str("\r\n");
+    }
+    let headers = wide(&header_text);
     let session = Handle(unsafe {
         WinHttpOpen(
             user_agent.as_ptr(),
@@ -1794,22 +1814,29 @@ pub(crate) fn http_get(
 }
 
 #[cfg(not(windows))]
-pub(crate) fn http_get(host: &str, path: &str, accept: &str, max_bytes: usize) -> Result<HttpResponse, String> {
-    if !matches!(host, "api.github.com" | "github.com" | "raw.githubusercontent.com")
+pub(crate) fn http_get_with_headers(host: &str, path: &str, accept: &str, extra_headers: &[&str], max_bytes: usize) -> Result<HttpResponse, String> {
+    if !matches!(host, "api.github.com" | "github.com" | "raw.githubusercontent.com" | "avatars.githubusercontent.com")
         || !path.starts_with('/') || path.chars().any(char::is_control)
         || accept.chars().any(char::is_control) {
         return Err("The update request target is invalid.".into());
     }
     let max_bytes = max_bytes.min(256 * 1024 * 1024);
     let url = format!("https://{host}{path}");
-    let output = Command::new("curl")
-        .args([
-            "--silent", "--show-error", "--location", "--proto", "=https",
-            "--proto-redir", "=https", "--tlsv1.2", "--max-time", "60",
-            "--max-filesize", &max_bytes.to_string(), "--write-out", "\n%{http_code}",
-            "--header", &format!("Accept: {accept}"), "--header", "User-Agent: BlobUI-Headless",
-            "--url", &url,
-        ])
+    let mut command = Command::new("curl");
+    command.args([
+        "--silent", "--show-error", "--location", "--proto", "=https",
+        "--proto-redir", "=https", "--tlsv1.2", "--max-time", "60",
+        "--max-filesize", &max_bytes.to_string(), "--write-out", "\n%{http_code}",
+        "--header", &format!("Accept: {accept}"), "--header", "User-Agent: BlobUI-Headless",
+    ]);
+    for header in extra_headers {
+        if header.chars().any(char::is_control) || !header.contains(':') {
+            return Err("A BlobUI metadata request header is invalid.".into());
+        }
+        command.arg("--header").arg(header);
+    }
+    let output = command
+        .arg("--url").arg(&url)
         .output()
         .map_err(|_| "Install curl to check for and download BlobUI Headless updates.".to_string())?;
     if output.stdout.len() > max_bytes.saturating_add(16) {
