@@ -1,3 +1,4 @@
+use crate::settings_store::GITHUB_CREDENTIAL_FILE;
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -122,6 +123,13 @@ pub fn import_backup(settings_root: &Path, anytype_data_root: &Path, backup: &Pa
         } else {
             None
         };
+        // The PAT belongs to this installation, regardless of the imported backup.
+        let _guard = crate::settings_store::credential_guard()?;
+        let local_pat = current_settings.join(GITHUB_CREDENTIAL_FILE);
+        crate::reject_reparse_component(&local_pat)?;
+        if let Some(bytes) = read_optional_credential(&local_pat)? {
+            crate::storage::write_atomic_private(&staged_settings.join(GITHUB_CREDENTIAL_FILE), &bytes)?;
+        }
         swap_directory_with(&current_settings, &staged_settings, || {
             publish_import_files(&anytype_data_root, css.as_bytes(), &serialized, banner)
         })
@@ -366,6 +374,13 @@ fn copy_tree(source: &Path, destination: &Path) -> Result<(), String> {
         let name = entry
             .file_name()
             .ok_or_else(|| "A backup path contains an invalid name.".to_string())?;
+        // Exclude the local token and any interrupted atomic writes in both directions.
+        if source.file_name().is_some_and(|dir| dir.eq_ignore_ascii_case("DO-NOT-SHARE")) {
+            let lower = name.to_string_lossy().to_ascii_lowercase();
+            if lower == "github-pat.dpapi" || lower.starts_with(".github-pat.dpapi.") {
+                continue;
+            }
+        }
         let destination_entry = destination.join(name);
         let metadata = fs::symlink_metadata(&entry)
             .map_err(|error| format!("Could not inspect {}: {error}", entry.display()))?;
@@ -581,9 +596,15 @@ mod tests {
         fs::write(source_app.join(SETTINGS_DIR).join("user-state.bin"), [0x10, 0x20]).unwrap();
         crate::settings_store::save(&current_app, &json!({"settings":{"fontFamily":"Serif"}})).unwrap();
         fs::write(current_anytype.join("custom.css"), b"old stylesheet").unwrap();
+        let local_pat = current_app.join(SETTINGS_DIR).join(GITHUB_CREDENTIAL_FILE);
+        fs::write(&local_pat, b"local protected token").unwrap();
+        fs::write(source_app.join(SETTINGS_DIR).join(GITHUB_CREDENTIAL_FILE), b"source token").unwrap();
         let backup = create_backup(&source_app, &destination).unwrap();
+        assert!(!backup.join(GITHUB_CREDENTIAL_FILE).exists());
+        fs::write(backup.join(GITHUB_CREDENTIAL_FILE), b"foreign token").unwrap();
 
         import_backup(&current_app, &current_anytype, &backup).unwrap();
+        assert_eq!(fs::read(local_pat).unwrap(), b"local protected token");
 
         let loaded = crate::settings_store::load(&current_app).unwrap();
         assert_eq!(loaded["installDirectory"], current_anytype.canonicalize().unwrap().to_string_lossy().as_ref());

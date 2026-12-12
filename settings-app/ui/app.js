@@ -1806,6 +1806,8 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     reportReloadedThemeDiagnostics(state.themeDiagnostics);
     defaultBannerPreview = String(state.defaultBannerPreview || "");
     view.update({ customThemes: Array.isArray(state.customThemes) ? state.customThemes : [], themeDirectory: String(state.themeDirectory || "") });
+    hasGithubPat = state.hasGithubPat === true;
+    resetGithubPat();
     assignAdvancedConnection(state);
     void refreshCalendarApiAvailability(true);
     assignDraftToForm(state.settings || {});
