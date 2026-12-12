@@ -651,18 +651,30 @@ impl Target {
             Self::Pull(m) => {
                 let value = gh(github::pull_api_path(&m.owner, &m.repo, m.number))?;
                 // A token that can read the PR may lack access to its check runs.
-                // Only report a result when both sources are complete.
+                // Workflow runs overlap with checks, so never add the two counts.
                 let checks = value
                     .pointer("/head/sha")
                     .and_then(Value::as_str)
                     .filter(|s| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()))
                     .and_then(|sha| {
-                        let runs = gh(github::check_runs_api_path(&m.owner, &m.repo, sha)).ok()?;
-                        let runs = github::validate_check_runs(&runs).ok()?;
-                        let statuses = gh(github::commit_status_api_path(&m.owner, &m.repo, sha)).ok()?;
-                        Some(github::combine_checks(runs, github::validate_commit_statuses(&statuses).ok()?))
+                        let full = || -> Result<github::CheckSummary, FetchFailure> {
+                            let runs = gh(github::check_runs_api_path(&m.owner, &m.repo, sha))?;
+                            let runs = github::validate_check_runs(&runs).map_err(Transient)?;
+                            let statuses = gh(github::commit_status_api_path(&m.owner, &m.repo, sha))?;
+                            let statuses = github::validate_commit_statuses(&statuses).map_err(Transient)?;
+                            Ok(github::combine_checks(runs, statuses))
+                        };
+                        match full() {
+                            Ok(summary) => Some(summary),
+                            Err(FetchFailure::RateLimited) => None,
+                            Err(_) => {
+                                let workflows = gh(github::workflow_runs_api_path(&m.owner, &m.repo, sha)).ok()?;
+                                github::validate_workflow_runs(&workflows, sha).ok()
+                            }
+                        }
                     })
                     .unwrap_or(github::CheckSummary {
+                        actions_only: false,
                         completed: 0,
                         total: 0,
                         state: github::CheckState::Unavailable,
@@ -1682,10 +1694,15 @@ mod tests {
             } else if url.ends_with("/repos/team/project") {
                 json!({"full_name":"team/project","name":"project","owner":{"login":"team","avatar_url":"https://avatars.githubusercontent.com/u/42"},"description":"Demo","stargazers_count":70,"watchers_count":70,"subscribers_count":4})
             } else if url.ends_with("/pulls/7") {
-                let repo = if url.contains("/team/private/") { "private" } else { "project" };
+                let repo = url.split("/team/").nth(1).unwrap().split('/').next().unwrap();
                 json!({"number":7,"html_url":format!("https://github.com/team/{repo}/pull/7"),"title":"Ship it","state":"open","merged":false,"draft":false,"user":{"login":"ada"},"created_at":"2026-01-04T10:30:00Z","head":{"sha":SHA,"ref":"topic"},"base":{"ref":"main"},"additions":20,"deletions":3,"review_comments":0,"body":"Details"})
-            } else if url.contains("/team/private/") && url.contains("/check-runs?") {
+            } else if url.contains("/team/private") && url.contains("/check-runs?") {
                 return Err(FetchFailure::NotFound);
+            } else if url.contains(&format!("/team/private-ci/actions/runs?head_sha={SHA}&")) {
+                json!({"total_count":2,"workflow_runs":[
+                    {"head_sha":SHA,"status":"completed","conclusion":"success"},
+                    {"head_sha":SHA,"status":"in_progress","conclusion":null}
+                ]})
             } else if url.contains("/check-runs?") {
                 json!({"total_count":1,"check_runs":[{"status":"completed","conclusion":"success"}]})
             } else if url.contains("/status?") {
@@ -1710,6 +1727,15 @@ mod tests {
         fn image(&self, _url: &str) -> Result<(String, Vec<u8>), String> {
             Ok(("image/png".into(), b"\x89PNG\r\n\x1a\n".to_vec()))
         }
+    }
+
+    #[test]
+    fn private_pull_falls_back_to_actions_for_its_head_commit() {
+        let url = "https://github.com/team/private-ci/pull/7";
+        let target = Target::Pull(github::match_pull_url(url).unwrap());
+        let EmbedPayload::PullRequest(pr) = target.fetch(&PublicFixtures, &Value::Null).unwrap() else { panic!() };
+        assert!(pr.checks.actions_only);
+        assert_eq!((pr.checks.completed, pr.checks.total, pr.checks.state), (1, 2, github::CheckState::Pending));
     }
 
     #[test]
@@ -1800,6 +1826,11 @@ mod tests {
 
     #[test]
     fn unknown_or_partial_checks_never_appear_successful() {
+        let workflows = json!({"total_count":1,"workflow_runs":[
+            {"head_sha":SHA,"status":"completed","conclusion":"failure"}
+        ]});
+        assert!(github::validate_workflow_runs(&workflows, &"a".repeat(40)).is_err());
+        assert_eq!(github::validate_workflow_runs(&workflows, SHA).unwrap().state, github::CheckState::Failure);
         for value in [
             json!({"total_count":2,"check_runs":[]}),
             json!({"total_count":1,"check_runs":[{"status":"completed"}]}),
