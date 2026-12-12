@@ -256,27 +256,41 @@ fn warning(until: u64, authenticated: bool) -> String {
 pub fn get(path: &str, accept: &str, cap: usize) -> Result<PublicHttpResponse, String> {
     // Release checks can run before a Settings installation exists.
     let token = read().unwrap_or_default();
-    // PATs can grant private access. Only public repositories belong in the embed cache.
-    if !token.is_empty() && accept == crate::web_embeds_github::ACCEPT_FULL {
-        let segments: Vec<_> = path.splitn(5, '/').collect();
-        let ["", "repos", owner, repo, ..] = segments.as_slice() else {
-            return Err("Invalid GitHub repository path.".into());
-        };
-        let root = format!("/repos/{owner}/{repo}");
-        let metadata = request(&root, accept, cap, &token)?;
-        if metadata.status != 200 {
-            return Ok(metadata);
-        }
-        let public = serde_json::from_slice::<serde_json::Value>(&metadata.body)
-            .is_ok_and(|value| value["visibility"] == "public");
-        if !public {
-            return Err("Only public GitHub repositories can be embedded.".into());
-        }
-        if path == root {
-            return Ok(metadata);
-        }
+    if token.is_empty() || accept != crate::web_embeds_github::ACCEPT_FULL {
+        return request(path, accept, cap, &token);
     }
-    request(path, accept, cap, &token)
+    get_embed(path, &token, |url, credential| {
+        request(url, accept, cap, credential)
+    })
+}
+
+fn get_embed(
+    path: &str,
+    token: &str,
+    mut fetch: impl FnMut(&str, &str) -> Result<PublicHttpResponse, String>,
+) -> Result<PublicHttpResponse, String> {
+    let segments: Vec<_> = path.splitn(5, '/').collect();
+    let ["", "repos", owner, repo, ..] = segments.as_slice() else {
+        return Err("Invalid GitHub repository path.".into());
+    };
+    let root = format!("/repos/{owner}/{repo}");
+    let metadata = fetch(&root, token)?;
+    // GitHub can hide inaccessible repositories behind a 404.
+    let denied = |status| matches!(status, 401 | 403 | 404);
+    if denied(metadata.status) {
+        return fetch(path, "");
+    }
+    if path == root || metadata.status != 200 {
+        return Ok(metadata);
+    }
+    let response = fetch(path, token)?;
+    if denied(response.status)
+        && serde_json::from_slice::<serde_json::Value>(&metadata.body)
+            .is_ok_and(|value| value["visibility"] == "public" && value["private"] != true)
+    {
+        return fetch(path, "");
+    }
+    Ok(response)
 }
 
 fn request(
@@ -295,7 +309,9 @@ fn request(
         let message =
             "GitHub rejected the saved token. Replace or clear it in Advanced Settings > API Keys.";
         quota.warning = Some(message.into());
-        return Err(message.into());
+        if accept != crate::web_embeds_github::ACCEPT_FULL {
+            return Err(message.into());
+        }
     }
     if matches!(response.status, 403 | 429) && quota.reset > now() {
         return Err(warning(quota.reset, !token.is_empty()));
@@ -328,6 +344,35 @@ fn observe(quota: &mut Quota, response: &PublicHttpResponse, authenticated: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embed_access_respects_repository_visibility() {
+        let issue = "/repos/org/project/issues/1";
+        let read_issue = |visibility: &str, status| {
+            get_embed(issue, "fixture", |path, token| {
+                let (status, body) = if token.is_empty() {
+                    (200, "anonymous".to_string())
+                } else if path == issue {
+                    (status, "authenticated".to_string())
+                } else {
+                    (
+                        200,
+                        serde_json::json!({"visibility": visibility}).to_string(),
+                    )
+                };
+                Ok(PublicHttpResponse {
+                    status,
+                    body: body.into_bytes(),
+                    headers: Default::default(),
+                    effective_url: path.into(),
+                })
+            })
+            .unwrap()
+        };
+        assert_eq!(read_issue("private", 200).body, b"authenticated");
+        assert_eq!(read_issue("private", 403).status, 403);
+        assert_eq!(read_issue("public", 404).body, b"anonymous");
+    }
     #[cfg(windows)]
     #[test]
     fn github_pat_is_protected_and_survives_settings_saves() {

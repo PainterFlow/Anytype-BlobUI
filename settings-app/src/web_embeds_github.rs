@@ -1,4 +1,4 @@
-//! GitHub issue URL matching, public metadata fetching, and validation for Web Embeds.
+//! GitHub issue URL matching, metadata fetching, and validation for Web Embeds.
 //!
 //! Every display string produced here is normalized and bounded before it reaches
 //! CSS generation. Missing or malformed required data is a hard failure so the
@@ -161,7 +161,7 @@ impl FetchFailure {
     pub fn describe(&self) -> String {
         match self {
             FetchFailure::RateLimited => "the unauthenticated metadata request was rate-limited".into(),
-            FetchFailure::NotFound => "the bookmarked content could not be found or is not public".into(),
+            FetchFailure::NotFound => "the bookmarked content could not be found or is inaccessible".into(),
             FetchFailure::Transient(reason) => reason.clone(),
         }
     }

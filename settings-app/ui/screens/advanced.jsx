@@ -117,7 +117,7 @@ ${summary}` : text;
       <SettingsGroup className="settings-list advanced-fields">
         <RevealableTextField label="Personal access token" inputAttributes={{
           id: "github-pat", type: "password", autoComplete: "new-password",
-          spellCheck: false, maxLength: 255, placeholder: "Optional, public repositories only",
+          spellCheck: false, maxLength: 255, placeholder: "Optional, required for private repositories",
         }} buttonAttributes={{
           id: "github-pat-visibility", className: "visibility-toggle",
           "aria-controls": "github-pat", "aria-pressed": "false",
