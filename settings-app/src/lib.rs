@@ -37,6 +37,7 @@ mod kanban_css;
 mod kanban_snapshot;
 mod low_level;
 mod settings_store;
+mod session_log;
 mod storage;
 mod themes;
 mod updater;
@@ -3376,6 +3377,7 @@ pub fn app_main() {
             }
         }))
         .invoke_handler(tauri::generate_handler![
+            session_log::append_settings_log,
             codex::discover_codex_spaces,
             codex::discover_anyblob_types,
             anyblob::anyblob_status,
@@ -3465,6 +3467,7 @@ pub fn app_main() {
             }
         })
         .setup(|app| {
+            app.manage(session_log::start());
             let main_window_config = app
                 .config()
                 .app
@@ -3554,7 +3557,11 @@ pub fn app_main() {
         })
         .build(tauri::generate_context!())
         .expect("error while building BlobUI Settings")
-        .run(|_, _| {});
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                session_log::finish(&app.state::<session_log::Logs>());
+            }
+        });
 }
 
 impl Default for SettingsDraft {

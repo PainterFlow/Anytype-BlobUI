@@ -366,7 +366,8 @@ fn push_log(cache: &mut Cache, level: &str, message: String) {
     use sha2::{Digest, Sha256};
     let digest = Sha256::digest(message.as_bytes());
     let id = format!(
-        "we-{at}-{}",
+        "we-{}-{at}-{}",
+        crate::session_log::started_at(),
         &digest
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -1316,9 +1317,11 @@ pub async fn web_embeds_log() -> Result<Value, String> {
         let root = crate::settings_root_for_install(&install)?;
         let cache = load_cache(&root);
         let advanced_logs = crate::settings_store::advanced_logs_enabled(&root);
+        let prefix = format!("we-{}-", crate::session_log::started_at());
         Ok(json!(cache
             .log
             .iter()
+            .filter(|row| row.id.starts_with(&prefix))
             .filter(|row| advanced_logs || !custom_warning(&row.message))
             .map(|row| json!({
                 "id": row.id,

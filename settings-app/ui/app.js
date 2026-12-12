@@ -201,7 +201,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const pageTitle = el("page-title");
   const statusMessage = el("status-message");
   const logEntries = el("log-entries");
-  const logStore = createLogStoreController();
+  const logStore = createLogStoreController({ onEntry: writeLog });
   let startupThemeDiagnosticMessages = null;
   let copyConfirmationTimer = null;
   let startupRefreshTimer = null;
@@ -454,8 +454,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   const nativeService = createNativeService({
     tauri,
     onMetadataError: (message, error, level = "error") => addLog(message, level === "warning" ? "warning" : "error", error),
-    onBookmarkLog: entry => addLog(entry.message, entry.level === "warning" ? "warning" : "info", entry,
-      Number.isFinite(entry.at) ? new Date(entry.at * 1000).toLocaleTimeString() : undefined),
+    onBookmarkLog: entry => addLog(entry.message, entry.level === "warning" ? "warning" : "info", entry),
   });
   const invoke = nativeService.invoke;
   const metadataPending = nativeService.metadataPending;
@@ -1198,10 +1197,14 @@ export function startSettingsApp({ view, createNativeService, controllers = null
     logEntries.scrollTop = logEntries.scrollHeight;
   }
 
-  function addLog(message, kind, occurrence, time) {
+  function writeLog(entry) {
+    void invoke("append_settings_log", { line: formatLog(entry) }).catch(error => console.error(error));
+  }
+
+  function addLog(message, kind, occurrence) {
     if (disposed) return;
     if (!hasSavedApiKey && isConnectionFailure(message)) return;
-    if (logStore.add(message, kind, occurrence, time)) updateLogView();
+    if (logStore.add(message, kind, occurrence)) updateLogView();
   }
 
   function reportThemeDiagnostics(diagnostics, suppressedMessages = null) {
@@ -2084,7 +2087,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   async function refreshWebEmbeds() {
     const result = await invoke("refresh_web_embeds");
     if (disposed) return;
-    if (result?.discoveryError) addLog("Web Embeds bookmark discovery failed. " + String(result.discoveryError), "warning", result);
+    if (result?.discoveryError) refreshBookmarkLog();
     if (result?.cssError) throw new Error(String(result.cssError));
   }
 
@@ -2936,6 +2939,7 @@ export function startSettingsApp({ view, createNativeService, controllers = null
   });
   listen(el("clear-logs"), "click", () => {
     logStore.clear();
+    writeLog({ message: "Logs were cleared.", level: "info", time: new Date().toLocaleTimeString() });
     if (copyConfirmationTimer !== null) window.clearTimeout(copyConfirmationTimer);
     copyConfirmationTimer = null;
     view.update({ copyLogsCopied: false });

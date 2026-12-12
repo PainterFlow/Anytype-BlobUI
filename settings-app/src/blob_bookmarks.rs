@@ -94,7 +94,7 @@ pub fn record_unlinked(state: &mut SyncState, counts: UnlinkedBookmarks, batch: 
     if state.unlinked_log.last().is_some_and(|last| last["browser"] == json!(browser) && last["anytype"] == json!(anytype)) {
         return;
     }
-    state.unlinked_log.push(json!({"id":batch,"at":now(),"browser":browser,"anytype":anytype}));
+    state.unlinked_log.push(json!({"id":batch,"atMicros":chrono::Utc::now().timestamp_micros(),"at":now(),"browser":browser,"anytype":anytype}));
     if state.unlinked_log.len() > 20 {
         state.unlinked_log.remove(0);
     }
