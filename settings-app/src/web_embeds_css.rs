@@ -633,7 +633,7 @@ impl<'a> Card<'a> {
     fn popup(&mut self, issue: &NormalizedIssue, avatars: &BTreeMap<String, String>, batch: &EmbedBatch) {
         let (light, height) = popup_svg(issue, avatars, &LIGHT, false, &batch.font_family);
         let (dark, _) = popup_svg(issue, avatars, &DARK, true, &batch.font_family);
-        self.rule(" .side.right::after", &format!("content: ''; display: block; position: absolute; top: 100%; right: -4px; box-sizing: content-box; border-top: 6px solid transparent; width: min({POPUP_WIDTH}px, 90vw); aspect-ratio: {POPUP_WIDTH} / {height}; background: {} center / contain no-repeat content-box; filter: drop-shadow(0 8px 12px rgba(0,0,0,0.28)); z-index: 40; opacity: 0; visibility: hidden; pointer-events: none;", svg_data_uri(&light)));
+        self.rule(" .side.right::after", &format!("content: ''; display: block; position: absolute; top: 0; right: -4px; box-sizing: content-box; border-top: 34px solid transparent; width: min({POPUP_WIDTH}px, 90vw); aspect-ratio: {POPUP_WIDTH} / {height}; background: {} center / contain no-repeat content-box; filter: drop-shadow(0 8px 12px rgba(0,0,0,0.28)); z-index: 40; opacity: 0; visibility: hidden; pointer-events: none;", svg_data_uri(&light)));
         self.dark(" .side.right::after", &format!("background-image: {};", svg_data_uri(&dark)));
         self.rule(" .side.right:hover::after", "opacity: 1; visibility: visible; pointer-events: auto;");
         self.rule(":has(.side.right:hover)", "z-index: 32;");
