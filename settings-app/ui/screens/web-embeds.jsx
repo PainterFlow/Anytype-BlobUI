@@ -7,6 +7,7 @@ import { SelectPicker, SelectorOptionIcon } from "../shared/select-picker.jsx";
 import { MarkdownView } from "./documentation.jsx";
 import guide from "./web-embeds-guide.md?raw";
 import { SettingsDialog } from "../shared/settings-dialog.jsx";
+import { liquidGlassControlsEnabled } from "../shared/liquid-glass-adaptive.jsx";
 import { useControllers } from "../state/controllers-context.jsx";
 
 function GearIcon() {
@@ -61,6 +62,13 @@ export function WebEmbedsGuide() {
   </>;
 }
 
+function ProviderSettings({ setOpen, ...props }) {
+  const Sheet = liquidGlassControlsEnabled() && window.__BLOBUI_LIQUID_COMPONENTS__?.GlisseSheet;
+  return Sheet
+    ? <Sheet {...props} closeButton onOpenChange={setOpen} />
+    : <SettingsDialog {...props} onClose={() => setOpen(false)} />;
+}
+
 function ProviderRow({ provider, locked, apiAvailable, onChange }) {
   const [open, setOpen] = useState(false);
   const { id, enabled, options } = provider;
@@ -84,8 +92,8 @@ function ProviderRow({ provider, locked, apiAvailable, onChange }) {
       checked={enabled && !unavailable} disabled={locked || unavailable}
       onChange={next => onChange(id, { enabled: next })} />
     {unavailable && <p className="input-hint" id="web-embeds-key-hint">Enable an Anytype API v2 key in Advanced Settings to use custom websites.</p>}
-    {hasOptions && <SettingsDialog id={`${prefix}-dialog`} title={`${title} Settings`} open={open}
-      onClose={() => setOpen(false)} className="web-embeds-provider-dialog">
+    {hasOptions && <ProviderSettings id={`${prefix}-dialog`} title={`${title} Settings`} open={open}
+      setOpen={setOpen} className="web-embeds-provider-dialog">
       {hover && <Switch id={`${prefix}-hover`} label="Display Hover pop-up" disabled={locked}
         checked={options.hoverPopup !== false} onChange={hoverPopup => update({ hoverPopup })} />}
       {video && <Switch id={`${prefix}-simplified`} label="Simplified" disabled={locked}
@@ -98,7 +106,7 @@ function ProviderRow({ provider, locked, apiAvailable, onChange }) {
         <SelectPicker label="NSFW Filter" options={filters} value={options.nsfwFilter || "dontRender"}
           disabled={locked} inactive={!open} onChange={nsfwFilter => update({ nsfwFilter })} />
       </SettingsRow>}
-    </SettingsDialog>}
+    </ProviderSettings>}
   </ListViewCustomRow>;
 }
 
