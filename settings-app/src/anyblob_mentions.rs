@@ -140,6 +140,7 @@ fn search_with(
         let space_name = text(&space, "name")?;
         let base=format!("/v2/spaces/{}",crate::api::encode_segment(sid));
         let mut type_keys=std::collections::BTreeSet::new();
+        let mut task_types=std::collections::BTreeSet::new();
         let all_types_in_space=filters.types.items.iter().any(|t|t.space_id==sid&&t.id=="*");
         if !filters.types.all && !all_types_in_space {
             for mut object_type in pages("GET",&format!("{base}/types?ids=full"),None,check,&mut request)? {
@@ -153,6 +154,10 @@ fn search_with(
                 }
                 let id=text(&object_type,"id")?;
                 if filters.types.items.iter().any(|t|t.space_id==sid&&t.id==id) {
+                    if task_type(&object_type, &key) {
+                        task_types.insert(key.clone());
+                        task_types.insert(id.to_string());
+                    }
                     type_keys.insert(key);type_keys.insert(id.to_string());
                 }
             }
@@ -165,14 +170,19 @@ fn search_with(
         for row in pages("POST", &path, Some(&body), check, &mut request)? {
             let oid = text(&row, "id")?;
             valid_id(oid)?;
-            if filters.filter_incomplete_tasks && completed(&row)? {continue;}
+            let object_type = row["type"].as_str()
+                .or_else(|| row.pointer("/type/id").and_then(Value::as_str))
+                .or_else(|| row.pointer("/type/key").and_then(Value::as_str));
             if !filters.types.all && !all_types_in_space {
-                // v2 search rows use type keys; stored filters retain full, space-scoped IDs.
-                let selected=if let Some(type_key)=row["type"].as_str() {type_keys.contains(type_key)}
-                else if let Some(id)=row.pointer("/type/id").and_then(Value::as_str) {
-                    filters.types.items.iter().any(|t| t.space_id==sid&&t.id==id)
-                } else {return Err("Anytype omitted the object type. Mention search cannot apply saved filters.".into());};
-                if !selected {continue;}
+                let key = object_type.ok_or("Anytype omitted the object type. Mention search cannot apply saved filters.")?;
+                if row["type"].is_object() && row["type"]["id"].is_string() {
+                    if !filters.types.items.iter().any(|t| t.space_id == sid && t.id == key) { continue; }
+                } else if !type_keys.contains(key) { continue; }
+            }
+            if filters.filter_incomplete_tasks {
+                let key = object_type.unwrap_or_default();
+                if (task_types.contains(key) || task_type(&row, key) || task_type(&row["type"], key))
+                    && completed(&row)? { continue; }
             }
             let title = row["name"].as_str().ok_or("Anytype omitted an object title.")?;
             let searchable=title.to_lowercase();
@@ -199,7 +209,14 @@ fn search_with(
     Ok(json!({"items":items}))
 }
 
-// The built-in Done checkbox also covers custom task types. Unset values are incomplete.
+fn task_type(value: &Value, key: &str) -> bool {
+    if let Some(layout) = value["layout"].as_str() {
+        return matches!(layout, "task" | "todo");
+    }
+    let key = value["key"].as_str().unwrap_or(key);
+    matches!(key, "task" | "todo") || key.ends_with("-task") || key.ends_with("_task")
+}
+
 // Completion is used only for filtering and never returned as suggestion metadata.
 fn completed(row: &Value) -> Result<bool,String> {
     let done=row.pointer("/properties/done").unwrap_or(&Value::Null);
@@ -317,6 +334,33 @@ mod tests {
         });
         assert_eq!(result.unwrap_err(),"filters changed");
     }
+    #[test]
+    fn incomplete_filter_keeps_selected_non_tasks() {
+        let filters = Filters::normalize(Some(&json!({
+            "spaces":{"all":true}, "filterIncompleteTasks":true,
+            "types":{"all":false,"items":[
+                {"spaceId":"s","id":"b","name":"Bookmark","space":"Space"},
+                {"spaceId":"s","id":"t","name":"Task","space":"Space"}
+            ]}
+        })));
+        let result = search_with(&filters,"",&||Ok(()),&|_|true,|_,path,_| Ok(
+            if path.contains("/types?") {
+                json!({"data":[{"id":"b","key":"bookmark"},{"id":"t","key":"task"}],"has_more":false})
+            } else if path.contains("/search?") {
+                json!({"data":[
+                    {"id":"link","type":"bookmark","name":"Bookmark","properties":{"done":true}},
+                    {"id":"closed","type":{"id":"t"},"name":"Closed","properties":{"done":true}},
+                    {"id":"open","type":"task","name":"Open","properties":{"done":false}},
+                    {"id":"note","type":"page","name":"Note"}
+                ],"has_more":false})
+            } else {
+                json!({"data":[{"id":"s","name":"Space"}],"has_more":false})
+            }
+        )).unwrap();
+        let titles: Vec<_> = result["items"].as_array().unwrap().iter().map(|item| &item["title"]).collect();
+        assert_eq!(titles, vec!["Bookmark", "Open"]);
+    }
+
     #[test]
     fn completed_tasks_are_excluded_before_the_limit_without_exposing_properties() {
         let mut filters=Filters::default();filters.filter_incomplete_tasks=true;
