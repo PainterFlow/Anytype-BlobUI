@@ -35,6 +35,8 @@ import {
   ToolbarTitle as GlisseToolbarTitle,
 } from "glisse";
 
+export { GlisseSheet };
+
 function classes(...values) {
   return values.filter(Boolean).join(" ");
 }
