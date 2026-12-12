@@ -591,6 +591,8 @@ pub enum CheckState {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CheckSummary {
+    #[serde(default)]
+    pub actions_only: bool,
     pub completed: u64,
     pub total: u64,
     pub state: CheckState,
@@ -684,15 +686,25 @@ pub fn validate_commit(value: &Value, expected: &CommitMatch, branch: Option<Str
 fn check_parts(total: u64, pending: u64, failed: u64) -> CheckSummary {
     let completed = total.saturating_sub(pending);
     let state = if total == 0 { CheckState::None } else if failed > 0 { CheckState::Failure } else if pending > 0 { CheckState::Pending } else { CheckState::Success };
-    CheckSummary { completed, total, state }
+    CheckSummary { completed, total, state, actions_only: false }
 }
 
 /// Validates the documented check-runs response. The whole first page must be
 /// complete; silently extrapolating a larger total would invent check results.
 pub fn validate_check_runs(value: &Value) -> Result<CheckSummary, String> {
+    validate_runs(value, "check_runs", None)
+}
+
+pub fn validate_workflow_runs(value: &Value, sha: &str) -> Result<CheckSummary, String> {
+    let mut summary = validate_runs(value, "workflow_runs", Some(sha))?;
+    summary.actions_only = true;
+    Ok(summary)
+}
+
+fn validate_runs(value: &Value, key: &str, head: Option<&str>) -> Result<CheckSummary, String> {
     let total = value.get("total_count").and_then(Value::as_u64)
         .ok_or_else(|| "the check-runs response has no usable total count".to_string())?;
-    let rows = value.get("check_runs").and_then(Value::as_array)
+    let rows = value.get(key).and_then(Value::as_array)
         .ok_or_else(|| "the check-runs response has no usable check list".to_string())?;
     if rows.len() as u64 != total {
         return Err("the repository has more checks than can be verified in one public response".into());
@@ -700,6 +712,11 @@ pub fn validate_check_runs(value: &Value) -> Result<CheckSummary, String> {
     let mut pending = 0u64;
     let mut failed = 0u64;
     for row in rows {
+        if let Some(sha) = head {
+            if row["head_sha"].as_str().is_none_or(|s| !s.eq_ignore_ascii_case(sha)) {
+                return Err("workflow run belongs to a different commit".into());
+            }
+        }
         let status = row.get("status").and_then(Value::as_str)
             .ok_or_else(|| "a check run has no usable status".to_string())?;
         if status != "completed" {
@@ -749,7 +766,7 @@ pub fn combine_checks(check_runs: CheckSummary, statuses: CheckSummary) -> Check
         else if matches!(check_runs.state, CheckState::Failure) || matches!(statuses.state, CheckState::Failure) { CheckState::Failure }
         else if completed < total { CheckState::Pending }
         else { CheckState::Success };
-    CheckSummary { completed, total, state }
+    CheckSummary { completed, total, state, actions_only: false }
 }
 
 fn normalize_pull_body(value: &Value) -> Result<String, String> {
@@ -897,6 +914,10 @@ pub fn pull_api_path(owner: &str, repo: &str, number: u64) -> String {
 
 pub fn check_runs_api_path(owner: &str, repo: &str, sha: &str) -> String {
     format!("/repos/{owner}/{repo}/commits/{sha}/check-runs?per_page=100")
+}
+
+pub fn workflow_runs_api_path(owner: &str, repo: &str, sha: &str) -> String {
+    format!("/repos/{owner}/{repo}/actions/runs?head_sha={sha}&per_page=100&exclude_pull_requests=true")
 }
 
 pub fn commit_status_api_path(owner: &str, repo: &str, sha: &str) -> String {

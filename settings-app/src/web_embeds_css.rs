@@ -702,12 +702,15 @@ fn render_pull(entry: &PullEmbedEntry, batch: &EmbedBatch) -> Result<String, Str
     card.author(&format!("{} • {} • {}", pull.author, pull.created_display, pull.state), None);
     card.title(&format!("{} • #{}", pull.title, pull.number), Some(pull_visual(pull)));
     card.body(&pull.body);
+    let label = if pull.checks.actions_only { "Actions" } else { "Checks" };
+    let count = format!("{label} {}/{}", pull.checks.completed, pull.checks.total);
     let check_item = match pull.checks.state {
         CheckState::Unavailable => StripItem { icon: None, text: "Checks unavailable".into(), tone: StripTone::Muted },
+        CheckState::None if pull.checks.actions_only => StripItem { icon: None, text: "No Actions runs".into(), tone: StripTone::Muted },
         CheckState::None => StripItem { icon: Some(PENDING_ICON), text: "No checks".into(), tone: StripTone::Muted },
-        CheckState::Success => StripItem { icon: Some(CHECK_ICON), text: format!("Checks {}/{}", pull.checks.completed, pull.checks.total), tone: StripTone::Green },
-        CheckState::Pending => StripItem { icon: Some(PENDING_ICON), text: format!("Checks {}/{}", pull.checks.completed, pull.checks.total), tone: StripTone::Yellow },
-        CheckState::Failure => StripItem { icon: Some(CROSS_ICON), text: format!("Checks {}/{}", pull.checks.completed, pull.checks.total), tone: StripTone::Red },
+        CheckState::Success => StripItem { icon: Some(CHECK_ICON), text: count, tone: StripTone::Green },
+        CheckState::Pending => StripItem { icon: Some(PENDING_ICON), text: count, tone: StripTone::Yellow },
+        CheckState::Failure => StripItem { icon: Some(CROSS_ICON), text: count, tone: StripTone::Red },
     };
     card.stats(&[
         check_item,
