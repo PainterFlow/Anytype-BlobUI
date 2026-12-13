@@ -140,7 +140,7 @@ fn print_help() {
            object-mention --filter-done <bool> Filter completed task mentions\n\
            --toggle-anyblob <bool>          Enable or disable Anyblob\n\
            --toggle-agents-guide <bool>     Enable or disable the AGENTS.md page setting\n\
-           import <path.zip> | export <path.zip>  Import or export settings\n\
+           import <path.zip> | export <path.zip>  Import settings or export without API credentials\n\
            mcp                               Start the stdio MCP server\n\
          Permission values are read, read-write, or create-delete. Approval values are always, never, or auto.\n\
          Headless settings live in {}",
@@ -1326,76 +1326,47 @@ fn anytype_api_reachable(endpoint: SocketAddr) -> bool {
     TcpStream::connect_timeout(&endpoint, Duration::from_millis(200)).is_ok()
 }
 
+// Keep exports limited to the public files the settings loader needs.
+// In particular, never traverse DO-NOT-SHARE or include bridge credentials.
+const PORTABLE_SETTINGS: &[&str] = &[
+    "blob.meta.json",
+    "data.json",
+    "basic-settings.json",
+    "advanced-settings.json",
+    "calendar-events.json",
+    "kanban-calc.json",
+    "keybinds.json",
+    "anyblob/settings.json",
+    "anyblob/permissions.json",
+];
+
 fn export_archive(destination: &Path) -> Result<(), String> {
     ensure_zip_extension(destination)?;
     let root = ensure_settings()?;
-    let settings = root.join("Settings");
-    crate::reject_reparse_component(&settings)?;
-    let mut files = Vec::new();
-    let mut total = 0usize;
-    collect_archive_files(&settings, &settings, &mut files, &mut total)?;
-    if files.iter().all(|(name, _)| name != "blob.meta.json") {
-        return Err("Headless Settings metadata is missing. Run a BlobUI Headless command and retry export.".into());
-    }
-    for (name, bytes) in &mut files {
-        if name == "blob.meta.json" {
-            let mut metadata: Value = serde_json::from_slice(bytes)
-                .map_err(|_| "Headless Settings metadata is invalid.")?;
-            mark_headless_metadata(&mut metadata)?;
-            *bytes = serde_json::to_vec_pretty(&metadata)
-                .map_err(|_| "Could not encode Settings metadata.")?;
-        }
-    }
-    let bytes = make_zip(&files)?;
+    let bytes = settings_archive(&root.join("Settings"))?;
     crate::storage::write_atomic_private(destination, &bytes)?;
     println!(
-        "Exported BlobUI Headless settings to {}.",
+        "Exported BlobUI Headless settings to {}. API credentials and connection settings were excluded.",
         destination.display()
     );
     Ok(())
 }
 
-fn collect_archive_files(
-    root: &Path,
-    directory: &Path,
-    files: &mut Vec<(String, Vec<u8>)>,
-    total: &mut usize,
-) -> Result<(), String> {
-    for entry in
-        fs::read_dir(directory).map_err(|_| format!("Could not read {}.", directory.display()))?
-    {
-        let path = entry
-            .map_err(|_| "Could not read a Settings entry.")?
-            .path();
+fn settings_archive(settings: &Path) -> Result<Vec<u8>, String> {
+    let mut files = Vec::new();
+    let mut total = 0usize;
+    for &name in PORTABLE_SETTINGS {
+        let path = settings.join(name);
+        crate::reject_reparse_component(&path)?;
         let metadata =
             fs::symlink_metadata(&path).map_err(|_| "Could not inspect a Settings entry.")?;
-        if metadata.file_type().is_symlink() || crate::is_windows_reparse_point(&metadata) {
-            return Err(format!(
-                "Settings archive refused a link at {}.",
-                path.display()
-            ));
-        }
-        if metadata.is_dir() {
-            collect_archive_files(root, &path, files, total)?;
-            continue;
-        }
         if !metadata.is_file() || metadata.len() > MAX_ARCHIVE_FILE_BYTES as u64 {
             return Err(format!(
                 "Settings archive refused an unsupported file at {}.",
                 path.display()
             ));
         }
-        let name = path
-            .strip_prefix(root)
-            .map_err(|_| "A Settings file escaped the export folder.")?
-            .components()
-            .map(|component| component.as_os_str().to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-            .join("/");
-        if !archive_path_is_safe(&name, false) {
-            return Err("Settings contains an unsupported archive path.".into());
-        }
-        archive_size_sum(*total, metadata.len() as usize)
+        archive_size_sum(total, metadata.len() as usize)
             .map_err(|_| "Settings contains more data than the supported archive limit.")?;
         let mut contents = Vec::with_capacity(metadata.len() as usize);
         fs::File::open(&path)
@@ -1409,14 +1380,26 @@ fn collect_archive_files(
                 path.display()
             ));
         }
-        *total = archive_size_sum(*total, contents.len())
-            .map_err(|_| "Settings contains more data than the supported archive limit.")?;
-        files.push((name, contents));
-        if files.len() > MAX_ARCHIVE_ENTRIES {
-            return Err("Settings contains too many files to export.".into());
+        if matches!(name, "blob.meta.json" | "data.json") {
+            let mut document: Value = serde_json::from_slice(&contents)
+                .map_err(|_| format!("Invalid Settings file: {name}."))?;
+            if name == "blob.meta.json" {
+                mark_headless_metadata(&mut document)?;
+            } else {
+                // The loader would otherwise require the omitted connection.json.
+                let private = document
+                    .get_mut("privateFields")
+                    .and_then(Value::as_object_mut)
+                    .ok_or("Settings private field metadata is invalid.")?;
+                private.insert("apiConnectionPresent".into(), json!(false));
+            }
+            contents = serde_json::to_vec_pretty(&document)
+                .map_err(|_| format!("Could not encode {name}."))?;
         }
+        total = archive_size_sum(total, contents.len())?;
+        files.push((name.to_owned(), contents));
     }
-    Ok(())
+    make_zip(&files)
 }
 
 fn import_archive(source: &Path) -> Result<(), String> {
@@ -1479,16 +1462,7 @@ fn import_archive(source: &Path) -> Result<(), String> {
     let result = (|| {
         let staged_settings = stage_root.join("Settings");
         fs::create_dir(&staged_settings).map_err(|_| "Could not create staged Settings.")?;
-        let allowed = [
-            "blob.meta.json",
-            "data.json",
-            "basic-settings.json",
-            "advanced-settings.json",
-            "calendar-events.json",
-            "kanban-calc.json",
-            "keybinds.json",
-            "anyblob/settings.json",
-            "anyblob/permissions.json",
+        let legacy_private_files = [
             "DO-NOT-SHARE/connection.json",
             "DO-NOT-SHARE/anytype-api-key.dpapi",
         ];
@@ -1496,7 +1470,7 @@ fn import_archive(source: &Path) -> Result<(), String> {
             let Some(relative) = entry.name.strip_prefix(prefix) else {
                 continue;
             };
-            if !archive_path_is_safe(relative, false) || !allowed.contains(&relative) {
+            if !PORTABLE_SETTINGS.contains(&relative) && !legacy_private_files.contains(&relative) {
                 continue;
             }
             let credential = relative == "DO-NOT-SHARE/anytype-api-key.dpapi";
@@ -1546,7 +1520,20 @@ fn import_archive(source: &Path) -> Result<(), String> {
             && staged_settings
                 .join("DO-NOT-SHARE/anytype-api-key.dpapi")
                 .is_file();
-        let api_connection = if cli_archive {
+        let api_connection = if cli_archive && !has_credential && data.get("apiConnection").is_none() {
+            // A settings-only import must not log out the destination or redirect its key.
+            let local = crate::load_settings_data(&root)?;
+            let credential = crate::api_credential_path(&root)?;
+            if let Some(key) = read_api_key_snapshot(&credential)? {
+                let private = staged_settings.join("DO-NOT-SHARE");
+                fs::create_dir_all(&private)
+                    .map_err(|_| "Could not prepare the local credential folder.")?;
+                crate::storage::write_atomic_private(&private.join("anytype-api-key.dpapi"), &key)?;
+            }
+            local.get("apiConnection").cloned().unwrap_or_else(|| {
+                json!({"enabled":false,"ip":"127.0.0.1","port":ANYTYPE_API_PORT})
+            })
+        } else if cli_archive {
             imported_api_connection(&data, has_credential)?
         } else {
             json!({"enabled":false,"ip":"127.0.0.1","port":ANYTYPE_API_PORT})
@@ -2175,6 +2162,47 @@ mod tests {
         let listed = mark_space_selection(spaces, &selected, &permissions).unwrap();
         assert_eq!(listed[0]["selected"], false);
         assert_eq!(listed[1]["selected"], true);
+    }
+
+    #[test]
+    fn headless_export_is_loadable_without_private_files() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../.test-run")
+            .join(format!("headless-export-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let source = root.join("source");
+        let target = root.join("target");
+        fs::create_dir(&source).unwrap();
+        let settings = source.join("Settings");
+        let data = json!({
+            "apiConnection": {"enabled": true, "ip": "192.168.1.4", "port": 31012},
+            "settings": {"codexIntegration": {"enabled": true}}
+        });
+        crate::settings_store::save(&source, &data).unwrap();
+        for path in [
+            "DO-NOT-SHARE/anytype-api-key.dpapi",
+            "DO-NOT-SHARE/github-pat.dpapi",
+            "anyblob/bridge.json",
+        ] {
+            fs::write(settings.join(path), b"private-test-value").unwrap();
+        }
+
+        let archive = settings_archive(&settings).unwrap();
+        for entry in read_zip(&archive).unwrap() {
+            assert!(!entry.name.starts_with("DO-NOT-SHARE/"));
+            assert_ne!(entry.name, "anyblob/bridge.json");
+            let path = target.join("Settings").join(entry.name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, entry.bytes).unwrap();
+        }
+        let restored = crate::settings_store::load(&target).unwrap();
+        assert!(restored.get("apiConnection").is_none());
+        assert_eq!(restored["settings"]["codexIntegration"]["enabled"], true);
+        assert_eq!(
+            fs::read(settings.join("DO-NOT-SHARE/anytype-api-key.dpapi")).unwrap(),
+            b"private-test-value"
+        );
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
