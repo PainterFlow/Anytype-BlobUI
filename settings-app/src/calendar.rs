@@ -88,7 +88,7 @@ pub(crate) fn calendar_views(client: Option<&Client>, space: &str, space_name: &
             if view["type"] != "calendar" && view["layout"] != "calendar" { continue; }
             let Some(view_id) = view["id"].as_str() else { continue; };
             let mut output = json!({"target": {"spaceId":space,"objectId":object_id,"blockId":block_id,"viewId":view_id},
-                "name":name(view),"space":space_name,"source":name(document),"kind":"Calendar"});
+                "name":name(view),"space":space_name,"source":crate::kanban_api::object_display_name(document).unwrap_or("Untitled"),"kind":"Calendar"});
             if let Some(client) = client {
                 if let Some(icon) = crate::codex::icon_value(client, space, &document["icon"]) { output["icon"] = icon; }
             }
@@ -150,7 +150,7 @@ pub fn discover(client: &Client) -> Result<Value, String> {
         let rows = client.pages("POST", &format!("/v2/spaces/{}/search?ids=full", enc(&sid)), Some(&json!({})))?;
         for (row, result) in parallel_metadata(&rows, |row| -> Result<_, String> {
             let id = required(row, "id")?;
-            Ok(client.calendar_document(&format!("/v2/spaces/{}/objects/{}?ids=full&include=blocks", enc(&sid), enc(&id))))
+            Ok(client.calendar_document(&format!("/v2/spaces/{}/objects/{}?ids=full", enc(&sid), enc(&id))))
         }) {
             match result? {
                 Ok(mut document) => {

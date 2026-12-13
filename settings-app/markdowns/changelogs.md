@@ -11,7 +11,7 @@ I will keep maintaining BlobUI, patching bugs, updating it to new versions and p
 - Websites can also provide their own embeds.
 - In order to bypass GitHubs 60 unverified requests per hour and be able to check privat repos, you can add a GitHub PAT token in the API settings.
 
-## Anyblob (v1.4.4)
+## Anyblob (v1.4.6)
 
 - Only bugfixes.
 

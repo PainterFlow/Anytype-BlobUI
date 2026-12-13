@@ -372,7 +372,7 @@ pub(crate) fn execute_at(
             for id in &ids {
                 authorize(id)?;
                 let doc = client.calendar_document(&format!(
-                    "/v2/spaces/{}/objects/{}?ids=full&include=blocks",
+                    "/v2/spaces/{}/objects/{}?ids=full",
                     enc(space),
                     enc(id)
                 ))?;
@@ -395,7 +395,9 @@ pub(crate) fn execute_at(
                         views.extend(crate::calendar::calendar_views(None, space, space, &doc));
                     }
                 }
-                targets.push(json!({"type_key":key,"name":doc["name"],"properties":properties,"default_requires_space_read_write":true}));
+                let name = crate::kanban_api::object_display_name(&doc)
+                    .or_else(|| crate::kanban_api::object_display_name(&row));
+                targets.push(json!({"type_key":key,"name":name,"properties":properties,"default_requires_space_read_write":true}));
             }
             json!({"types":targets,"views":views,"warnings":client.take_info()})
         } else {
@@ -911,7 +913,7 @@ mod tests {
                         )
                         }
                     } else if path.contains("/types/task") {
-                        json!({"id":"type-task","name":"Task","kind":"object_type","internal_key":"task","type_settings":{"api_key":"task","property_definitions":[{"property":"status"},{"property":"done"}]},"blocks":[{"id":"board","properties":[{"property":"estimate","format":"number"},{"property":"status","format":"select"}],"views":view_list(&view)}]})
+                        json!({"id":"type-task","properties":{"name":"Task"},"kind":"object_type","internal_key":"task","type_settings":{"api_key":"task","property_definitions":[{"property":"status"},{"property":"done"}]},"blocks":[{"id":"board","properties":[{"property":"estimate","format":"number"},{"property":"status","format":"select"}],"views":view_list(&view)}]})
                     } else if path.contains("/types?") {
                         page(json!([{"id":"type-task","key":"task","name":"Task"}]))
                     } else if path.contains("/views") {
@@ -1392,6 +1394,8 @@ mod tests {
             )
             .unwrap();
         assert_eq!(calendar["types"][0]["type_key"], "task");
+        assert_eq!(calendar["types"][0]["name"], "Task");
+        assert_eq!(calendar["views"][0]["source"], "Studio Launch");
         assert_eq!(calendar["views"].as_array().unwrap().len(), 1);
         assert_eq!(before, f.files());
     }
