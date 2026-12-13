@@ -10,6 +10,13 @@ if (($#)); then
     exit 2
 fi
 
+for tool in node zip; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        printf 'Cannot package Anyblob. Install Node.js and zip, then retry. Missing command: %s\n' "$tool" >&2
+        exit 127
+    fi
+done
+
 plugin="$workspaceRoot/codex-plugin/src"
 archive="$workspaceRoot/codex-plugin/dist/anyblob.zip"
 assert_workspace_build_path "$archive" >/dev/null

@@ -45,6 +45,7 @@ pub fn set_developer_mode(enabled: bool) {
     DEVELOPER_MODE.store(enabled, Ordering::Release);
 }
 
+#[cfg(any(windows, target_os = "macos"))]
 fn developer_mode_active() -> bool {
     DEVELOPER_MODE.load(Ordering::Acquire)
 }

@@ -1020,7 +1020,7 @@ fn is_boolean_format(format: &str) -> bool {
     matches!(format, "checkbox" | "boolean")
 }
 
-fn object_display_name(value: &Value) -> Option<&str> {
+pub(crate) fn object_display_name(value: &Value) -> Option<&str> {
     value
         .pointer("/properties/name")
         .and_then(Value::as_str)

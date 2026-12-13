@@ -999,7 +999,7 @@ async fn create_blob_backup(destination_directory: String) -> Result<String, Str
         let settings_root = settings_root_for_install(&install)?;
         kanban::prepare_backup(&install)?;
         backup::create_backup(&settings_root, Path::new(&destination_directory))
-            .map(|path| path.to_string_lossy().into_owned())
+            .map(|path| backup::backup_path_for_display(&path))
     })
     .await
     .map_err(|_| "The BlobUI backup task stopped unexpectedly.".to_string())?

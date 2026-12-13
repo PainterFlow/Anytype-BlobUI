@@ -9,6 +9,46 @@ const DATA_FILE: &str = "data.json";
 const SETTINGS_DIR: &str = "Settings";
 const MAX_SETTINGS_BYTES: u64 = 64 * 1024 * 1024;
 
+pub(crate) fn backup_path_for_display(path: &Path) -> String {
+    let display = path.to_string_lossy();
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+
+        // Canonical Windows paths can be verbatim. Keep those paths for I/O
+        // and translate only the drive-letter and share forms in the UI.
+        match path.components().next() {
+            Some(Component::Prefix(prefix)) => match prefix.kind() {
+                Prefix::VerbatimDisk(_) => {
+                    return display.strip_prefix(r"\\?\").unwrap_or(&display).to_owned();
+                }
+                Prefix::VerbatimUNC(..) => {
+                    if let Some(share) = display.strip_prefix(r"\\?\UNC\") {
+                        return format!(r"\\{share}");
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    display.into_owned()
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn export_display_uses_standard_windows_paths() {
+    for (input, expected) in [
+        (r"\\?\C:\Backups\BlobUI backup", r"C:\Backups\BlobUI backup"),
+        (r"\\?\UNC\server\share\BlobUI backup", r"\\server\share\BlobUI backup"),
+        (r"C:\Backups\BlobUI backup", r"C:\Backups\BlobUI backup"),
+        (r"\\server\share", r"\\server\share"),
+        (r"\\?\Volume{abc}\BlobUI backup", r"\\?\Volume{abc}\BlobUI backup"),
+    ] {
+        assert_eq!(backup_path_for_display(Path::new(input)), expected);
+    }
+}
+
 pub fn metadata_bytes() -> Result<Vec<u8>, String> {
     crate::storage::blob_metadata_bytes()
 }
