@@ -300,8 +300,17 @@ fn codex_test_content_live() -> Result<(), String> {
             runner.track(&file, "object")?;
             runner.patch(
                 &object,
-                json!([{"op":"insert_blocks","blocks":[{"type":"file","file":file}]}]),
+                json!([{"op":"insert_blocks","blocks":[{"type":"file","object_id":file}]}]),
             )?;
+            let document = runner.call("read_document", json!({"object_id":object}))?;
+            let attached = document["blocks"].as_array().is_some_and(|blocks| {
+                blocks.iter().any(|block| {
+                    block["type"] == "file" && block["object_id"] == file
+                })
+            });
+            if !attached {
+                return Err(format!("The saved document is missing uploaded file {file}."));
+            }
         }
         Ok(())
     })();
@@ -311,5 +320,8 @@ fn codex_test_content_live() -> Result<(), String> {
         runner.ledger["upload_attempts"],
         cleanup.is_ok()
     );
-    result.and(cleanup)
+    match (result, cleanup) {
+        (Err(test), Err(cleanup)) => Err(format!("{test}\n{cleanup}")),
+        (test, cleanup) => test.and(cleanup),
+    }
 }
