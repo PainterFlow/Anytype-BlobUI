@@ -300,7 +300,8 @@ jobs:
   publish-firefox-store:
     name: Submit Blob-Pages to Firefox Add-ons
     needs: [build, publish-github]
-    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.build.outputs.channel == 'main' && vars.BLOB_PAGES_FIREFOX_PUBLISH == 'true'
+    # Mozilla already published the Blob-Pages version bundled with v1.7.0.
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name != 'v1.7.0' && needs.build.outputs.channel == 'main' && vars.BLOB_PAGES_FIREFOX_PUBLISH == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/firefox-store-publish.yml
