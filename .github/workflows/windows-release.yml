@@ -204,12 +204,15 @@ jobs:
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "The Blob-Pages build did not create $path." }
             $extensionArchive = [IO.Compression.ZipFile]::OpenRead($path)
             try {
-              foreach ($entryName in @('manifest.json', 'background.js', 'content.js', 'content.css', 'icons/icon.png', 'blob-pages-install-metadata.json')) {
+              $manifest = Read-ZipJsonEntry -Archive $extensionArchive -EntryName 'manifest.json' -ArchivePath $path
+              $icons = @($manifest.icons.PSObject.Properties | ForEach-Object { [string]$_.Value })
+              if (!$manifest.icons -or !$icons.Count) { throw "The $target Blob-Pages manifest does not declare any icons." }
+              $required = @('manifest.json', 'background.js', 'content.js', 'content.css', 'blob-pages-install-metadata.json') + $icons
+              foreach ($entryName in $required) {
                 if (@($extensionArchive.Entries | Where-Object { $_.FullName -ceq $entryName }).Count -ne 1) {
                   throw "The $target Blob-Pages ZIP is missing $entryName."
                 }
               }
-              $manifest = Read-ZipJsonEntry -Archive $extensionArchive -EntryName 'manifest.json' -ArchivePath $path
               $installMetadata = Read-ZipJsonEntry -Archive $extensionArchive -EntryName 'blob-pages-install-metadata.json' -ArchivePath $path
             } finally { $extensionArchive.Dispose() }
             if ($manifest.manifest_version -ne 3) { throw "The $target Blob-Pages manifest must use Manifest V3." }
