@@ -204,12 +204,15 @@ jobs:
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "The Blob-Pages build did not create $path." }
             $extensionArchive = [IO.Compression.ZipFile]::OpenRead($path)
             try {
-              foreach ($entryName in @('manifest.json', 'background.js', 'content.js', 'content.css', 'icons/icon.png', 'blob-pages-install-metadata.json')) {
+              $manifest = Read-ZipJsonEntry -Archive $extensionArchive -EntryName 'manifest.json' -ArchivePath $path
+              $icons = @($manifest.icons.PSObject.Properties | ForEach-Object { [string]$_.Value })
+              if (!$manifest.icons -or !$icons.Count) { throw "The $target Blob-Pages manifest does not declare any icons." }
+              $required = @('manifest.json', 'background.js', 'content.js', 'content.css', 'blob-pages-install-metadata.json') + $icons
+              foreach ($entryName in $required) {
                 if (@($extensionArchive.Entries | Where-Object { $_.FullName -ceq $entryName }).Count -ne 1) {
                   throw "The $target Blob-Pages ZIP is missing $entryName."
                 }
               }
-              $manifest = Read-ZipJsonEntry -Archive $extensionArchive -EntryName 'manifest.json' -ArchivePath $path
               $installMetadata = Read-ZipJsonEntry -Archive $extensionArchive -EntryName 'blob-pages-install-metadata.json' -ArchivePath $path
             } finally { $extensionArchive.Dispose() }
             if ($manifest.manifest_version -ne 3) { throw "The $target Blob-Pages manifest must use Manifest V3." }
@@ -300,7 +303,8 @@ jobs:
   publish-firefox-store:
     name: Submit Blob-Pages to Firefox Add-ons
     needs: [build, publish-github]
-    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.build.outputs.channel == 'main' && vars.BLOB_PAGES_FIREFOX_PUBLISH == 'true'
+    # Mozilla already published the Blob-Pages version bundled with v1.7.0.
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name != 'v1.7.0' && needs.build.outputs.channel == 'main' && vars.BLOB_PAGES_FIREFOX_PUBLISH == 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/firefox-store-publish.yml
