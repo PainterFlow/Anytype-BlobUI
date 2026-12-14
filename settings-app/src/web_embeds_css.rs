@@ -158,6 +158,7 @@ pub struct SocialEmbedEntry {
 pub struct CustomEmbedEntry {
     pub urls: Vec<String>,
     pub embed: NormalizedCustomEmbed,
+    pub favicon: Option<String>,
     pub author_avatar: Option<String>,
     pub attachments: BTreeMap<String, String>,
 }
@@ -462,7 +463,6 @@ const COMMENT_ICON: &str = "M2 2.75A1.75 1.75 0 0 1 3.75 1h8.5A1.75 1.75 0 0 1 1
 const REPOST_ICON: &str = "M0 6 3.5 2.5 7 6H4.4v4a1 1 0 0 0 1 1H9v1.8H5.4A2.8 2.8 0 0 1 2.6 10V6ZM16 10l-3.5 3.5L9 10h2.6V6a1 1 0 0 0-1-1H7V3.2h3.6A2.8 2.8 0 0 1 13.4 6v4Z";
 const VIDEO_ICON: &str = "M2.75 2h7.5A2.75 2.75 0 0 1 13 4.75v1.18l2.15-1.43a.5.5 0 0 1 .77.42v6.16a.5.5 0 0 1-.77.42L13 10.07v1.18A2.75 2.75 0 0 1 10.25 14h-7.5A2.75 2.75 0 0 1 0 11.25v-6.5A2.75 2.75 0 0 1 2.75 2Z";
 const YOUTUBE_LOGO: &str = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 20'><path fill='#ff0033' d='M27.4 3.1A3.5 3.5 0 0 0 25 .6C22.8 0 14 0 14 0S5.2 0 3 .6A3.5 3.5 0 0 0 .6 3.1C0 5.3 0 10 0 10s0 4.7.6 6.9A3.5 3.5 0 0 0 3 19.4c2.2.6 11 .6 11 .6s8.8 0 11-.6a3.5 3.5 0 0 0 2.4-2.5C28 14.7 28 10 28 10s0-4.7-.6-6.9Z'/><path fill='white' d='M11.2 5.7v8.6l7.4-4.3Z'/></svg>";
-const GLOBE_ICON: &str = "M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0Zm5.94 6H11.8a12.7 12.7 0 0 1 0 4h2.14a6.51 6.51 0 0 0 0-4ZM8 1.58A6.3 6.3 0 0 0 5.76 6h4.48A6.3 6.3 0 0 0 8 1.58Zm-2.24 8.42A6.3 6.3 0 0 0 8 14.42a6.3 6.3 0 0 0 2.24-4.42Zm-3.7 0h-2A6.5 6.5 0 0 0 4.7 13.1 13.87 13.87 0 0 1 4.2 10Zm2.14 0h7.6a11.2 11.2 0 0 0 0-4H4.2a11.2 11.2 0 0 0 0 4Zm-2.14-4h-2a6.51 6.51 0 0 0 0 4h2.14a12.7 12.7 0 0 1 0-4Zm2.64-3.1A6.5 6.5 0 0 0 2.06 6h2.14a13.87 13.87 0 0 1 1.5-3.1Z";
 
 #[derive(Clone, Copy)]
 enum StripTone { Secondary, Green, Red, Yellow, Muted }
@@ -856,7 +856,10 @@ fn render_custom(entry: &CustomEmbedEntry) -> Result<String, String> {
     let byline = [embed.author.as_str(), embed.published_display.as_str()].into_iter()
         .filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" • ");
     card.author(&byline, avatar);
-    card.title(&embed.title, Some((GLOBE_ICON, "#59636e", "#9198a1")));
+    card.title(&embed.title, None);
+    if let Some(icon) = entry.favicon.as_deref().filter(|uri| valid_embed_image_data(uri)) {
+        card.rule(" .name::before", &format!("content: ''; flex: 0 0 17px; width: 17px; height: 17px; background: url({}) center / contain no-repeat;", quote(icon)));
+    }
     card.body(&embed.description);
     if !valid_attachments.is_empty() {
         let collage = svg_data_uri(&collage_svg(&valid_attachments, false));

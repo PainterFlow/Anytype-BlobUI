@@ -25,6 +25,8 @@ pub struct CustomMatch {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct NormalizedCustomEmbed {
     pub final_url: String,
+    #[serde(default)]
+    pub favicon_url: Option<String>,
     pub site_name: String,
     pub title: String,
     pub description: String,
@@ -116,7 +118,7 @@ pub fn validate_custom_html(
         return Err("the custom website response exceeds the metadata payload limit".into());
     }
     let final_parsed = validate_public_url(final_url)?;
-    let script = metadata_script(html)?;
+    let (script, icons) = metadata_script(html)?;
     let value: Value = serde_json::from_str(&script)
         .map_err(|_| "the BlobUI embed metadata is not valid JSON".to_string())?;
     if value.get("version").and_then(Value::as_u64) != Some(1) {
@@ -184,6 +186,11 @@ pub fn validate_custom_html(
     attachments.truncate(attachment_limit.min(MAX_ATTACHMENTS));
     Ok(NormalizedCustomEmbed {
         final_url: final_parsed.as_str().to_string(),
+        favicon_url: icons.iter().filter_map(|href| same_origin_url(&final_parsed, href, "favicon").ok())
+            .find(|url| {
+                let path = url.split(['?', '#']).next().unwrap_or_default().to_ascii_lowercase();
+                !path.ends_with(".svg") && !path.ends_with(".ico")
+            }),
         site_name,
         title,
         description,

@@ -8,6 +8,7 @@ use std::cell::{Cell, RefCell};
 #[derive(Default)]
 struct MetadataSink {
     script: RefCell<Option<String>>,
+    icons: RefCell<Vec<String>>,
     reading: Cell<bool>,
     invalid: Cell<bool>,
     template_depth: Cell<usize>,
@@ -19,13 +20,24 @@ impl TokenSink for MetadataSink {
     fn process_token(&self, token: Token, _: u64) -> TokenSinkResult<()> {
         match token {
             TagToken(tag) if tag.kind == StartTag => match tag.name.as_ref() {
-                "script" => {
+                "script" | "link" => {
                     let attr = |name: &str| {
                         tag.attrs
                             .iter()
                             .find(|a| a.name.local.as_ref() == name)
                             .map(|a| a.value.as_ref())
                     };
+                    if tag.name.as_ref() == "link" {
+                        if self.template_depth.get() == 0 && !tag.had_duplicate_attributes
+                            && attr("rel").unwrap_or_default().split_ascii_whitespace()
+                                .any(|token| token.eq_ignore_ascii_case("icon"))
+                        {
+                            if let Some(href) = attr("href") {
+                                self.icons.borrow_mut().push(href.to_owned());
+                            }
+                        }
+                        return TokenSinkResult::Continue;
+                    }
                     if self.template_depth.get() == 0 && attr("data-blobui-embed").is_some() {
                         let mime = attr("type").unwrap_or_default().trim().to_ascii_lowercase();
                         if !matches!(
@@ -69,7 +81,7 @@ impl TokenSink for MetadataSink {
     }
 }
 
-pub fn metadata_script(html: &str) -> Result<String, String> {
+pub fn metadata_script(html: &str) -> Result<(String, Vec<String>), String> {
     let input = BufferQueue::default();
     input.push_back(html.into());
     let tokenizer = Tokenizer::new(MetadataSink::default(), Default::default());
@@ -78,11 +90,12 @@ pub fn metadata_script(html: &str) -> Result<String, String> {
     if tokenizer.sink.invalid.get() || tokenizer.sink.reading.get() {
         return Err("expected one complete, inline BlobUI JSON metadata script".into());
     }
-    tokenizer
+    let script = tokenizer
         .sink
         .script
         .into_inner()
-        .ok_or_else(|| "the page has no BlobUI metadata script".into())
+        .ok_or_else(|| "the page has no BlobUI metadata script".to_string())?;
+    Ok((script, tokenizer.sink.icons.into_inner()))
 }
 
 pub fn decode_entities(value: &str) -> String {
@@ -146,7 +159,7 @@ mod tests {
     fn accepts_only_explicit_inline_metadata() {
         let script =
             r#"<SCRIPT type="application/json" data-blobui-embed>{"title":"A > B"}</SCRIPT>"#;
-        assert_eq!(metadata_script(script).unwrap(), r#"{"title":"A > B"}"#);
+        assert_eq!(metadata_script(script).unwrap().0, r#"{"title":"A > B"}"#);
         for page in [
             format!("<!--{script}-->"),
             format!("<template>{script}</template>"),

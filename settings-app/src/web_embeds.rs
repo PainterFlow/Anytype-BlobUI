@@ -1011,7 +1011,18 @@ fn refresh_groups(
         .flat_map(EmbedPayload::images)
         .map(String::from)
         .collect();
-    cache.avatars.retain(|url, _| wanted.contains(url));
+    // Optional icons must never displace required images in the refresh queue.
+    let mut icons = std::collections::BTreeSet::new();
+    for entry in cache.entries.values() {
+        if let Some(EmbedPayload::Custom(embed)) = &entry.payload {
+            if let Some(url) = &embed.favicon_url {
+                if !wanted.contains(url) {
+                    icons.insert(url.clone());
+                }
+            }
+        }
+    }
+    cache.avatars.retain(|url, _| wanted.contains(url) || icons.contains(url));
     let mut bytes = cache
         .avatars
         .values()
@@ -1020,7 +1031,7 @@ fn refresh_groups(
         .sum::<usize>();
     // Reserve time for images even when metadata discovery exhausted its budget.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    for url in wanted {
+    for url in wanted.into_iter().chain(icons.iter().cloned()) {
         if std::time::Instant::now() >= deadline {
             push_log(
                 cache,
@@ -1073,7 +1084,9 @@ fn refresh_groups(
             Err(reason) => {
                 let custom = !built_in_images.contains(&url);
                 if !custom || advanced_logs {
-                    let message = if custom {
+                    let message = if icons.contains(&url) {
+                        format!("Web Embeds skipped a website favicon: {reason}")
+                    } else if custom {
                         format!("Web Embeds keeps the standard bookmark because a custom website image failed: {reason}")
                     } else {
                         format!("Web Embeds skipped an image: {reason}")
@@ -1180,6 +1193,7 @@ impl EmbedPayload {
             Self::Custom(embed) => batch.customs.push(css::CustomEmbedEntry {
                 urls,
                 embed: embed.clone(),
+                favicon: embed.favicon_url.as_deref().and_then(validated_image),
                 author_avatar: embed
                     .author_avatar_url
                     .as_ref()
@@ -1713,7 +1727,7 @@ mod tests {
                 json!({"sha":SHA,"html_url":format!("https://github.com/team/project/commit/{SHA}"),"commit":{"message":"Subject\n\nBody","author":{"name":"Ada","date":"2026-01-04T10:30:00Z"}}})
             } else if url.starts_with("https://example.com/") {
                 headers.insert("content-type".into(), vec!["text/html".into()]);
-                return Ok(PublicHttpResponse{status:200,body:br#"<script type="application/json" data-blobui-embed>{"version":1,"siteName":"Sample","title":"Field notes"}</script>"#.to_vec(),headers,effective_url:url.into()});
+                return Ok(PublicHttpResponse{status:200,body:br#"<link rel="icon" href="https://other.example/bad.png"><link rel="shortcut ICON" href="/icon.png"><script type="application/json" data-blobui-embed>{"version":1,"siteName":"Sample","title":"Field notes"}</script>"#.to_vec(),headers,effective_url:url.into()});
             } else {
                 return Err(FetchFailure::RateLimited);
             };
@@ -1727,6 +1741,26 @@ mod tests {
         fn image(&self, _url: &str) -> Result<(String, Vec<u8>), String> {
             Ok(("image/png".into(), b"\x89PNG\r\n\x1a\n".to_vec()))
         }
+    }
+
+    #[test]
+    fn custom_title_uses_only_a_cached_same_origin_favicon() {
+        let url = "https://example.com/post";
+        let opts = json!({});
+        let embed = Target::parse(url, true).unwrap().fetch(&PublicFixtures, &opts).unwrap();
+        let render = |cache: &Cache| embed.render(cache, vec![url.into()], &opts, &json!({})).unwrap();
+        let mut cache = Cache::default();
+        let plain = render(&cache);
+        assert!(plain.contains("Field notes"));
+        assert!(!plain.contains(".name::before"));
+
+        cache.avatars.insert("https://example.com/icon.png".into(), AvatarEntry {
+            at: 1, failed: false, mime: Some("image/png".into()),
+            data: Some("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFgAI/ScL1WQAAAABJRU5ErkJggg==".into()),
+        });
+        let css = render(&cache);
+        assert!(css.contains(".name::before"));
+        assert!(css.contains("background: url(\"data:image/png;base64,"));
     }
 
     #[test]
