@@ -33,6 +33,7 @@
 - `manifest.chromium.json` and `manifest.firefox.json` are the extension manifest templates. `build.mjs` substitutes the version, validates icons and metadata, derives install metadata, and writes `dist/blob-pages`.
 - The Settings build copies the Settings executable as the Blob-Pages native host. Changes to native messaging therefore span both `browser-extension/` and `settings-app/src/`.
 - Read `docs/amo-signing-setup.md` before touching Firefox signing or publishing automation. Mozilla submission is maintainer-only and must never be run as a local validation step.
+- The public Firefox store listing is [Blob-Pages on addons.mozilla.org](https://addons.mozilla.org/en-US/firefox/addon/blob-pages/).
 
 ## UI requirements
 
